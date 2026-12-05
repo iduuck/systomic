@@ -57,6 +57,9 @@ ruleTester.run("required-parts", rule, {
     { options, code: `<Menu open><MenuPositioner anchor={{ getBoundingClientRect }}><MenuContent /></MenuPositioner></Menu>` },
     { filename, code: popover + `<Popover open onOpenChange={onOpenChange}><PopoverContent anchor={anchor}>Text</PopoverContent></Popover>` },
     { filename, code: popover + `<Popover><PopoverTrigger /><PopoverContent>Text</PopoverContent></Popover>` },
+    // Lowercase parts on their own are elements, not props.
+    { options: [{ parts: { Form: ["label", "input"] } }], code: `<Form><label>Name</label><input /></Form>` },
+    { options: [{ parts: { Fieldset: [["legend", "label"]] } }], code: `<Fieldset><legend>Name</legend></Fieldset>` },
   ],
   invalid: [
     {
@@ -102,6 +105,17 @@ ruleTester.run("required-parts", rule, {
       options,
       code: `<Menu open><MenuContent anchor={undefined} /></Menu>`,
       errors: [{ messageId: "missing", data: { name: "Menu", missing: "`MenuTrigger` or the `anchor` prop" } }],
+    },
+    ...["void 0", "null", "undefined satisfies unknown", "(undefined as any)"].map((value) => ({
+      options,
+      code: `<Menu open><MenuContent anchor={${value}} /></Menu>`,
+      errors: [{ messageId: "missing" as const, data: { name: "Menu", missing: "`MenuTrigger` or the `anchor` prop" } }],
+    })),
+    // A lone lowercase part is an element: the prop doesn't stand in for it.
+    {
+      options: [{ parts: { Form: ["label", "input"] } }],
+      code: `<Form label="Name"><input /></Form>`,
+      errors: [{ messageId: "missing", data: { name: "Form", missing: "`label`" } }],
     },
     {
       filename,

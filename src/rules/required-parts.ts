@@ -20,10 +20,13 @@ const MAX_COMPONENT_DEPTH = 2;
 
 type AnyNode = ESTree.Node & Record<string, unknown>;
 
-/** `anchor` in `MenuTrigger|anchor` is a prop, `MenuTrigger` and `Select.Trigger` are parts. */
+/**
+ * `anchor` in `MenuTrigger|anchor` may be a prop, `MenuTrigger` and `Select.Trigger` are parts.
+ * Only alternatives are checked as props: a lone `label` stays the `<label>` element.
+ */
 const isProp = (alternative: string): boolean => /^[a-z][\w-]*$/.test(alternative);
 
-/** Props set on an element; `prop={undefined}` doesn't count. */
+/** Props set on an element; `prop={undefined}`, `prop={void 0}` and `prop={null}` don't count. */
 function propsSetOn(element: ESTree.JSXOpeningElement, out: Set<string>) {
   for (const attribute of element.attributes) {
     if (attribute.type !== "JSXAttribute" || attribute.name.type !== "JSXIdentifier") continue;
@@ -31,6 +34,8 @@ function propsSetOn(element: ESTree.JSXOpeningElement, out: Set<string>) {
     if (value?.type === "JSXExpressionContainer") {
       const expression = unwrap(value.expression as ESTree.Node);
       if (expression.type === "Identifier" && expression.name === "undefined") continue;
+      if (expression.type === "UnaryExpression" && expression.operator === "void") continue;
+      if (expression.type === "Literal" && expression.value === null && !("regex" in expression)) continue;
     }
     out.add(attribute.name.name);
   }
@@ -79,7 +84,13 @@ function elementName(name: ESTree.JSXElementName, imports: Map<string, string>):
 
 function unwrap(node: ESTree.Node): ESTree.Node {
   let current = node;
-  while (current.type === "ParenthesizedExpression" || current.type === "TSAsExpression" || current.type === "TSNonNullExpression") {
+  while (
+    current.type === "ParenthesizedExpression" ||
+    current.type === "TSAsExpression" ||
+    current.type === "TSSatisfiesExpression" ||
+    current.type === "TSTypeAssertion" ||
+    current.type === "TSNonNullExpression"
+  ) {
     current = current.expression;
   }
   return current;
@@ -235,11 +246,18 @@ export default defineRule({
         propsSetOn(node.openingElement, props);
         const rendered = renderedBelow(node, props);
         if (!rendered) return;
-        const present = (alternative: string) => (isProp(alternative) ? props.has(alternative) : rendered.has(alternative));
-        const missing = required.filter((part) => (Array.isArray(part) ? !part.some(present) : !present(part)));
+        // An alternative like `anchor` counts as a rendered `<anchor>` or a set `anchor` prop.
+        const present = (alternative: string) => rendered.has(alternative) || (isProp(alternative) && props.has(alternative));
+        const missing = required.filter((part) => (Array.isArray(part) ? !part.some(present) : !rendered.has(part)));
         if (missing.length === 0) return;
-        const quote = (alternative: string) => (isProp(alternative) ? `the \`${alternative}\` prop` : `\`${alternative}\``);
-        const describe = (part: Part) => (Array.isArray(part) ? part.map(quote).join(" or ") : quote(part));
+        const quote = (alternative: string) => `\`${alternative}\``;
+        // Next to a component (`MenuTrigger|anchor`) a lowercase alternative reads as a prop; among elements (`label|legend`) as an element.
+        const describe = (part: Part) =>
+          Array.isArray(part)
+            ? part
+                .map((alternative) => (isProp(alternative) && part.some((other) => !isProp(other)) ? `the ${quote(alternative)} prop` : quote(alternative)))
+                .join(" or ")
+            : quote(part);
         context.report({
           messageId: "missing",
           node: node.openingElement,

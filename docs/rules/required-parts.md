@@ -33,7 +33,7 @@ export function Accordion(props: AccordionProps) {}
 export function Dialog(props: DialogProps) {}
 ```
 
-A lowercase alternative is a prop that stands in for the part when it is set on the component or anything below it. A menu or popover opened with `open` and placed by an `anchor` (an element, a ref or a virtual element with `getBoundingClientRect`) needs no trigger:
+A lowercase alternative also counts when it is set as a prop on the component or anything below it (a lowercase part on its own, like `label`, is always the element). A menu or popover opened with `open` and placed by an `anchor` (an element, a ref or a virtual element with `getBoundingClientRect`) needs no trigger:
 
 ```tsx
 /** @systomic-parts PopoverTrigger|anchor PopoverContent */
@@ -44,7 +44,7 @@ export function Popover(props: PopoverProps) {}
 </Popover>
 ```
 
-`anchor={undefined}` doesn't count.
+`anchor={undefined}`, `anchor={void 0}` and `anchor={null}` don't count.
 
 **In the config** (for components you don't own):
 
