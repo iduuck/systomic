@@ -1,5 +1,17 @@
 # systomic
 
+## 0.3.0
+
+### Minor Changes
+
+- [#19](https://github.com/iduuck/systomic/pull/19) [`dd5cdfe`](https://github.com/iduuck/systomic/commit/dd5cdfedf404d89612cd14c75f5d803b098f3664) Thanks [@iduuck](https://github.com/iduuck)! - New suggestion `prefer-transition` (Oxlint and Stylelint): keyframe animations that play on a state change people can interrupt (drawers, sheets, accordions, menus). Keyframes start from their first frame, so interrupting one makes the element jump; a transition starts from where the element is.
+
+- [#25](https://github.com/iduuck/systomic/pull/25) [`b3cf896`](https://github.com/iduuck/systomic/commit/b3cf8962d66872d9d9ac950647ea57fdb1eb60a8) Thanks [@iduuck](https://github.com/iduuck)! - `required-parts`: a lowercase alternative also counts as a prop set on the component or anything below it (a lowercase part on its own stays an element). With `@systomic-parts PopoverTrigger|anchor PopoverContent` (or `[["MenuTrigger", "anchor"], "MenuContent"]` in the config), a menu or popover opened with `open` and placed by an `anchor` on its content or positioner no longer reports a missing trigger. `anchor={undefined}`, `{void 0}` and `{null}` don't count.
+
+### Patch Changes
+
+- [#21](https://github.com/iduuck/systomic/pull/21) [`168e2cb`](https://github.com/iduuck/systomic/commit/168e2cb8c6f7233b52cefcb64e88d2fe05bc0554) Thanks [@iduuck](https://github.com/iduuck)! - `prefer-transition`: check shared class strings where they're used (`open && enter`), only let loop modifiers apply alongside the animation (not from the other branch of a ternary), match StyleX iteration counts to the same condition, report `animate-[a_300ms,b_2s_infinite]` for its finite part, skip shorthands that name no keyframes (`animation: none 200ms`, `animation: 200ms ease`), and in Stylelint follow which declaration or `@apply` wins, including `!important`.
+
 ## 0.2.0
 
 ### Minor Changes
