@@ -7,9 +7,11 @@ const parts = {
   Accordion: ["AccordionItem", "AccordionTrigger", "AccordionPanel"],
   Dialog: [["DialogContent", "DialogPopup"]],
   "Select.Root": ["Select.Trigger", "Select.Content"],
+  Menu: [["MenuTrigger", "anchor"], "MenuContent"],
 };
 const options = [{ parts }];
 const tabs = `import { Tabs, TabsList, TabsTrigger, TabsPanel, TabsContent } from "@/design-system";\n`;
+const popover = `import { Popover, PopoverTrigger, PopoverContent } from "@/design-system";\n`;
 
 ruleTester.run("required-parts", rule, {
   valid: [
@@ -49,6 +51,15 @@ ruleTester.run("required-parts", rule, {
     { code: `<Accordion><AccordionItem /></Accordion>` },
     // `@systomic-parts` annotation, with alternatives (`TabsPanel|TabsContent`).
     { filename, code: tabs + `<Tabs><TabsList><TabsTrigger value="a" /></TabsList><TabsContent value="a" /></Tabs>` },
+    // A prop alternative (`MenuTrigger|anchor`): an anchored menu needs no trigger.
+    { options, code: `<Menu><MenuTrigger /><MenuContent /></Menu>` },
+    { options, code: `<Menu open={open} onOpenChange={setOpen}><MenuContent anchor={() => row}>{choice.label}</MenuContent></Menu>` },
+    { options, code: `<Menu open><MenuPositioner anchor={{ getBoundingClientRect }}><MenuContent /></MenuPositioner></Menu>` },
+    { filename, code: popover + `<Popover open onOpenChange={onOpenChange}><PopoverContent anchor={anchor}>Text</PopoverContent></Popover>` },
+    { filename, code: popover + `<Popover><PopoverTrigger /><PopoverContent>Text</PopoverContent></Popover>` },
+    // Lowercase parts on their own are elements, not props.
+    { options: [{ parts: { Form: ["label", "input"] } }], code: `<Form><label>Name</label><input /></Form>` },
+    { options: [{ parts: { Fieldset: [["legend", "label"]] } }], code: `<Fieldset><legend>Name</legend></Fieldset>` },
   ],
   invalid: [
     {
@@ -83,6 +94,33 @@ ruleTester.run("required-parts", rule, {
       filename,
       code: tabs + `<Tabs><TabsList><TabsTrigger value="a" /></TabsList></Tabs>`,
       errors: [{ messageId: "missing", data: { name: "Tabs", missing: "`TabsPanel` or `TabsContent`" } }],
+    },
+    // Neither the trigger nor the prop that replaces it.
+    {
+      options,
+      code: `<Menu open><MenuContent /></Menu>`,
+      errors: [{ messageId: "missing", data: { name: "Menu", missing: "`MenuTrigger` or the `anchor` prop" } }],
+    },
+    {
+      options,
+      code: `<Menu open><MenuContent anchor={undefined} /></Menu>`,
+      errors: [{ messageId: "missing", data: { name: "Menu", missing: "`MenuTrigger` or the `anchor` prop" } }],
+    },
+    ...["void 0", "null", "undefined satisfies unknown", "(undefined as any)"].map((value) => ({
+      options,
+      code: `<Menu open><MenuContent anchor={${value}} /></Menu>`,
+      errors: [{ messageId: "missing" as const, data: { name: "Menu", missing: "`MenuTrigger` or the `anchor` prop" } }],
+    })),
+    // A lone lowercase part is an element: the prop doesn't stand in for it.
+    {
+      options: [{ parts: { Form: ["label", "input"] } }],
+      code: `<Form label="Name"><input /></Form>`,
+      errors: [{ messageId: "missing", data: { name: "Form", missing: "`label`" } }],
+    },
+    {
+      filename,
+      code: popover + `<Popover open><PopoverContent>Text</PopoverContent></Popover>`,
+      errors: [{ messageId: "missing", data: { name: "Popover", missing: "`PopoverTrigger` or the `anchor` prop" } }],
     },
   ],
 });
