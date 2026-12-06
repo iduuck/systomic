@@ -403,7 +403,13 @@ const dropdownScrollPadding: Rule = (primary) => (root, result) => {
     // The innermost selector with a category decides; a popover can hold anything and CSS doesn't show whether it
     // lists items, so it only counts inside a list (`.menu { .popover { … } }`).
     const named = selectors.filter((selector) => categoryOfName(kebabName(selector)) !== null);
-    const decisive = named.find((selector) => !(categoryOfName(kebabName(selector)) === "dropdown" && isPopoverOnly(selector)));
+    const popoverAt = named.findIndex((selector) => categoryOfName(kebabName(selector)) === "dropdown" && isPopoverOnly(selector));
+    // Past a popover, a list part (`.menu-item { .popover {…} }`) isn't the list.
+    const decisive = named.find(
+      (selector, index) =>
+        !(categoryOfName(kebabName(selector)) === "dropdown" && isPopoverOnly(selector)) &&
+        !(popoverAt !== -1 && index > popoverAt && /(^|-)(item|trigger|label|group)(-|$)/.test(kebabName(selector))),
+    );
     if (!decisive || categoryOfName(kebabName(decisive)) !== "dropdown") return;
     let scrolls = false;
     let scrollPadding = false;

@@ -29,6 +29,8 @@ const FOCUSABLE_ELEMENTS = new Set(["button", "input", "select", "textarea", "su
 const ITEM_COMPONENT = /(^|-)(item|option|button|link|input|textarea|checkbox|radio|switch)$/;
 /** Icon packages (not local paths or aliases such as `@/components/icon-button`). */
 const ICON_PACKAGE = /^(lucide-react|lucide-preact|lucide-solid|@heroicons\/|@phosphor-icons\/|phosphor-react|@tabler\/icons|react-feather|react-icons|@radix-ui\/react-icons|@mui\/icons-material|@iconify\/|@fortawesome\/)/;
+/** Parts of a list that may hold a popover of their own (`MenuItemHelp`, `SelectTriggerInfo`). */
+const LIST_PART = /(^|-)(item|trigger|label|group|separator|icon)(-|$)/;
 /** `PopoverClose`, `Dialog.Close`, `CloseButton`; not `CloseReasonPicker`. */
 const CLOSE = /(^|-)(close|dismiss)(-button|-trigger)?$/;
 /** How deep to follow components defined in the same file (`<Entry>` rendering a `<button>`). */
@@ -67,6 +69,10 @@ function firstAttribute(element: ESTree.JSXOpeningElement, names: string[]): EST
   }
   return null;
 }
+
+/** `Select.Viewport`, `ScrollArea.Viewport`: viewports that scroll a list; not `NavigationMenu.Viewport` or `CarouselViewport`. */
+const isListViewport = (kebab: string) =>
+  /(^|-)viewport$/.test(kebab) && (SCROLL_AREA.test(kebab) || /(^|-)(select|combobox|listbox|autocomplete|command|dropdown-menu|context-menu)(-|$)/.test(kebab));
 
 /** Index of the first variant that styles children (`*`, `**`, `[&>div]`), or -1. */
 const childVariantIndex = (token: ClassToken) => token.variants.findIndex((variant) => CHILD_VARIANT.test(variant));
@@ -191,8 +197,13 @@ export default defineRule({
           // Past a popover, only a list's root makes it that list (`<Select.Root>`), not a menu item or menubar around it.
           const ancestorName = jsxName(ancestor.openingElement.name);
           if (popover && kind === "list" && !extra.has(ancestorName) && !/(^|-)root$/.test(kebabName(ancestorName))) kind = null;
-        } else if (ancestor.type === "FunctionDeclaration" && ancestor.id) kind = kindOfFunction(ancestor.id.name);
-        else if (ancestor.type === "VariableDeclarator" && ancestor.id.type === "Identifier") kind = kindOfFunction(ancestor.id.name);
+        } else {
+          const functionName =
+            ancestor.type === "FunctionDeclaration" && ancestor.id ? ancestor.id.name : ancestor.type === "VariableDeclarator" && ancestor.id.type === "Identifier" ? ancestor.id.name : null;
+          if (functionName) kind = kindOfFunction(functionName);
+          // Past a popover, a component for a list part (`MenuItemHelp`) isn't the list.
+          if (popover && kind === "list" && functionName && !extra.has(functionName) && LIST_PART.test(kebabName(functionName))) kind = null;
+        }
         const decided = decide(kind);
         if (decided !== undefined) return decided;
       }
@@ -395,7 +406,7 @@ export default defineRule({
         // Viewports (`Select.Viewport`, `ScrollArea.Viewport`) scroll without an overflow class.
         const scrolls =
           scrollArea ||
-          (/(^|-)viewport$/.test(kebab) && !/(^|-)navigation-/.test(kebab)) ||
+          isListViewport(kebab) ||
           tokens.some((token) => childVariantIndex(token) === -1 && OVERFLOW_CLASS.test(token.utility)) ||
           entries.some((entry) => (entry.name === "overflow" || entry.name === "overflowY") && /^(auto|scroll)\b/.test(styleValue(entry) ?? ""));
         if (!scrolls) return;
@@ -446,7 +457,7 @@ export default defineRule({
         const wrapperScrolls =
           single !== null &&
           ((SCROLL_AREA.test(wrapperKebab) && !SCROLL_AREA_PART.test(wrapperKebab)) ||
-            (/(^|-)viewport$/.test(wrapperKebab) && !/(^|-)navigation-/.test(wrapperKebab)) ||
+            isListViewport(wrapperKebab) ||
             classTokensOf(ownClassAttribute(single.openingElement)).some((token) => childVariantIndex(token) === -1 && OVERFLOW_CLASS.test(token.utility)));
         if (wrapperScrolls) content.tokens = [];
         else if (single) {

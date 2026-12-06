@@ -170,6 +170,7 @@ describe("systomic/dropdown-scroll-padding (stylelint)", () => {
       ".popover-menu { overflow-y: auto; padding: 4px; }",
       ".menu { .popover { overflow-y: auto; padding: 4px; } }",
       ".dialog { .popover { overflow-y: auto; padding: 4px; } }",
+      ".menu-item { .popover { overflow-y: auto; padding: 4px; } }",
     ].join("\n");
     expect((await lint(code)).warnings).toEqual([
       "1:systomic/dropdown-scroll-padding:warning",
