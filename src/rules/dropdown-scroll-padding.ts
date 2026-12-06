@@ -94,9 +94,10 @@ function scrollPaddingFor(token: ClassToken): string {
   return formatClass({ variants, utility: `scroll-${scrollSide}-${value}`, important: false, negative: false });
 }
 
+/** Vertical padding of the element (or a child), not of a pseudo-element (`before:py-2`). */
 const isBlockPadding = (token: ClassToken) => {
   const match = BLOCK_PADDING_CLASS.exec(token.utility);
-  return match !== null && !ZERO.test(match[2] as string) && !token.negative;
+  return match !== null && !ZERO.test(match[2] as string) && !token.negative && !token.variants.some((variant) => PSEUDO_ELEMENT.test(variant));
 };
 
 /** Children that are elements, unwrapping fragments; `null` when other content (text, expressions) sits beside them. */
@@ -296,20 +297,35 @@ export default defineRule({
       return /^(close|dismiss|done|cancel|ok)$/i.test(text);
     }
 
-    /** The outermost element a component renders. */
-    function firstJsxElement(root: ESTree.Node): ESTree.JSXElement | null {
-      const queue: unknown[] = [root];
-      while (queue.length > 0) {
-        const node = queue.shift() as Record<string, unknown> | null;
+    /** The elements a component returns: `return <a…>`, `() => <a…>`, both branches of `cond ? <a/> : <span/>`. */
+    function renderedElements(component: ESTree.Node): ESTree.JSXElement[] {
+      const out: ESTree.JSXElement[] = [];
+      const collect = (node: ESTree.Node | null | undefined) => {
+        if (!node) return;
+        if (node.type === "JSXElement") out.push(node);
+        else if (node.type === "ConditionalExpression") {
+          collect(node.consequent);
+          collect(node.alternate);
+        }
+        else if (node.type === "LogicalExpression") collect(node.right);
+        else if (node.type === "ParenthesizedExpression") collect(node.expression as ESTree.Node);
+      };
+      const body = (component as ESTree.Function | ESTree.ArrowFunctionExpression).body as ESTree.Node | null;
+      if (body && body.type !== "BlockStatement") collect(body);
+      const stack: unknown[] = body?.type === "BlockStatement" ? [body] : [];
+      while (stack.length > 0) {
+        const node = stack.pop() as Record<string, unknown> | null;
         if (!node || typeof node !== "object" || typeof node.type !== "string") continue;
-        if (node.type === "JSXElement") return node as unknown as ESTree.JSXElement;
+        // Returns of nested functions (callbacks, hooks) aren't the component's.
+        if (/Function/.test(node.type)) continue;
+        if (node.type === "ReturnStatement") collect(node.argument as ESTree.Node | null);
         for (const [key, value] of Object.entries(node)) {
           if (key === "parent" || key === "loc" || key === "range") continue;
-          if (Array.isArray(value)) queue.push(...value);
-          else if (value && typeof value === "object") queue.push(value);
+          if (Array.isArray(value)) stack.push(...value);
+          else if (value && typeof value === "object") stack.push(value);
         }
       }
-      return null;
+      return out;
     }
 
     /** Text or an expression anywhere inside (`<span>Docs</span>`, `{link.title}`); icons alone don't count. */
@@ -343,8 +359,8 @@ export default defineRule({
           // content of its own (`<a href>Docs</a>`) it is an item; an icon (`<button><XIcon /></button>`) just closes.
           const controlName = control?.openingElement.name;
           const component = controlName?.type === "JSXIdentifier" ? localComponent(controlName.name) : null;
-          const rendered = component ? firstJsxElement(component) : null;
-          if (rendered && isItem(rendered.openingElement) && !isClose(rendered.openingElement) && hasVisibleContent(rendered)) return true;
+          const rendered = component ? renderedElements(component) : [];
+          if (rendered.some((element) => isItem(element.openingElement) && !isClose(element.openingElement) && hasVisibleContent(element))) return true;
           continue;
         }
         if (node.type === "JSXOpeningElement") {
