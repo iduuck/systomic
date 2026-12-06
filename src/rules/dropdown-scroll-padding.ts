@@ -231,17 +231,21 @@ export default defineRule({
         if (tag === "input") return stringValue(attributeNamed(element, ["type"])) !== "hidden";
         return FOCUSABLE_ELEMENTS.has(tag);
       }
-      // Item components, and lists (`<Listbox>`, `components`) that render items of their own.
-      if (extra.has(name) || ITEM_COMPONENT.test(kebabName(name))) return true;
-      return categoryOfName(name) === "dropdown" && !isPopoverOnly(name);
+      return ITEM_COMPONENT.test(kebabName(name));
     }
+
+    /** Lists inside a popover (`<Listbox>`, `components`) render items of their own. */
+    const isList = (element: ESTree.JSXOpeningElement) => {
+      const name = jsxName(element.name);
+      return extra.has(name) || (/^[A-Z]/.test(name) && categoryOfName(name) === "dropdown" && !isPopoverOnly(name));
+    };
 
     function isClose(element: ESTree.JSXOpeningElement): boolean {
       if (CLOSE.test(kebabName(jsxName(element.name)))) return true;
       // Labels and text only mark the control itself (`<button aria-label="Close">`), not a group around items.
       if (!isItem(element)) return false;
       const label = stringValue(attributeNamed(element, ["aria-label", "title"]));
-      if (label !== null && /^(close|dismiss)\b/i.test(label)) return true;
+      if (label !== null && /^(close|dismiss)$/i.test(label.trim())) return true;
       // `<Button onClick={…}>Close</Button>`
       const parent = (element as unknown as { parent?: ESTree.JSXElement }).parent;
       const text = (parent?.children ?? []).map((child) => (child.type === "JSXText" ? child.value : "")).join("").trim();
@@ -258,7 +262,7 @@ export default defineRule({
         if (node.type === "JSXElement" && isClose((node as unknown as ESTree.JSXElement).openingElement)) continue;
         if (node.type === "JSXOpeningElement") {
           const element = node as unknown as ESTree.JSXOpeningElement;
-          if (isItem(element)) return true;
+          if (isItem(element) || isList(element)) return true;
           if (element.name.type === "JSXIdentifier" && /^[A-Z]/.test(element.name.name) && depth > 0 && !seen.has(element.name.name)) {
             seen.add(element.name.name);
             const component = localComponent(element.name.name);

@@ -194,6 +194,16 @@ ruleTester.run("dropdown-scroll-padding", rule, {
       output: `<Combobox className="w-full" listClassName="max-h-60 overflow-y-auto p-1 scroll-py-1" />`,
       errors: 1,
     },
+    {
+      code: `<Command.List className="overflow-y-auto"><Command.Group className="p-1">{children}</Command.Group></Command.List>`,
+      output: `<Command.List className="overflow-y-auto scroll-py-1"><Command.Group className="p-1">{children}</Command.Group></Command.List>`,
+      errors: [{ messageId: "missingContent" }],
+    },
+    {
+      code: `<PopoverContent className="overflow-y-auto p-2"><button title="Dismiss notification" /></PopoverContent>`,
+      output: `<PopoverContent className="overflow-y-auto p-2 scroll-py-2"><button title="Dismiss notification" /></PopoverContent>`,
+      errors: 1,
+    },
     // A list role on a popover makes it a list, items visible or not.
     {
       code: `<PopoverContent role="listbox" className="overflow-y-auto p-1">{children}</PopoverContent>`,
