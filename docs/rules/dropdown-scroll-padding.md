@@ -30,7 +30,7 @@ Classes are read from the element's class attribute (`className`); other configu
 <ScrollArea className="max-h-60 **:data-[slot=scroll-area-content]:p-1" viewportClassName="overscroll-contain scroll-py-1">
 ```
 
-The autofix appends the matching classes to a plain `className` string (`p-1` becomes `scroll-py-1`, `md:pb-2` becomes `md:scroll-pb-2`, `*:p-1` becomes `scroll-py-1`, `*:md:py-2` becomes `md:scroll-py-2`). A scroll area scrolls in its viewport, so there the fix goes to an attribute named like `viewportClassName` when it is in `attributes`; padding on the scroll area's root sits outside the viewport and doesn't count. For styles, the message names the value (`scrollPaddingBlock: 4`).
+The autofix appends the matching classes to a plain `className` string (`p-1` becomes `scroll-py-1`, `md:pb-2` becomes `md:scroll-pb-2`, `*:p-1` becomes `scroll-py-1`, `*:md:py-2` becomes `md:scroll-py-2`). A scroll area scrolls in its viewport, so there the fix goes to `viewportClassName` (or another attribute with `viewport` in its name from `attributes`); padding on the scroll area's root sits outside the viewport and doesn't count. For styles, the message names the value (`scrollPaddingBlock: 4`).
 
 Not reported: scrolling content that isn't a dropdown (dialogs, articles, sidebars), popovers without items (the scroll container's own `tabIndex` doesn't count), and lists whose items carry the padding (several children with `py-2`, or `*:py-2` on `{items.map(…)}`).
 

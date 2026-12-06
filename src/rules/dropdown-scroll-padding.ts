@@ -94,6 +94,7 @@ function elementChildren(node: ESTree.JSXElement | ESTree.JSXFragment): ESTree.J
   const out: ESTree.JSXElement[] = [];
   for (const child of node.children) {
     if (child.type === "JSXText" && child.value.trim() === "") continue;
+    if (child.type === "JSXExpressionContainer" && child.expression.type === "JSXEmptyExpression") continue;
     if (child.type === "JSXElement") out.push(child);
     else if (child.type === "JSXFragment") {
       const inner = elementChildren(child);
@@ -256,6 +257,13 @@ export default defineRule({
       return false;
     }
 
+    /** `className` / `class` first, then the other configured attributes; viewport ones belong to a scroll area's viewport. */
+    const classAttributes = [...attributes]
+      .filter((attribute) => !/viewport/i.test(attribute))
+      .sort((a, b) => Number(!/^(className|class)$/.test(a)) - Number(!/^(className|class)$/.test(b)));
+    const viewportAttributes = [...new Set([...attributes.filter((attribute) => /viewport/i.test(attribute)), "viewportClassName"])];
+    const ownClassAttribute = (element: ESTree.JSXOpeningElement) => firstAttribute(element, classAttributes);
+
     /** Classes of the element and its content; ones for siblings (`[&+div]:`, `[&~div]:`) style neither. */
     function classTokensOf(attribute: ESTree.JSXAttribute | null): ClassToken[] {
       return (attribute ? [attribute] : [])
@@ -300,8 +308,8 @@ export default defineRule({
 
         // The element's class attribute (`className`); other configured ones (`inputClassName`, `listClassName`) style
         // other parts. A scroll area's viewport takes its own (`viewportClassName`).
-        const classAttribute = firstAttribute(opening, [...attributes].sort((a, b) => Number(!/^(className|class)$/.test(a)) - Number(!/^(className|class)$/.test(b))).filter((attribute) => !/viewport/i.test(attribute)));
-        const viewportAttribute = wrapsViewport ? firstAttribute(opening, attributes.filter((attribute) => /viewport/i.test(attribute))) : null;
+        const classAttribute = ownClassAttribute(opening);
+        const viewportAttribute = wrapsViewport ? firstAttribute(opening, viewportAttributes) : null;
         const tokens = classTokensOf(classAttribute);
         const viewportTokens = classTokensOf(viewportAttribute).filter((token) => childVariantIndex(token) === -1);
         const entries = styleEntriesOf(opening);
@@ -353,7 +361,7 @@ export default defineRule({
             return !variant.startsWith("[&>") && WRAPPER_SELECTOR.test(token.variants.slice(child).join(":"));
           });
           if (single) {
-            content.tokens.push(...classTokensOf(attributeNamed(single.openingElement, attributes)).filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token)));
+            content.tokens.push(...classTokensOf(ownClassAttribute(single.openingElement)).filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token)));
             content.style = blockPaddingStyle(styleEntriesOf(single.openingElement));
           }
         }

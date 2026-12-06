@@ -35,6 +35,7 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     `<Select.Content className="overflow-y-auto *:py-2"><Select.Item /></Select.Content>`,
     `<Select.Content className="overflow-y-auto [&>li]:py-2"><ul>{children}</ul></Select.Content>`,
     `<Menu.Popup className="overflow-y-auto **:data-[slot=menu-item-content]:py-2">{items.map((item) => <Menu.Item key={item} />)}</Menu.Popup>`,
+    `<Select.Content><ScrollArea className="**:data-[slot=scroll-area-content]:p-1" viewportClassName="scroll-py-1">{children}</ScrollArea></Select.Content>`,
     // A close button is no item.
     `<PopoverContent className="overflow-y-auto p-3"><p>Text</p><PopoverClose render={<Button>Close</Button>} /></PopoverContent>`,
     `<PopoverContent className="overflow-y-auto p-3"><p>Text</p><button aria-label="Close dialog" /></PopoverContent>`,
@@ -145,6 +146,11 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     {
       code: `<Select.Content><ScrollArea className="**:data-[slot=scroll-area-content]:p-1 **:data-[slot=scroll-area-content]:scroll-py-1">{children}</ScrollArea></Select.Content>`,
       errors: [{ messageId: "missingViewport" }],
+    },
+    {
+      code: `<Select.Content className="overflow-y-auto">{/* list */}<div className="p-1">{children}</div></Select.Content>`,
+      output: `<Select.Content className="overflow-y-auto scroll-py-1">{/* list */}<div className="p-1">{children}</div></Select.Content>`,
+      errors: [{ messageId: "missingContent" }],
     },
     // A list role on a popover makes it a list, items visible or not.
     {
