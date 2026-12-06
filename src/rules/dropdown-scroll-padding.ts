@@ -186,8 +186,11 @@ export default defineRule({
       const ancestors = (context.sourceCode.getAncestors(node as never) as unknown as ESTree.Node[]).toReversed();
       for (const ancestor of ancestors) {
         let kind: "list" | "popover" | "other" | null = null;
-        if (ancestor.type === "JSXElement") kind = kindOfElement(ancestor.openingElement);
-        else if (ancestor.type === "FunctionDeclaration" && ancestor.id) kind = kindOfFunction(ancestor.id.name);
+        if (ancestor.type === "JSXElement") {
+          kind = kindOfElement(ancestor.openingElement);
+          // Past a popover, only a list's root makes it that list (`<Select.Root>`), not a menu item or menubar around it.
+          if (popover && kind === "list" && !/(^|-)root$/.test(kebabName(jsxName(ancestor.openingElement.name)))) kind = null;
+        } else if (ancestor.type === "FunctionDeclaration" && ancestor.id) kind = kindOfFunction(ancestor.id.name);
         else if (ancestor.type === "VariableDeclarator" && ancestor.id.type === "Identifier") kind = kindOfFunction(ancestor.id.name);
         const decided = decide(kind);
         if (decided !== undefined) return decided;
@@ -272,8 +275,12 @@ export default defineRule({
       while (stack.length > 0) {
         const node = stack.pop() as Record<string, unknown> | null;
         if (!node || typeof node !== "object" || typeof node.type !== "string") continue;
-        // A close button (`<PopoverClose>`, `<Button aria-label="Close">`) is no item of a list.
-        if (node.type === "JSXElement" && isClose((node as unknown as ESTree.JSXElement).openingElement)) continue;
+        // A close control (`<PopoverClose>`, `<Button aria-label="Close">`) is no item, but items it wraps
+        // (`<PopoverClose asChild><a href>…`) are.
+        if (node.type === "JSXElement" && isClose((node as unknown as ESTree.JSXElement).openingElement)) {
+          stack.push(...(node as unknown as ESTree.JSXElement).children);
+          continue;
+        }
         if (node.type === "JSXOpeningElement") {
           const element = node as unknown as ESTree.JSXOpeningElement;
           if (isItem(element) || isList(element)) return true;
@@ -378,7 +385,7 @@ export default defineRule({
         // Viewports (`Select.Viewport`, `ScrollArea.Viewport`) scroll without an overflow class.
         const scrolls =
           scrollArea ||
-          /(^|-)viewport$/.test(kebab) ||
+          (/(^|-)viewport$/.test(kebab) && !/(^|-)navigation-/.test(kebab)) ||
           tokens.some((token) => childVariantIndex(token) === -1 && OVERFLOW_CLASS.test(token.utility)) ||
           entries.some((entry) => (entry.name === "overflow" || entry.name === "overflowY") && /^(auto|scroll)\b/.test(styleValue(entry) ?? ""));
         if (!scrolls) return;
@@ -429,7 +436,7 @@ export default defineRule({
         const wrapperScrolls =
           single !== null &&
           ((SCROLL_AREA.test(wrapperKebab) && !SCROLL_AREA_PART.test(wrapperKebab)) ||
-            /(^|-)viewport$/.test(wrapperKebab) ||
+            (/(^|-)viewport$/.test(wrapperKebab) && !/(^|-)navigation-/.test(wrapperKebab)) ||
             classTokensOf(ownClassAttribute(single.openingElement)).some((token) => childVariantIndex(token) === -1 && OVERFLOW_CLASS.test(token.utility)));
         if (wrapperScrolls) content.tokens = [];
         else if (single) {
