@@ -228,7 +228,11 @@ export default defineRule({
     function isClose(element: ESTree.JSXOpeningElement): boolean {
       if (CLOSE.test(kebabName(jsxName(element.name)))) return true;
       const label = stringValue(attributeNamed(element, ["aria-label", "title"]));
-      return label !== null && /^(close|dismiss)\b/i.test(label);
+      if (label !== null && /^(close|dismiss)\b/i.test(label)) return true;
+      // `<Button onClick={…}>Close</Button>`
+      const parent = (element as unknown as { parent?: ESTree.JSXElement }).parent;
+      const text = (parent?.children ?? []).map((child) => (child.type === "JSXText" ? child.value : "")).join("").trim();
+      return /^(close|dismiss|done|cancel|ok)$/i.test(text);
     }
 
     /** Whether items sit anywhere inside, following components defined in this file. */
@@ -340,33 +344,25 @@ export default defineRule({
         const own: Padding = wrapsViewport
           ? { tokens: viewportTokens.filter(isBlockPadding), style: null }
           : { tokens: tokens.filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token)), style: blockPaddingStyle(entries) };
-        // Padding on its content: `*:p-1`, `**:data-[slot=content]:p-1`, or a single wrapping child with `p-1`. Items
-        // with their own padding are not content padding, so neither counts with several children.
-        // One child that isn't an item itself (`<li role="option">`, `<Select.Item>`) wraps the content.
+        // Padding on its content. One child that isn't an item itself (`<li role="option">`, `<Select.Item>`) wraps it.
         const only = children?.length === 1 ? (children[0] as ESTree.JSXElement) : null;
         const single = only && !isItem(only.openingElement) ? only : null;
         const content: Padding = { tokens: [], style: null };
-        if (children === null || children.length <= 1) {
-          // `*:py-2` / `[&>*]:py-2` pads the content when one wrapper is visible; around `{items.map(…)}` it pads the items. Descendant
-          // variants (`**:py-2`, `[&_li]:py-2`) reach the items too, unless they name the wrapper (`**:data-[slot=…-content]:p-1`).
-          content.tokens = tokens.filter((token) => {
-            const child = childVariantIndex(token);
-            if (child === -1 || !isBlockPadding(token)) return false;
-            // A direct-child variant pads the one visible wrapper; a descendant variant only when it names the wrapper.
-            const variant = token.variants[child] as string;
-            if (variant === "*") return single !== null;
-            // `[&>*]`, or `[&>div]` matching the wrapper.
-            const target = /^\[&\s*>\s*([\w*-]+)\]$/.exec(variant)?.[1];
-            if (target && single && (target === "*" || target === jsxName(single.openingElement.name))) return true;
-            return !variant.startsWith("[&>") && WRAPPER_SELECTOR.test(token.variants.slice(child).join(":"));
-          });
-          if (single) {
-            content.tokens.push(...classTokensOf(ownClassAttribute(single.openingElement)).filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token)));
-            content.style = blockPaddingStyle(styleEntriesOf(single.openingElement));
-          }
+        content.tokens = tokens.filter((token) => {
+          const child = childVariantIndex(token);
+          if (child === -1 || !isBlockPadding(token)) return false;
+          // `[&_>_div]` is `[&>div]`.
+          const variant = (token.variants[child] as string).replace(/_*>_*/g, ">");
+          // `*:p-1`, `[&>*]:p-1`, `[&>div]:p-1` pad the one visible wrapper; around `{items.map(…)}` they pad the items.
+          const target = variant === "*" ? "*" : /^\[&>([\w*.-]+)\]$/.exec(variant)?.[1];
+          if (target !== undefined) return single !== null && (target === "*" || target === jsxName(single.openingElement.name));
+          // A descendant variant reaches the items too, unless it names the wrapper (`**:data-[slot=scroll-area-content]:p-1`).
+          return WRAPPER_SELECTOR.test(token.variants.slice(child).join(":"));
+        });
+        if (single) {
+          content.tokens.push(...classTokensOf(ownClassAttribute(single.openingElement)).filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token)));
+          content.style = blockPaddingStyle(styleEntriesOf(single.openingElement));
         }
-        // A popover holds anything (text, forms); it only counts when it lists items.
-
         const report = (padding: Padding, messageId: "missing" | "missingContent" | "missingViewport") => {
           const target = messageId === "missingViewport" ? viewportAttribute : classAttribute;
           if (padding.tokens.length > 0) {

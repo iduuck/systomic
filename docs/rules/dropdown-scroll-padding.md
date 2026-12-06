@@ -26,8 +26,10 @@ Reported when an element:
 Classes are read from the element's class attribute (`className`); other configured ones (`inputClassName`) style other parts of a component.
 
 ```tsx
-<ScrollArea className="max-h-60 **:data-[slot=scroll-area-content]:p-1" viewportClassName="overscroll-contain">   // reported, fixed:
-<ScrollArea className="max-h-60 **:data-[slot=scroll-area-content]:p-1" viewportClassName="overscroll-contain scroll-py-1">
+function SelectPopup() {
+  return <ScrollArea className="max-h-60 **:data-[slot=scroll-area-content]:p-1" viewportClassName="overscroll-contain">…</ScrollArea>;   // reported, fixed:
+  return <ScrollArea className="max-h-60 **:data-[slot=scroll-area-content]:p-1" viewportClassName="overscroll-contain scroll-py-1">…</ScrollArea>;
+}
 ```
 
 The autofix appends the matching classes to a plain `className` string (`p-1` becomes `scroll-py-1`, `md:pb-2` becomes `md:scroll-pb-2`, `*:p-1` becomes `scroll-py-1`, `*:md:py-2` becomes `md:scroll-py-2`). A scroll area scrolls in its viewport, so there the fix goes to `viewportClassName` (or another attribute with `viewport` in its name from `attributes`); padding on the scroll area's root sits outside the viewport and doesn't count. For styles, the message names the value (`scrollPaddingBlock: 4`).
