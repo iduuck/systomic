@@ -62,12 +62,19 @@ function stringValue(attribute: ESTree.JSXAttribute | null): string | null {
 /** Index of the first variant that styles children (`*`, `**`, `[&>div]`), or -1. */
 const childVariantIndex = (token: ClassToken) => token.variants.findIndex((variant) => CHILD_VARIANT.test(variant));
 
-/** `p-1` to `scroll-py-1`, `md:pt-2` to `md:scroll-pt-2`, `*:p-1` and `**:data-[slot=content]:p-1` to `scroll-py-1`. */
+/** Variants about the page, not the element they follow: breakpoints, container queries, color scheme. */
+const MEDIA_VARIANT = /^(sm|md|lg|xl|2xl|(min|max)-.+|@.*|dark|print|portrait|landscape|motion-(safe|reduce)|contrast-(more|less))$/;
+
+/**
+ * `p-1` to `scroll-py-1`, `md:pt-2` to `md:scroll-pt-2`, `*:p-1` and `**:data-[slot=content]:p-1` to `scroll-py-1`,
+ * `*:md:py-2` to `md:scroll-py-2`: after a child variant, only the media variants still apply to the scroll container.
+ */
 function scrollPaddingFor(token: ClassToken): string {
   const [, side, value] = BLOCK_PADDING_CLASS.exec(token.utility) as RegExpExecArray;
   const scrollSide = side === "p" ? "py" : (side as string);
   const child = childVariantIndex(token);
-  const variants = child === -1 ? token.variants : token.variants.slice(0, child);
+  const variants =
+    child === -1 ? token.variants : [...token.variants.slice(0, child), ...token.variants.slice(child + 1).filter((variant) => MEDIA_VARIANT.test(variant))];
   return formatClass({ variants, utility: `scroll-${scrollSide}-${value}`, important: false, negative: false });
 }
 
@@ -143,7 +150,10 @@ export default defineRule({
         })();
         if (!category) return null;
         if (category !== "dropdown") return "other";
-        return isPopoverOnly(name) ? "popover" : "list";
+        if (!isPopoverOnly(name)) return "list";
+        // `<PopoverContent role="listbox">` says it is a list.
+        const role = stringValue(attributeNamed(element, ["role"]));
+        return role && categoryOfRole(role) === "dropdown" ? "list" : "popover";
       };
       const kindOfFunction = (name: string): "list" | "popover" | "other" | null => {
         if (extra.has(name)) return "list";
@@ -203,8 +213,8 @@ export default defineRule({
     }
 
     /** Whether items sit anywhere inside, following components defined in this file. */
-    function containsItems(root: ESTree.Node, depth: number, seen: Set<string>): boolean {
-      const stack: unknown[] = [root];
+    function containsItems(roots: unknown[], depth: number, seen: Set<string>): boolean {
+      const stack: unknown[] = [...roots];
       while (stack.length > 0) {
         const node = stack.pop() as Record<string, unknown> | null;
         if (!node || typeof node !== "object" || typeof node.type !== "string") continue;
@@ -214,7 +224,7 @@ export default defineRule({
           if (element.name.type === "JSXIdentifier" && /^[A-Z]/.test(element.name.name) && depth > 0 && !seen.has(element.name.name)) {
             seen.add(element.name.name);
             const component = localComponent(element.name.name);
-            if (component && containsItems(component, depth - 1, seen)) return true;
+            if (component && containsItems([component], depth - 1, seen)) return true;
           }
         }
         for (const [key, value] of Object.entries(node)) {
@@ -290,7 +300,13 @@ export default defineRule({
         const single = children?.length === 1 ? (children[0] as ESTree.JSXElement) : null;
         const content: Padding = { tokens: [], style: null };
         if (children === null || children.length <= 1) {
-          content.tokens = tokens.filter((token) => childVariantIndex(token) !== -1 && isBlockPadding(token));
+          // `*:py-2` / `[&>*]:py-2` style every direct child: content padding only around one visible wrapper; with `{items.map(…)}`
+          // it pads the items. Descendant variants (`**:data-[slot=content]:p-1`, `[&_…]:p-1`) target the wrapper.
+          content.tokens = tokens.filter((token) => {
+            const child = childVariantIndex(token);
+            const direct = /^(\*|\[&\s*>.*\])$/.test(token.variants[child] as string);
+            return child !== -1 && isBlockPadding(token) && (!direct || single !== null);
+          });
           if (single) {
             content.tokens.push(...classTokensOf(single.openingElement, attributes).filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token)));
             content.style = blockPaddingStyle(styleEntriesOf(single.openingElement));
@@ -330,7 +346,8 @@ export default defineRule({
 
         const padding = own.tokens.length > 0 || own.style ? own : content.tokens.length > 0 || content.style ? content : null;
         if (!padding) return;
-        if (kind === "popover" && !containsItems(node, COMPONENT_DEPTH, new Set())) return;
+        // Only its children: a scroll container's own `tabIndex={0}` (for keyboard scrolling) is no item.
+        if (kind === "popover" && !containsItems(node.children, COMPONENT_DEPTH, new Set())) return;
         report(padding, wrapsViewport ? "missingViewport" : padding === own ? "missing" : "missingContent");
       },
     };

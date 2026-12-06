@@ -26,6 +26,9 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     // Content padding: several children are items with their own padding, not a wrapper.
     `<Select.Content className="overflow-y-auto"><div className="py-2" /><div className="py-2" /></Select.Content>`,
     `<Select.Content className="overflow-y-auto *:py-2"><Select.Item /><Select.Item /></Select.Content>`,
+    `<Select.Content className="overflow-y-auto *:py-2">{items.map((item) => <Select.Item key={item} />)}</Select.Content>`,
+    // The scroll container's own `tabIndex` (keyboard scrolling) is no item.
+    `<Popover.Content><div className="overflow-y-auto p-3" tabIndex={0}><p>Text</p></div></Popover.Content>`,
     `<Select.Content className="overflow-y-auto scroll-py-1"><div className="p-1">{children}</div></Select.Content>`,
     // Scroll areas: padding on the root is outside the viewport; scroll padding in any class attribute counts.
     `<Select.Content><ScrollArea className="max-h-60 p-1">{children}</ScrollArea></Select.Content>`,
@@ -84,9 +87,20 @@ ruleTester.run("dropdown-scroll-padding", rule, {
       errors: [{ messageId: "missingContent", data: { name: "Select.Content", padding: "p-1", replacement: "scroll-py-1" } }],
     },
     {
-      code: `<Select.Content className="max-h-64 overflow-y-auto md:*:py-2">{children}</Select.Content>`,
-      output: `<Select.Content className="max-h-64 overflow-y-auto md:*:py-2 md:scroll-py-2"></Select.Content>`.replace("></", ">{children}</"),
+      code: `<Select.Content className="max-h-64 overflow-y-auto md:*:py-2"><div>{children}</div></Select.Content>`,
+      output: `<Select.Content className="max-h-64 overflow-y-auto md:*:py-2 md:scroll-py-2"><div>{children}</div></Select.Content>`,
       errors: [{ messageId: "missingContent", data: { name: "Select.Content", padding: "md:*:py-2", replacement: "md:scroll-py-2" } }],
+    },
+    {
+      code: `<Select.Content className="overflow-y-auto *:data-open:md:py-2"><div>{children}</div></Select.Content>`,
+      output: `<Select.Content className="overflow-y-auto *:data-open:md:py-2 md:scroll-py-2"><div>{children}</div></Select.Content>`,
+      errors: [{ messageId: "missingContent", data: { name: "Select.Content", padding: "*:data-open:md:py-2", replacement: "md:scroll-py-2" } }],
+    },
+    // A list role on a popover makes it a list, items visible or not.
+    {
+      code: `<PopoverContent role="listbox" className="overflow-y-auto p-1">{children}</PopoverContent>`,
+      output: `<PopoverContent role="listbox" className="overflow-y-auto p-1 scroll-py-1">{children}</PopoverContent>`,
+      errors: 1,
     },
     {
       code: `<Combobox.List style={{ overflowY: "auto" }}><div style={{ paddingBlock: 4 }}>{children}</div></Combobox.List>`,
