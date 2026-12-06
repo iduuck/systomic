@@ -343,6 +343,15 @@ ruleTester.run("dropdown-scroll-padding", rule, {
       output: `function ComboboxField() { return <FormItem><Popover><PopoverContent className="overflow-y-auto p-1 scroll-py-1">{children}</PopoverContent></Popover></FormItem>; }`,
       errors: 1,
     },
+    {
+      code: `<Select.Content className="overflow-y-auto [&:has(>input)]:p-1" />`,
+      output: `<Select.Content className="overflow-y-auto [&:has(>input)]:p-1 [&:has(>input)]:scroll-py-1" />`,
+      errors: 1,
+    },
+    {
+      code: `<Select.Content><ScrollArea className="[&>div]:p-1"><A /><B /></ScrollArea></Select.Content>`,
+      errors: [{ messageId: "missingViewport", data: { name: "ScrollArea", padding: "[&>div]:p-1", replacement: "scroll-py-1" } }],
+    },
     // A list role on a popover makes it a list, items visible or not.
     {
       code: `<PopoverContent role="listbox" className="overflow-y-auto p-1">{children}</PopoverContent>`,

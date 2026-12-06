@@ -22,7 +22,20 @@ const SCROLL_AREA_PART = /(^|-)(root|scrollbar|scroll-bar|thumb|corner|content)$
 const WRAPPER_SELECTOR = /^(?!.*(item|option|row|cell)).*(content|viewport|wrapper|inner)/;
 /** Variants that style children instead of the element: `*:`, `**:`, `[&>div]:`, `[&_li]:`. Not siblings (`[&+div]`). */
 // `[&[data-state=open]_div]`, `[&:not(.x)>div]`: a condition on the element, then a combinator to a child.
-const CHILD_VARIANT = /^(\*|\*\*|\[&.*[>_].*\])$/;
+// Combinators inside `:has(>input)`, `:not(.a_.b)` or `[data-x=a_b]` are conditions on the element itself.
+const CHILD_VARIANT = { test: (variant: string) => variant === "*" || variant === "**" || (/^\[&.*\]$/.test(variant) && /[>_]/.test(withoutGroups(variant.slice(2, -1)))) };
+
+/** `[data-x=a_b]:has(>input)>div` to `>div`: drops bracket and parenthesis groups. */
+function withoutGroups(selector: string): string {
+  let out = "";
+  let depth = 0;
+  for (const char of selector) {
+    if (char === "(" || char === "[") depth++;
+    else if (char === ")" || char === "]") depth = Math.max(0, depth - 1);
+    else if (depth === 0) out += char;
+  }
+  return out;
+}
 
 const ITEM_ROLES = new Set(["option", "menuitem", "menuitemcheckbox", "menuitemradio"]);
 const FOCUSABLE_ELEMENTS = new Set(["button", "input", "select", "textarea", "summary"]);
@@ -527,7 +540,15 @@ export default defineRule({
         const own: Padding = wrapsViewport
           ? {
               // `*:p-1` on a scroll area's root styles its viewport.
-              tokens: [...viewportTokens, ...tokens.filter((token) => token.variants[childVariantIndex(token)] === "*" && holdsOnContent(token.variants.filter((_, index) => index !== childVariantIndex(token))))].filter(isBlockPadding),
+              tokens: [
+                ...viewportTokens,
+                // `*:p-1` / `[&>div]:p-1` on the root: Radix renders the viewport as its direct child.
+                ...tokens.filter(
+                  (token) =>
+                    /^(\*|\[&(_*)>[^\]]*\])$/.test(token.variants[childVariantIndex(token)] ?? "") &&
+                    holdsOnContent(token.variants.filter((_, index) => index !== childVariantIndex(token))),
+                ),
+              ].filter(isBlockPadding),
               style: null,
             }
           : { tokens: tokens.filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token)), style: blockPaddingStyle(entries) };
