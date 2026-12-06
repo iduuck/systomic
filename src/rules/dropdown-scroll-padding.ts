@@ -102,6 +102,26 @@ const isBlockPadding = (token: ClassToken) => {
   return match !== null && !ZERO.test(match[2] as string) && !token.negative && !token.variants.some((variant) => PSEUDO_ELEMENT.test(variant));
 };
 
+/** Open state of a popup (`data-[state=open]`, `data-open`, `open`): always on while its list is visible. */
+const OPEN_VARIANT = /^(open|data-open|data-\[state=open\]|group-data-\[state=open\].*|aria-expanded)$/;
+
+/**
+ * Whether padding on content (a wrapper or a child variant) holds while the list shows: page variants and the open state
+ * do; interaction or position (`hover:`, `first:`, `group-hover:`) make it conditional, so it doesn't count.
+ */
+const holdsOnContent = (variants: string[]) => variants.every((variant) => !SELECTOR_VARIANT.test(variant) || OPEN_VARIANT.test(variant) || CHILD_VARIANT.test(variant) || variant.startsWith("data-[slot=") || variant.startsWith("["));
+
+/** The child nodes of an AST node, for walking it. */
+function childNodes(node: Record<string, unknown>): unknown[] {
+  const out: unknown[] = [];
+  for (const [key, value] of Object.entries(node)) {
+    if (key === "parent" || key === "loc" || key === "range") continue;
+    if (Array.isArray(value)) out.push(...value);
+    else if (value && typeof value === "object") out.push(value);
+  }
+  return out;
+}
+
 /** Children that are elements, unwrapping fragments; `null` when other content (text, expressions) sits beside them. */
 function elementChildren(node: ESTree.JSXElement | ESTree.JSXFragment): ESTree.JSXElement[] | null {
   const out: ESTree.JSXElement[] = [];
@@ -295,7 +315,10 @@ export default defineRule({
       if (label !== null && CLOSE_LABEL.test(label.trim())) return true;
       // `<Button>Close</Button>`, `<Button><X /><span className="sr-only">Close</span></Button>`
       const parent = (element as unknown as { parent?: ESTree.JSXElement }).parent;
-      return parent ? CLOSE_LABEL.test(textOf(parent).trim()) || /^(done|cancel|ok)$/i.test(textOf(parent).trim()) : false;
+      if (!parent) return false;
+      const text = textOf(parent).trim();
+      // `Done` / `Cancel` close on a button; a link `Done` goes somewhere.
+      return CLOSE_LABEL.test(text) || (/^(button|Button)$/.test(jsxName(element.name).split(".").at(-1) as string) && /^(done|cancel|ok)$/i.test(text));
     }
 
     /** The elements a component returns: `return <a…>`, `() => <a…>`, both branches of `cond ? <a/> : <span/>`. */
@@ -305,8 +328,8 @@ export default defineRule({
         if (!node) return;
         if (node.type === "JSXElement") out.push(node);
         else if (node.type === "JSXFragment") {
-          for (const child of node.children) if (child.type === "JSXElement") out.push(child);
-        }
+          for (const child of node.children) collect(child as ESTree.Node);
+        } else if (node.type === "JSXExpressionContainer") collect(node.expression as ESTree.Node);
         else if (node.type === "ConditionalExpression") {
           collect(node.consequent);
           collect(node.alternate);
@@ -323,11 +346,7 @@ export default defineRule({
         // Returns of nested functions (callbacks, hooks) aren't the component's.
         if (/Function/.test(node.type)) continue;
         if (node.type === "ReturnStatement") collect(node.argument as ESTree.Node | null);
-        for (const [key, value] of Object.entries(node)) {
-          if (key === "parent" || key === "loc" || key === "range") continue;
-          if (Array.isArray(value)) stack.push(...value);
-          else if (value && typeof value === "object") stack.push(value);
-        }
+        stack.push(...childNodes(node));
       }
       return out;
     }
@@ -390,11 +409,7 @@ export default defineRule({
             if (component && containsItems([component], depth - 1, seen)) return true;
           }
         }
-        for (const [key, value] of Object.entries(node)) {
-          if (key === "parent" || key === "loc" || key === "range") continue;
-          if (Array.isArray(value)) stack.push(...value);
-          else if (value && typeof value === "object") stack.push(value);
-        }
+        stack.push(...childNodes(node));
       }
       return false;
     }
@@ -533,7 +548,7 @@ export default defineRule({
         const content: Padding = { tokens: [], style: null };
         content.tokens = tokens.filter((token) => {
           const child = childVariantIndex(token);
-          if (child === -1 || !isBlockPadding(token)) return false;
+          if (child === -1 || !isBlockPadding(token) || !holdsOnContent(token.variants.slice(child + 1))) return false;
           // `[&_>_div]` is `[&>div]`.
           const variant = (token.variants[child] as string).replace(/_*>_*/g, ">");
           // `*:p-1`, `[&>*]:p-1`, `[&>div]:p-1` pad the one visible wrapper; around `{items.map(…)}` they pad the items.
@@ -549,6 +564,7 @@ export default defineRule({
           content.tokens.push(
             ...ownTokens(single.openingElement)
               .filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token) && !token.variants.some((variant) => PSEUDO_ELEMENT.test(variant)))
+              .filter((token) => holdsOnContent(token.variants))
               .map((token) => ({ ...token, variants: token.variants.filter((variant) => !SELECTOR_VARIANT.test(variant)) })),
           );
           content.style = blockPaddingStyle(styleEntriesOf(single.openingElement));
