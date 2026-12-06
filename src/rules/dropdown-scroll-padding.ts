@@ -1,6 +1,6 @@
 import { defineRule, type ESTree, type Fixer } from "@oxlint/plugins";
 import { type ClassOptions, DEFAULT_ATTRIBUTES, DEFAULT_CALLEES, classLiteralsOfAttribute, formatClass, splitClasses, type ClassToken } from "../utils/classes.ts";
-import { categoryOfName, categoryOfRole, isPopoverOnly, kebabName } from "../utils/durations.ts";
+import { categoryOfName, categoryOfRole, isListPart, isPopoverOnly, kebabName } from "../utils/durations.ts";
 import { DEFAULT_STYLE_ATTRIBUTES, type StyleEntry, type StyleOptions, StyleResolver, staticStyleValue, styleEntries } from "../utils/styles.ts";
 
 interface Options extends ClassOptions, StyleOptions {
@@ -29,8 +29,6 @@ const FOCUSABLE_ELEMENTS = new Set(["button", "input", "select", "textarea", "su
 const ITEM_COMPONENT = /(^|-)(item|option|button|link|input|textarea|checkbox|radio|switch)$/;
 /** Icon packages (not local paths or aliases such as `@/components/icon-button`). */
 const ICON_PACKAGE = /^(lucide-react|lucide-preact|lucide-solid|@heroicons\/|@phosphor-icons\/|phosphor-react|@tabler\/icons|react-feather|react-icons|@radix-ui\/react-icons|@mui\/icons-material|@iconify\/|@fortawesome\/)/;
-/** Parts of a list that may hold a popover of their own (`MenuItemHelp`, `SelectTriggerInfo`). */
-const LIST_PART = /(^|-)(item|trigger|label|group|separator|icon)(-|$)/;
 /** `PopoverClose`, `Dialog.Close`, `CloseButton`; not `CloseReasonPicker`. */
 const CLOSE = /(^|-)(close|dismiss)(-button|-trigger)?$/;
 /** How deep to follow components defined in the same file (`<Entry>` rendering a `<button>`). */
@@ -202,7 +200,7 @@ export default defineRule({
             ancestor.type === "FunctionDeclaration" && ancestor.id ? ancestor.id.name : ancestor.type === "VariableDeclarator" && ancestor.id.type === "Identifier" ? ancestor.id.name : null;
           if (functionName) kind = kindOfFunction(functionName);
           // Past a popover, a component for a list part (`MenuItemHelp`) isn't the list.
-          if (popover && kind === "list" && functionName && !extra.has(functionName) && LIST_PART.test(kebabName(functionName))) kind = null;
+          if (popover && kind === "list" && functionName && !extra.has(functionName) && isListPart(functionName)) kind = null;
         }
         const decided = decide(kind);
         if (decided !== undefined) return decided;
@@ -321,13 +319,16 @@ export default defineRule({
     }
 
     /**
-     * The element's own class attribute: `className` / `class` when configured, else the first configured one. Others
+     * The element's own class attributes (`className`, `class`, `tw`), `className` / `class` first. `…ClassName` ones
      * (`inputClassName`, `listClassName`) style other parts; viewport ones belong to a scroll area's viewport.
      */
-    const ownNames = attributes.filter((attribute) => /^(className|class)$/.test(attribute));
-    const classAttributes = ownNames.length > 0 ? ownNames : attributes.filter((attribute) => !/viewport/i.test(attribute)).slice(0, 1);
+    const isPart = (attribute: string) => /^.+ClassName$/.test(attribute);
+    const classAttributes = attributes
+      .filter((attribute) => !isPart(attribute))
+      .sort((a, b) => Number(!/^(className|class)$/.test(a)) - Number(!/^(className|class)$/.test(b)));
     const viewportAttributes = [...new Set([...attributes.filter((attribute) => /viewport/i.test(attribute)), "viewportClassName"])];
     const ownClassAttribute = (element: ESTree.JSXOpeningElement) => firstAttribute(element, classAttributes);
+    const ownTokens = (element: ESTree.JSXOpeningElement) => classAttributes.flatMap((name) => classTokensOf(attributeNamed(element, [name])));
 
     /** Classes of the element and its content; ones for siblings (`[&+div]:`, `[&~div]:`) style neither. */
     function classTokensOf(attribute: ESTree.JSXAttribute | null): ClassToken[] {
@@ -385,8 +386,8 @@ export default defineRule({
         // component: each is checked on its own. A scroll area's viewport takes its own (`viewportClassName`).
         const classAttribute = ownClassAttribute(opening);
         for (const part of attributes) {
-          const attribute = part === classAttribute?.name.name || (wrapsViewport && /viewport/i.test(part)) ? null : attributeNamed(opening, [part]);
-          if (!attribute || attribute === classAttribute) continue;
+          const attribute = !isPart(part) || (wrapsViewport && /viewport/i.test(part)) ? null : attributeNamed(opening, [part]);
+          if (!attribute) continue;
           const partTokens = classTokensOf(attribute).filter((token) => childVariantIndex(token) === -1);
           if (!partTokens.some((token) => OVERFLOW_CLASS.test(token.utility)) || partTokens.some((token) => SCROLL_PADDING_CLASS.test(token.utility))) continue;
           const partPadding = partTokens.filter(isBlockPadding);
@@ -400,7 +401,7 @@ export default defineRule({
           });
         }
         const viewportAttribute = wrapsViewport ? firstAttribute(opening, viewportAttributes) : null;
-        const tokens = classTokensOf(classAttribute);
+        const tokens = ownTokens(opening);
         const viewportTokens = classTokensOf(viewportAttribute).filter((token) => childVariantIndex(token) === -1);
         const entries = styleEntriesOf(opening);
         // Viewports (`Select.Viewport`, `ScrollArea.Viewport`) scroll without an overflow class.
@@ -458,10 +459,15 @@ export default defineRule({
           single !== null &&
           ((SCROLL_AREA.test(wrapperKebab) && !SCROLL_AREA_PART.test(wrapperKebab)) ||
             isListViewport(wrapperKebab) ||
-            classTokensOf(ownClassAttribute(single.openingElement)).some((token) => childVariantIndex(token) === -1 && OVERFLOW_CLASS.test(token.utility)));
+            ownTokens(single.openingElement).some((token) => childVariantIndex(token) === -1 && OVERFLOW_CLASS.test(token.utility)));
         if (wrapperScrolls) content.tokens = [];
         else if (single) {
-          content.tokens.push(...classTokensOf(ownClassAttribute(single.openingElement)).filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token)));
+          // The wrapper's own state (`data-[state=open]:p-1`) isn't the scroll container's: keep only page variants.
+          content.tokens.push(
+            ...ownTokens(single.openingElement)
+              .filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token))
+              .map((token) => ({ ...token, variants: token.variants.filter((variant) => !SELECTOR_VARIANT.test(variant)) })),
+          );
           content.style = blockPaddingStyle(styleEntriesOf(single.openingElement));
         }
         const report = (padding: Padding, messageId: "missing" | "missingContent" | "missingViewport") => {

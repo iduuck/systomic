@@ -70,6 +70,11 @@ export function isPopoverOnly(name: string): boolean {
   return /(^|-)popover(-|$)/.test(kebab) && !/(^|-)(dropdown|menu|menubar|select|combobox|listbox|autocomplete|command)(-|$)/.test(kebab);
 }
 
+/** Parts of a list that may hold a popover of their own (`MenuItemHelp`, `.menu-item`), not the list itself. */
+export function isListPart(name: string): boolean {
+  return /(^|-)(item|trigger|label|group|separator|icon)(-|$)/.test(kebabName(name));
+}
+
 export function categoryOfRole(role: string): DurationCategory | null {
   return ROLE_CATEGORIES[role] ?? null;
 }

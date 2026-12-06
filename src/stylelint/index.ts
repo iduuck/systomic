@@ -11,6 +11,7 @@ import {
   type AnimationCascade,
   animationCascade,
   categoryOfName,
+  isListPart,
   isPopoverOnly,
   durationsOf,
   kebabName,
@@ -408,7 +409,7 @@ const dropdownScrollPadding: Rule = (primary) => (root, result) => {
     const decisive = named.find(
       (selector, index) =>
         !(categoryOfName(kebabName(selector)) === "dropdown" && isPopoverOnly(selector)) &&
-        !(popoverAt !== -1 && index > popoverAt && /(^|-)(item|trigger|label|group)(-|$)/.test(kebabName(selector))),
+        !(popoverAt !== -1 && index > popoverAt && isListPart(selector)),
     );
     if (!decisive || categoryOfName(kebabName(decisive)) !== "dropdown") return;
     let scrolls = false;

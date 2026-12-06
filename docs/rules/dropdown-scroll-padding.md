@@ -23,7 +23,7 @@ Reported when an element:
 - has vertical padding: `p-*`, `py-*`, `pt-*`, `pb-*`, `padding`, `paddingBlock`, `paddingTop` / `paddingBottom`, on itself or on its content: a single wrapping child (`<div className="overflow-y-auto"><div className="p-1">`) `*:p-1` / `[&>*]:p-1` around such a wrapper, or a class for descendants that names the wrapper (`**:data-[slot=scroll-area-content]:p-1`; `[&_li]:p-1` pads the items and doesn't count),
 - and no scroll padding: `scroll-p-*`, `scroll-py-*`, `scroll-pt-*` / `scroll-pb-*`, `scrollPadding*` on the element that scrolls (for a scroll area: its viewport, through `viewportClassName` or a class such as `**:data-[slot=scroll-area-viewport]:scroll-py-1`).
 
-Classes are read from the element's class attribute (`className`). Other configured ones (`listClassName`) style other parts of a component, so each is checked on its own, and the fix goes into it.
+Classes are read from the element's class attributes in `attributes` (`className`, `class`, `tw`). Ones named `…ClassName` (`listClassName`, `inputClassName`) style other parts of a component, so each is checked on its own, and the fix goes into it.
 
 ```tsx
 function SelectPopup() {
