@@ -30,12 +30,16 @@ export const CATEGORY_LABELS: Record<DurationCategory, string> = {
   modal: "Modals, drawers and sheets",
 };
 
+/** Words that name a dropdown list; `popover` names a dropdown that may hold anything. */
+const LIST_WORDS = ["dropdown", "menu", "menubar", "select", "combobox", "listbox", "autocomplete", "command"];
+const LIST_NAME = new RegExp(`(^|-)(${LIST_WORDS.join("|")})(-|$)`);
+
 /** Checked in this order against kebab-cased names (`DropdownMenuContent` to `dropdown-menu-content`). */
 const NAME_PATTERNS: [DurationCategory, RegExp][] = [
   ["toast", /(^|-)(toast|toaster|snackbar|sonner)(-|$)/],
   ["tooltip", /(^|-)(tooltip|hover-card|hovercard|preview-card)(-|$)/],
   ["modal", /(^|-)(dialog|modal|drawer|sheet|lightbox)(-|$)/],
-  ["dropdown", /(^|-)(dropdown|menu|menubar|select|combobox|popover|listbox|autocomplete|command)(-|$)/],
+  ["dropdown", new RegExp(`(^|-)(${[...LIST_WORDS, "popover"].join("|")})(-|$)`)],
 ];
 
 /** `DropdownMenu.Content` to `dropdown-menu-content`; `.toast > .title` to `toast-title`. */
@@ -67,7 +71,7 @@ export function categoryOfName(name: string): DurationCategory | null {
  */
 export function isPopoverOnly(name: string): boolean {
   const kebab = kebabName(name);
-  return /(^|-)popover(-|$)/.test(kebab) && !/(^|-)(dropdown|menu|menubar|select|combobox|listbox|autocomplete|command)(-|$)/.test(kebab);
+  return /(^|-)popover(-|$)/.test(kebab) && !LIST_NAME.test(kebab);
 }
 
 /** Parts of a list that may hold a popover of their own (`MenuItemHelp`, `.menu-item`), not the list itself. */

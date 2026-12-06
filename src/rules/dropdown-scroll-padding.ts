@@ -17,7 +17,7 @@ const SCROLL_PADDING_STYLES = /^scrollPadding/;
 
 /** `ScrollArea`, `ScrollArea.Viewport`: scroll without an overflow class. Root, scrollbar and content parts don't. */
 const SCROLL_AREA = /(^|-)scroll-area(-|$)/;
-const SCROLL_AREA_PART = /(^|-)(root|scrollbar|thumb|corner|content)$/;
+const SCROLL_AREA_PART = /(^|-)(root|scrollbar|scroll-bar|thumb|corner|content)$/;
 /** A descendant variant naming the content wrapper (`**:data-[slot=scroll-area-content]`), not items in it (`menu-item-content`). */
 const WRAPPER_SELECTOR = /^(?!.*(item|option|row|cell)).*(content|viewport|wrapper|inner)/;
 /** Variants that style children instead of the element: `*:`, `**:`, `[&>div]:`, `[&_li]:`. Not siblings (`[&+div]`). */
