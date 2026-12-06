@@ -27,6 +27,7 @@ const ITEM_ROLES = new Set(["option", "menuitem", "menuitemcheckbox", "menuitemr
 const FOCUSABLE_ELEMENTS = new Set(["button", "input", "select", "textarea", "summary"]);
 /** `Select.Item`, `CommandItem`, `Button`, `NavLink`. */
 const ITEM_COMPONENT = /(^|-)(item|option|button|link|input|textarea|checkbox|radio|switch)$/;
+const CLOSE = /(^|-)(close|dismiss)(-|$)/;
 /** How deep to follow components defined in the same file (`<Entry>` rendering a `<button>`). */
 const COMPONENT_DEPTH = 3;
 
@@ -52,6 +53,15 @@ function stringValue(attribute: ESTree.JSXAttribute | null): string | null {
   const value = attribute?.value;
   if (value?.type === "Literal" && typeof value.value === "string") return value.value;
   if (value?.type === "JSXExpressionContainer" && value.expression.type === "Literal" && typeof value.expression.value === "string") return value.expression.value;
+  return null;
+}
+
+/** The first of `names` (in that order) on the element, wherever it sits among the attributes. */
+function firstAttribute(element: ESTree.JSXOpeningElement, names: string[]): ESTree.JSXAttribute | null {
+  for (const name of names) {
+    const found = attributeNamed(element, [name]);
+    if (found) return found;
+  }
   return null;
 }
 
@@ -214,12 +224,20 @@ export default defineRule({
       return ITEM_COMPONENT.test(kebabName(name));
     }
 
+    function isClose(element: ESTree.JSXOpeningElement): boolean {
+      if (CLOSE.test(kebabName(jsxName(element.name)))) return true;
+      const label = stringValue(attributeNamed(element, ["aria-label", "title"]));
+      return label !== null && /^(close|dismiss)\b/i.test(label);
+    }
+
     /** Whether items sit anywhere inside, following components defined in this file. */
     function containsItems(roots: unknown[], depth: number, seen: Set<string>): boolean {
       const stack: unknown[] = [...roots];
       while (stack.length > 0) {
         const node = stack.pop() as Record<string, unknown> | null;
         if (!node || typeof node !== "object" || typeof node.type !== "string") continue;
+        // A close button (`<PopoverClose>`, `<Button aria-label="Close">`) is no item of a list.
+        if (node.type === "JSXElement" && isClose((node as unknown as ESTree.JSXElement).openingElement)) continue;
         if (node.type === "JSXOpeningElement") {
           const element = node as unknown as ESTree.JSXOpeningElement;
           if (isItem(element)) return true;
@@ -282,8 +300,8 @@ export default defineRule({
 
         // The element's class attribute (`className`); other configured ones (`inputClassName`, `listClassName`) style
         // other parts. A scroll area's viewport takes its own (`viewportClassName`).
-        const classAttribute = attributeNamed(opening, attributes.filter((attribute) => !/viewport/i.test(attribute)));
-        const viewportAttribute = wrapsViewport ? attributeNamed(opening, attributes.filter((attribute) => /viewport/i.test(attribute))) : null;
+        const classAttribute = firstAttribute(opening, [...attributes].sort((a, b) => Number(!/^(className|class)$/.test(a)) - Number(!/^(className|class)$/.test(b))).filter((attribute) => !/viewport/i.test(attribute)));
+        const viewportAttribute = wrapsViewport ? firstAttribute(opening, attributes.filter((attribute) => /viewport/i.test(attribute))) : null;
         const tokens = classTokensOf(classAttribute);
         const viewportTokens = classTokensOf(viewportAttribute).filter((token) => childVariantIndex(token) === -1);
         const entries = styleEntriesOf(opening);
@@ -295,7 +313,13 @@ export default defineRule({
         // A scroll area's root doesn't scroll: only scroll padding on its viewport counts (`viewportClassName`, or a
         // class for children such as `**:data-[slot=scroll-area-viewport]:scroll-py-1`).
         const scrollPaddingTokens = wrapsViewport
-          ? [...viewportTokens, ...tokens.filter((token) => childVariantIndex(token) !== -1)]
+          ? [
+              ...viewportTokens,
+              ...tokens.filter((token) => {
+                const child = childVariantIndex(token);
+                return child !== -1 && (token.variants[child] === "*" || /viewport/.test(token.variants.slice(child).join(":")));
+              }),
+            ]
           : tokens.filter((token) => childVariantIndex(token) === -1);
         const hasScrollPadding =
           scrollPaddingTokens.some((token) => SCROLL_PADDING_CLASS.test(token.utility)) ||
@@ -321,8 +345,12 @@ export default defineRule({
             const child = childVariantIndex(token);
             if (child === -1 || !isBlockPadding(token)) return false;
             // A direct-child variant pads the one visible wrapper; a descendant variant only when it names the wrapper.
-            const direct = /^(\*|\[&\s*>\s*\*\])$/.test(token.variants[child] as string);
-            return direct ? single !== null : WRAPPER_SELECTOR.test(token.variants.slice(child).join(":"));
+            const variant = token.variants[child] as string;
+            if (variant === "*") return single !== null;
+            // `[&>*]`, or `[&>div]` matching the wrapper.
+            const target = /^\[&\s*>\s*([\w*-]+)\]$/.exec(variant)?.[1];
+            if (target && single && (target === "*" || target === jsxName(single.openingElement.name))) return true;
+            return !variant.startsWith("[&>") && WRAPPER_SELECTOR.test(token.variants.slice(child).join(":"));
           });
           if (single) {
             content.tokens.push(...classTokensOf(attributeNamed(single.openingElement, attributes)).filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token)));

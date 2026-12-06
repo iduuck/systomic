@@ -35,6 +35,9 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     `<Select.Content className="overflow-y-auto *:py-2"><Select.Item /></Select.Content>`,
     `<Select.Content className="overflow-y-auto [&>li]:py-2"><ul>{children}</ul></Select.Content>`,
     `<Menu.Popup className="overflow-y-auto **:data-[slot=menu-item-content]:py-2">{items.map((item) => <Menu.Item key={item} />)}</Menu.Popup>`,
+    // A close button is no item.
+    `<PopoverContent className="overflow-y-auto p-3"><p>Text</p><PopoverClose render={<Button>Close</Button>} /></PopoverContent>`,
+    `<PopoverContent className="overflow-y-auto p-3"><p>Text</p><button aria-label="Close dialog" /></PopoverContent>`,
     // Other class attributes style other parts.
     { code: `<Combobox inputClassName="py-2" listClassName="overflow-y-auto" />`, options: [{ attributes: ["className", "inputClassName", "listClassName"] }] },
     // The scroll container's own `tabIndex` (keyboard scrolling) is no item.
@@ -127,6 +130,21 @@ ruleTester.run("dropdown-scroll-padding", rule, {
       code: `<Select.Content className="overflow-y-auto *:data-open:md:py-2"><div>{children}</div></Select.Content>`,
       output: `<Select.Content className="overflow-y-auto *:data-open:md:py-2 md:scroll-py-2"><div>{children}</div></Select.Content>`,
       errors: [{ messageId: "missingContent", data: { name: "Select.Content", padding: "*:data-open:md:py-2", replacement: "md:scroll-py-2" } }],
+    },
+    {
+      code: `<Select.Content className="overflow-y-auto [&>div]:p-1"><div>{children}</div></Select.Content>`,
+      output: `<Select.Content className="overflow-y-auto [&>div]:p-1 scroll-py-1"><div>{children}</div></Select.Content>`,
+      errors: [{ messageId: "missingContent" }],
+    },
+    {
+      code: `<Combobox listClassName="w-full" className="overflow-y-auto p-1" />`,
+      options: [{ attributes: ["listClassName", "className"] }],
+      output: `<Combobox listClassName="w-full" className="overflow-y-auto p-1 scroll-py-1" />`,
+      errors: 1,
+    },
+    {
+      code: `<Select.Content><ScrollArea className="**:data-[slot=scroll-area-content]:p-1 **:data-[slot=scroll-area-content]:scroll-py-1">{children}</ScrollArea></Select.Content>`,
+      errors: [{ messageId: "missingViewport" }],
     },
     // A list role on a popover makes it a list, items visible or not.
     {
