@@ -11,6 +11,7 @@ import {
   type AnimationCascade,
   animationCascade,
   categoryOfName,
+  isPopoverOnly,
   durationsOf,
   kebabName,
   formatMs,
@@ -399,8 +400,9 @@ const dropdownScrollPadding: Rule = (primary) => (root, result) => {
   if (!validateOptions(result, DROPDOWN_SCROLL_PADDING, { actual: primary })) return;
   root.walkRules((rule) => {
     const selectors = [rule.selector, ...selectorsOf(rule)];
-    const category = selectors.map((selector) => categoryOfName(kebabName(selector))).find((found) => found !== null);
-    if (category !== "dropdown") return;
+    const named = selectors.find((selector) => categoryOfName(kebabName(selector)) !== null);
+    // A popover can hold text or a form; CSS doesn't show whether it lists items.
+    if (!named || categoryOfName(kebabName(named)) !== "dropdown" || isPopoverOnly(named)) return;
     let scrolls = false;
     let scrollPadding = false;
     let padding: { found: string; replacement: string } | null = null;

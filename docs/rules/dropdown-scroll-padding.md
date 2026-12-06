@@ -17,16 +17,22 @@ A select, combobox or menu that scrolls usually has a bit of padding around its 
 
 Reported when an element:
 
-- is a dropdown list: its name (`Select…`, `Combobox…`, `DropdownMenu…`, `Menu…`, `Popover…`, `Listbox…`, cmdk `CommandList`), `role="listbox"` / `"menu"`, names in `components`, or it sits in one (`<Popover.Content><div …>`, `function SelectContent()`),
-- scrolls: `overflow-y-auto`, `overflow-auto`, `overflow-*-scroll`, `overflow` / `overflowY` in inline styles or StyleX,
-- has vertical padding: `p-*`, `py-*`, `pt-*`, `pb-*`, `padding`, `paddingBlock`, `paddingTop` / `paddingBottom`,
-- and no scroll padding: `scroll-p-*`, `scroll-py-*`, `scroll-pt-*` / `scroll-pb-*`, `scrollPadding*`.
+- is a dropdown list: its name (`Select…`, `Combobox…`, `DropdownMenu…`, `Menu…`, `Listbox…`, cmdk `CommandList`), `role="listbox"` / `"menu"`, names in `components`, or it sits in one (`<Select.Content><div …>`, `function SelectContent()`),
+- or is a popover (`Popover…`, or sits in one) that lists items: `role="option"` / `"menuitem"`, focusable elements (`<button>`, `<a href>`, `<input>`, `tabIndex`), item components (`Select.Item`, `CommandItem`, `Button`, `Link`), also through components defined in the same file. A popover with text or a form is left alone,
+- scrolls: `overflow-y-auto`, `overflow-auto`, `overflow-*-scroll`, `overflow` / `overflowY` in inline styles or StyleX, or a scroll area (`ScrollArea`, `ScrollArea.Viewport`),
+- has vertical padding: `p-*`, `py-*`, `pt-*`, `pb-*`, `padding`, `paddingBlock`, `paddingTop` / `paddingBottom`, on itself or on its content: a single wrapping child (`<div className="overflow-y-auto"><div className="p-1">`) or classes for children (`*:p-1`, `**:data-[slot=scroll-area-content]:p-1`),
+- and no scroll padding: `scroll-p-*`, `scroll-py-*`, `scroll-pt-*` / `scroll-pb-*`, `scrollPadding*`, in any of the class attributes.
 
-The autofix appends the matching classes to a plain `className` string (`p-1` becomes `scroll-py-1`, `md:pb-2` becomes `md:scroll-pb-2`). For styles, the message names the value (`scrollPaddingBlock: 4`).
+```tsx
+<ScrollArea className="max-h-60 **:data-[slot=scroll-area-content]:p-1" viewportClassName="overscroll-contain">   // reported, fixed:
+<ScrollArea className="max-h-60 **:data-[slot=scroll-area-content]:p-1" viewportClassName="overscroll-contain scroll-py-1">
+```
 
-Not reported: scrolling content that isn't a dropdown (dialogs, articles, sidebars).
+The autofix appends the matching classes to a plain `className` string (`p-1` becomes `scroll-py-1`, `md:pb-2` becomes `md:scroll-pb-2`, `*:p-1` becomes `scroll-py-1`). A scroll area scrolls in its viewport, so there the fix goes to an attribute named like `viewportClassName` when it is in `attributes`; padding on the scroll area's root sits outside the viewport and doesn't count. For styles, the message names the value (`scrollPaddingBlock: 4`).
 
-In CSS (Stylelint), the same check runs per rule whose selector names a dropdown (`.select-content`, `[role=listbox]`, `.menu`, also through nesting), including `@apply`.
+Not reported: scrolling content that isn't a dropdown (dialogs, articles, sidebars), popovers without items, and lists whose items carry the padding (several children with `py-2`).
+
+In CSS (Stylelint), the same check runs per rule whose selector names a dropdown list (`.select-content`, `[role=listbox]`, `.menu`, also through nesting), including `@apply`. A selector that only names a popover (`.popover .list`) doesn't count there, since CSS doesn't show what it holds.
 
 | Option | Default |
 | --- | --- |

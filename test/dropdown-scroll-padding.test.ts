@@ -15,6 +15,24 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     `<div className="max-h-64 overflow-y-auto p-4" />`,
     `<Dialog.Content className="overflow-y-auto p-6" />`,
     `<Dialog.Content><div className="overflow-y-auto p-6" /></Dialog.Content>`,
+    // Popovers without items: text, forms behind components that aren't visible here, generic wrappers.
+    `<Popover.Content><div className="max-h-60 overflow-y-auto p-1" /></Popover.Content>`,
+    `<PopoverContent className="w-80 overflow-y-auto p-3"><p>Text</p><GuideLines /></PopoverContent>`,
+    `<PopoverContent><div className="overflow-y-auto p-3"><ProjectTeamSection /></div></PopoverContent>`,
+    `<PopoverContent className="overflow-y-auto p-3"><a>No href</a><input type="hidden" /></PopoverContent>`,
+    `function PopoverContent({ children }) { return <Popup className="max-h-80 overflow-y-auto p-2">{children}</Popup>; }`,
+    // A menu inside a popover is a list, items or not.
+    `<Popover.Content><Menu.Popup className="overflow-y-auto p-1 scroll-py-1" /></Popover.Content>`,
+    // Content padding: several children are items with their own padding, not a wrapper.
+    `<Select.Content className="overflow-y-auto"><div className="py-2" /><div className="py-2" /></Select.Content>`,
+    `<Select.Content className="overflow-y-auto *:py-2"><Select.Item /><Select.Item /></Select.Content>`,
+    `<Select.Content className="overflow-y-auto scroll-py-1"><div className="p-1">{children}</div></Select.Content>`,
+    // Scroll areas: padding on the root is outside the viewport; scroll padding in any class attribute counts.
+    `<Select.Content><ScrollArea className="max-h-60 p-1">{children}</ScrollArea></Select.Content>`,
+    {
+      code: `<Select.Content><ScrollArea className="**:data-[slot=scroll-area-content]:p-1" viewportClassName="scroll-py-1">{children}</ScrollArea></Select.Content>`,
+      options: [{ attributes: ["className", "viewportClassName"] }],
+    },
     // Styles.
     `<Combobox.List style={{ overflowY: "auto", paddingBlock: 4, scrollPaddingBlock: 4 }} />`,
     stylex + `const styles = stylex.create({ list: { overflowY: "auto", padding: 4, scrollPaddingBlock: 4 } });\n<Select.Viewport {...stylex.props(styles.list)} />`,
@@ -37,10 +55,54 @@ ruleTester.run("dropdown-scroll-padding", rule, {
       code: `function SelectContent() { return <div className={cn("overflow-y-auto p-1", open && "block")} />; }`,
       errors: [{ messageId: "missing", data: { name: "div", padding: "p-1", replacement: "scroll-py-1" } }],
     },
+    // Popover with items: options, menu items, focusable elements, item components, local components rendering them.
     {
-      code: `<Popover.Content><div className="max-h-60 overflow-y-auto p-1" /></Popover.Content>`,
-      output: `<Popover.Content><div className="max-h-60 overflow-y-auto p-1 scroll-py-1" /></Popover.Content>`,
+      code: `<Popover.Content><div className="max-h-60 overflow-y-auto p-1"><div role="option">A</div></div></Popover.Content>`,
+      output: `<Popover.Content><div className="max-h-60 overflow-y-auto p-1 scroll-py-1"><div role="option">A</div></div></Popover.Content>`,
       errors: 1,
+    },
+    ...[
+      `{items.map((item) => <button key={item}>{item}</button>)}`,
+      `<span role="menuitemcheckbox" />`,
+      `<Command.Item />`,
+      `<a href="/x">x</a>`,
+      `<div tabIndex={-1} />`,
+    ].map((children) => ({
+      code: `<PopoverContent className="overflow-y-auto p-2">${children}</PopoverContent>`,
+      output: `<PopoverContent className="overflow-y-auto p-2 scroll-py-2">${children}</PopoverContent>`,
+      errors: 1,
+    })),
+    {
+      code: `function Entry() { return <li><button type="button" /></li>; }\n<Popover.Content><ul className="overflow-y-auto p-1"><Entry /><Entry /></ul></Popover.Content>`,
+      output: `function Entry() { return <li><button type="button" /></li>; }\n<Popover.Content><ul className="overflow-y-auto p-1 scroll-py-1"><Entry /><Entry /></ul></Popover.Content>`,
+      errors: 1,
+    },
+    // Padding on the content of the scrolling element.
+    {
+      code: `<Select.Content className="max-h-64 overflow-y-auto"><div className="p-1">{children}</div></Select.Content>`,
+      output: `<Select.Content className="max-h-64 overflow-y-auto scroll-py-1"><div className="p-1">{children}</div></Select.Content>`,
+      errors: [{ messageId: "missingContent", data: { name: "Select.Content", padding: "p-1", replacement: "scroll-py-1" } }],
+    },
+    {
+      code: `<Select.Content className="max-h-64 overflow-y-auto md:*:py-2">{children}</Select.Content>`,
+      output: `<Select.Content className="max-h-64 overflow-y-auto md:*:py-2 md:scroll-py-2"></Select.Content>`.replace("></", ">{children}</"),
+      errors: [{ messageId: "missingContent", data: { name: "Select.Content", padding: "md:*:py-2", replacement: "md:scroll-py-2" } }],
+    },
+    {
+      code: `<Combobox.List style={{ overflowY: "auto" }}><div style={{ paddingBlock: 4 }}>{children}</div></Combobox.List>`,
+      errors: [{ messageId: "missingContent", data: { name: "Combobox.List", padding: "paddingBlock: 4", replacement: "scrollPaddingBlock: 4" } }],
+    },
+    // Scroll areas: the viewport scrolls, content padding through a slot.
+    {
+      code: `function SelectPopup() { return <ScrollArea className="max-h-60 **:data-[slot=scroll-area-content]:p-1" viewportClassName="overscroll-contain"><Primitive.List>{children}</Primitive.List></ScrollArea>; }`,
+      options: [{ attributes: ["className", "viewportClassName"] }],
+      output: `function SelectPopup() { return <ScrollArea className="max-h-60 **:data-[slot=scroll-area-content]:p-1" viewportClassName="overscroll-contain scroll-py-1"><Primitive.List>{children}</Primitive.List></ScrollArea>; }`,
+      errors: [{ messageId: "missingViewport", data: { name: "ScrollArea", padding: "**:data-[slot=scroll-area-content]:p-1", replacement: "scroll-py-1" } }],
+    },
+    {
+      code: `<Select.Content><ScrollArea.Viewport className="max-h-60"><ScrollArea.Content className="py-1">{children}</ScrollArea.Content></ScrollArea.Viewport></Select.Content>`,
+      output: `<Select.Content><ScrollArea.Viewport className="max-h-60 scroll-py-1"><ScrollArea.Content className="py-1">{children}</ScrollArea.Content></ScrollArea.Viewport></Select.Content>`,
+      errors: [{ messageId: "missingContent", data: { name: "ScrollArea.Viewport", padding: "py-1", replacement: "scroll-py-1" } }],
     },
     { code: `<PeoplePicker className="overflow-y-auto p-1" />`, options: [{ components: ["PeoplePicker"] }], output: `<PeoplePicker className="overflow-y-auto p-1 scroll-py-1" />`, errors: 1 },
     // Styles: reported without fix.

@@ -1,7 +1,7 @@
 import { defineRule, type ESTree, type Fixer } from "@oxlint/plugins";
 import { type ClassOptions, DEFAULT_ATTRIBUTES, DEFAULT_CALLEES, classLiteralsOfAttribute, formatClass, splitClasses, type ClassToken } from "../utils/classes.ts";
-import { categoryOfName, categoryOfRole } from "../utils/durations.ts";
-import { DEFAULT_STYLE_ATTRIBUTES, type StyleOptions, StyleResolver, staticStyleValue, styleEntries } from "../utils/styles.ts";
+import { categoryOfName, categoryOfRole, isPopoverOnly, kebabName } from "../utils/durations.ts";
+import { DEFAULT_STYLE_ATTRIBUTES, type StyleEntry, type StyleOptions, StyleResolver, staticStyleValue, styleEntries } from "../utils/styles.ts";
 
 interface Options extends ClassOptions, StyleOptions {
   /** Extra component names that are dropdown lists (`["PeoplePicker"]`). */
@@ -14,6 +14,19 @@ const SCROLL_PADDING_CLASS = /^scroll-(p|py|pt|pb)-/;
 const ZERO = /^(0|0px|\[0(px)?\])$/;
 const BLOCK_PADDING_STYLES = new Set(["padding", "paddingBlock", "paddingTop", "paddingBottom", "paddingBlockStart", "paddingBlockEnd"]);
 const SCROLL_PADDING_STYLES = /^scrollPadding/;
+
+/** `ScrollArea`, `ScrollArea.Viewport`: scroll without an overflow class. Root, scrollbar and content parts don't. */
+const SCROLL_AREA = /(^|-)scroll-area(-|$)/;
+const SCROLL_AREA_PART = /(^|-)(root|scrollbar|thumb|corner|content)$/;
+/** Variants that style children instead of the element: `*:`, `**:`, `[&>div]:`, `[&_li]:`. */
+const CHILD_VARIANT = /^(\*|\*\*|\[&\s*[>_+~].*\])$/;
+
+const ITEM_ROLES = new Set(["option", "menuitem", "menuitemcheckbox", "menuitemradio"]);
+const FOCUSABLE_ELEMENTS = new Set(["button", "input", "select", "textarea", "summary"]);
+/** `Select.Item`, `CommandItem`, `Button`, `NavLink`. */
+const ITEM_COMPONENT = /(^|-)(item|option|button|link|input|textarea|checkbox|radio|switch)$/;
+/** How deep to follow components defined in the same file (`<Entry>` rendering a `<button>`). */
+const COMPONENT_DEPTH = 3;
 
 function jsxName(name: ESTree.JSXElementName): string {
   switch (name.type) {
@@ -33,12 +46,52 @@ function attributeNamed(element: ESTree.JSXOpeningElement, names: string[]): EST
   return null;
 }
 
-/** `p-1` to `scroll-py-1`, `md:pt-2` to `md:scroll-pt-2`. */
+function attributesNamed(element: ESTree.JSXOpeningElement, names: string[]): ESTree.JSXAttribute[] {
+  return element.attributes.filter(
+    (attribute): attribute is ESTree.JSXAttribute => attribute.type === "JSXAttribute" && attribute.name.type === "JSXIdentifier" && names.includes(attribute.name.name),
+  );
+}
+
+function stringValue(attribute: ESTree.JSXAttribute | null): string | null {
+  const value = attribute?.value;
+  if (value?.type === "Literal" && typeof value.value === "string") return value.value;
+  if (value?.type === "JSXExpressionContainer" && value.expression.type === "Literal" && typeof value.expression.value === "string") return value.expression.value;
+  return null;
+}
+
+/** Index of the first variant that styles children (`*`, `**`, `[&>div]`), or -1. */
+const childVariantIndex = (token: ClassToken) => token.variants.findIndex((variant) => CHILD_VARIANT.test(variant));
+
+/** `p-1` to `scroll-py-1`, `md:pt-2` to `md:scroll-pt-2`, `*:p-1` and `**:data-[slot=content]:p-1` to `scroll-py-1`. */
 function scrollPaddingFor(token: ClassToken): string {
   const [, side, value] = BLOCK_PADDING_CLASS.exec(token.utility) as RegExpExecArray;
   const scrollSide = side === "p" ? "py" : (side as string);
-  return formatClass({ ...token, utility: `scroll-${scrollSide}-${value}`, important: false });
+  const child = childVariantIndex(token);
+  const variants = child === -1 ? token.variants : token.variants.slice(0, child);
+  return formatClass({ variants, utility: `scroll-${scrollSide}-${value}`, important: false, negative: false });
 }
+
+const isBlockPadding = (token: ClassToken) => {
+  const match = BLOCK_PADDING_CLASS.exec(token.utility);
+  return match !== null && !ZERO.test(match[2] as string) && !token.negative;
+};
+
+/** Children that are elements, unwrapping fragments; `null` when other content (text, expressions) sits beside them. */
+function elementChildren(node: ESTree.JSXElement | ESTree.JSXFragment): ESTree.JSXElement[] | null {
+  const out: ESTree.JSXElement[] = [];
+  for (const child of node.children) {
+    if (child.type === "JSXText" && child.value.trim() === "") continue;
+    if (child.type === "JSXElement") out.push(child);
+    else if (child.type === "JSXFragment") {
+      const inner = elementChildren(child);
+      if (inner === null) return null;
+      out.push(...inner);
+    } else return null;
+  }
+  return out;
+}
+
+type Padding = { tokens: ClassToken[]; style: StyleEntry | null };
 
 export default defineRule({
   meta: {
@@ -52,6 +105,10 @@ export default defineRule({
     messages: {
       missing:
         "`<{{ name }}>` scrolls and has `{{ padding }}`, but no scroll padding: an item scrolled into view with the keyboard sits flush against the edge. Add `{{ replacement }}`.",
+      missingContent:
+        "`<{{ name }}>` scrolls and its content has `{{ padding }}`, but no scroll padding: an item scrolled into view with the keyboard sits flush against the edge. Add `{{ replacement }}` to `<{{ name }}>`.",
+      missingViewport:
+        "`<{{ name }}>` scrolls in its viewport and has `{{ padding }}`, but no scroll padding: an item scrolled into view with the keyboard sits flush against the edge. Add `{{ replacement }}` to the viewport.",
     },
     schema: [
       {
@@ -72,90 +129,209 @@ export default defineRule({
     const callees = options.callees ?? DEFAULT_CALLEES;
     const styleAttributes = options.styleAttributes ?? DEFAULT_STYLE_ATTRIBUTES;
     const extra = new Set(options.components ?? []);
-    const styles = new StyleResolver(context.sourceCode.ast as unknown as ESTree.Program);
+    const program = context.sourceCode.ast as unknown as ESTree.Program;
+    const styles = new StyleResolver(program);
 
     /** Own name or role decides; otherwise the nearest enclosing element or component with a category. */
-    function isDropdown(node: ESTree.JSXElement): boolean {
-      const categoryOfElement = (element: ESTree.JSXOpeningElement) => {
+    function dropdownKind(node: ESTree.JSXElement): "list" | "popover" | null {
+      const kindOfElement = (element: ESTree.JSXOpeningElement): "list" | "popover" | "other" | null => {
         const name = jsxName(element.name);
-        if (extra.has(name)) return "dropdown";
-        const role = attributeNamed(element, ["role"]);
-        const roleValue = role?.value?.type === "Literal" && typeof role.value.value === "string" ? role.value.value : null;
-        return categoryOfName(name) ?? (roleValue ? categoryOfRole(roleValue) : null);
+        if (extra.has(name)) return "list";
+        const category = categoryOfName(name) ?? (() => {
+          const role = stringValue(attributeNamed(element, ["role"]));
+          return role ? categoryOfRole(role) : null;
+        })();
+        if (!category) return null;
+        if (category !== "dropdown") return "other";
+        return isPopoverOnly(name) ? "popover" : "list";
       };
-      const own = categoryOfElement(node.openingElement);
-      if (own) return own === "dropdown";
+      const kindOfFunction = (name: string): "list" | "popover" | "other" | null => {
+        if (extra.has(name)) return "list";
+        const category = categoryOfName(name);
+        if (!category) return null;
+        if (category !== "dropdown") return "other";
+        return isPopoverOnly(name) ? "popover" : "list";
+      };
+      const own = kindOfElement(node.openingElement);
+      if (own) return own === "other" ? null : own;
       const ancestors = (context.sourceCode.getAncestors(node as never) as unknown as ESTree.Node[]).toReversed();
       for (const ancestor of ancestors) {
-        let category: string | null = null;
-        if (ancestor.type === "JSXElement") category = categoryOfElement(ancestor.openingElement);
-        else if (ancestor.type === "FunctionDeclaration" && ancestor.id) category = extra.has(ancestor.id.name) ? "dropdown" : categoryOfName(ancestor.id.name);
-        else if (ancestor.type === "VariableDeclarator" && ancestor.id.type === "Identifier") category = extra.has(ancestor.id.name) ? "dropdown" : categoryOfName(ancestor.id.name);
-        if (category) return category === "dropdown";
+        let kind: "list" | "popover" | "other" | null = null;
+        if (ancestor.type === "JSXElement") kind = kindOfElement(ancestor.openingElement);
+        else if (ancestor.type === "FunctionDeclaration" && ancestor.id) kind = kindOfFunction(ancestor.id.name);
+        else if (ancestor.type === "VariableDeclarator" && ancestor.id.type === "Identifier") kind = kindOfFunction(ancestor.id.name);
+        if (kind) return kind === "other" ? null : kind;
+      }
+      return null;
+    }
+
+    /** Components defined in this file, by name: `function Entry() {…}`, `const Entry = () => …`. */
+    let components: Map<string, ESTree.Node> | null = null;
+    function localComponent(name: string): ESTree.Node | null {
+      if (!components) {
+        components = new Map();
+        for (let statement of program.body as ESTree.Node[]) {
+          if ((statement.type === "ExportNamedDeclaration" || statement.type === "ExportDefaultDeclaration") && statement.declaration) {
+            statement = statement.declaration as ESTree.Node;
+          }
+          if (statement.type === "FunctionDeclaration" && statement.id) components.set(statement.id.name, statement);
+          if (statement.type === "VariableDeclaration") {
+            for (const declarator of statement.declarations) {
+              const init = declarator.init;
+              if (declarator.id.type === "Identifier" && init && (init.type === "ArrowFunctionExpression" || init.type === "FunctionExpression")) {
+                components.set(declarator.id.name, init);
+              }
+            }
+          }
+        }
+      }
+      return components.get(name) ?? null;
+    }
+
+    /** Whether an element is an item someone moves to: `role="option"` / `"menuitem"`, or something focusable. */
+    function isItem(element: ESTree.JSXOpeningElement): boolean {
+      const role = stringValue(attributeNamed(element, ["role"]));
+      if (role && ITEM_ROLES.has(role)) return true;
+      if (attributeNamed(element, ["tabIndex", "contentEditable"])) return true;
+      const name = jsxName(element.name);
+      if (/^[a-z]/.test(name)) {
+        if (name === "a") return attributeNamed(element, ["href"]) !== null;
+        if (name === "input") return stringValue(attributeNamed(element, ["type"])) !== "hidden";
+        return FOCUSABLE_ELEMENTS.has(name);
+      }
+      return ITEM_COMPONENT.test(kebabName(name));
+    }
+
+    /** Whether items sit anywhere inside, following components defined in this file. */
+    function containsItems(root: ESTree.Node, depth: number, seen: Set<string>): boolean {
+      const stack: unknown[] = [root];
+      while (stack.length > 0) {
+        const node = stack.pop() as Record<string, unknown> | null;
+        if (!node || typeof node !== "object" || typeof node.type !== "string") continue;
+        if (node.type === "JSXOpeningElement") {
+          const element = node as unknown as ESTree.JSXOpeningElement;
+          if (isItem(element)) return true;
+          if (element.name.type === "JSXIdentifier" && /^[A-Z]/.test(element.name.name) && depth > 0 && !seen.has(element.name.name)) {
+            seen.add(element.name.name);
+            const component = localComponent(element.name.name);
+            if (component && containsItems(component, depth - 1, seen)) return true;
+          }
+        }
+        for (const [key, value] of Object.entries(node)) {
+          if (key === "parent" || key === "loc" || key === "range") continue;
+          if (Array.isArray(value)) stack.push(...value);
+          else if (value && typeof value === "object") stack.push(value);
+        }
       }
       return false;
+    }
+
+    function classTokensOf(element: ESTree.JSXOpeningElement, names: string[]): ClassToken[] {
+      return attributesNamed(element, names)
+        .flatMap((attribute) => classLiteralsOfAttribute(context, attribute, callees))
+        .flatMap((literal) => splitClasses(literal.value));
+    }
+
+    function styleEntriesOf(element: ESTree.JSXOpeningElement): StyleEntry[] {
+      return styles.objectsOfElement(element, styleAttributes).flatMap((object) => styleEntries(object));
+    }
+
+    const styleValue = (entry: StyleEntry) => entry.values.map((value) => staticStyleValue(value)).find((value) => value !== null) ?? null;
+
+    function blockPaddingStyle(entries: StyleEntry[]): StyleEntry | null {
+      return (
+        entries.find((entry) => {
+          if (!BLOCK_PADDING_STYLES.has(entry.name)) return false;
+          const value = styleValue(entry);
+          return value !== null && !/^0(px)?$/.test(value.trim());
+        }) ?? null
+      );
+    }
+
+    /** Appends to a plain string class attribute (`className="…"`). */
+    function appendFix(attribute: ESTree.JSXAttribute | null, replacement: string) {
+      const value = attribute?.value;
+      return value?.type === "Literal" && typeof value.value === "string"
+        ? (fixer: Fixer) => fixer.insertTextBeforeRange([value.end - 1, value.end - 1], ` ${replacement}`)
+        : undefined;
     }
 
     return {
       JSXElement(node: ESTree.JSXElement) {
         const opening = node.openingElement;
-        const classAttribute = attributeNamed(opening, attributes);
-        const literals = classAttribute ? classLiteralsOfAttribute(context, classAttribute, callees) : [];
-        const tokens = literals.flatMap((literal) => splitClasses(literal.value));
-        const entries = styles.objectsOfElement(opening, styleAttributes).flatMap((object) => styleEntries(object));
-        const styleValue = (entry: (typeof entries)[number]) => entry.values.map((value) => staticStyleValue(value)).find((value) => value !== null) ?? null;
+        const name = jsxName(opening.name);
+        const kebab = kebabName(name);
+        // A `ScrollArea` takes its classes on the root; its viewport scrolls.
+        const scrollArea = SCROLL_AREA.test(kebab);
+        if (scrollArea && SCROLL_AREA_PART.test(kebab)) return;
+        const wrapsViewport = scrollArea && !/(^|-)viewport$/.test(kebab);
 
+        const tokens = classTokensOf(opening, attributes);
+        const entries = styleEntriesOf(opening);
         const scrolls =
-          tokens.some((token) => OVERFLOW_CLASS.test(token.utility)) ||
+          scrollArea ||
+          tokens.some((token) => childVariantIndex(token) === -1 && OVERFLOW_CLASS.test(token.utility)) ||
           entries.some((entry) => (entry.name === "overflow" || entry.name === "overflowY") && /^(auto|scroll)\b/.test(styleValue(entry) ?? ""));
         if (!scrolls) return;
-        const hasScrollPadding =
-          tokens.some((token) => SCROLL_PADDING_CLASS.test(token.utility)) || entries.some((entry) => SCROLL_PADDING_STYLES.test(entry.name));
+        const hasScrollPadding = tokens.some((token) => SCROLL_PADDING_CLASS.test(token.utility)) || entries.some((entry) => SCROLL_PADDING_STYLES.test(entry.name));
         if (hasScrollPadding) return;
 
-        const paddingTokens = tokens.filter((token) => {
-          const match = BLOCK_PADDING_CLASS.exec(token.utility);
-          return match !== null && !ZERO.test(match[2] as string) && !token.negative;
-        });
-        const paddingStyle = entries.find((entry) => {
-          if (!BLOCK_PADDING_STYLES.has(entry.name)) return false;
-          const value = styleValue(entry);
-          return value !== null && !/^0(px)?$/.test(value.trim());
-        });
-        if (paddingTokens.length === 0 && !paddingStyle) return;
-        if (!isDropdown(node)) return;
+        const children = elementChildren(node);
+        const viewportAttributes = attributes.filter((attribute) => /viewport/i.test(attribute));
+        const viewportAttribute = attributeNamed(opening, viewportAttributes);
+        const classAttribute = attributeNamed(opening, attributes.filter((attribute) => !/viewport/i.test(attribute)));
 
-        const name = jsxName(opening.name);
-        if (paddingTokens.length > 0) {
-          const replacement = paddingTokens.map(scrollPaddingFor).join(" ");
-          // Append to a plain `className="..."` string.
-          const value = classAttribute?.value;
-          const fix =
-            value?.type === "Literal" && typeof value.value === "string"
-              ? (fixer: Fixer) => fixer.insertTextBeforeRange([value.end - 1, value.end - 1], ` ${replacement}`)
-              : undefined;
-          context.report({
-            messageId: "missing",
-            node: opening.name,
-            data: { name, padding: paddingTokens.map((token) => token.raw).join(" "), replacement },
-            fix,
-          });
-          return;
+        // Padding on the scrolling element itself; for a scroll area, only what reaches its viewport.
+        const own: Padding = wrapsViewport
+          ? { tokens: classTokensOf(opening, viewportAttributes).filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token)), style: null }
+          : { tokens: tokens.filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token)), style: blockPaddingStyle(entries) };
+        // Padding on its content: `*:p-1`, `**:data-[slot=content]:p-1`, or a single wrapping child with `p-1`. Items
+        // with their own padding are not content padding, so neither counts with several children.
+        const single = children?.length === 1 ? (children[0] as ESTree.JSXElement) : null;
+        const content: Padding = { tokens: [], style: null };
+        if (children === null || children.length <= 1) {
+          content.tokens = tokens.filter((token) => childVariantIndex(token) !== -1 && isBlockPadding(token));
+          if (single) {
+            content.tokens.push(...classTokensOf(single.openingElement, attributes).filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token)));
+            content.style = blockPaddingStyle(styleEntriesOf(single.openingElement));
+          }
         }
-        const entry = paddingStyle as (typeof entries)[number];
-        const padding = styleValue(entry) as string;
-        const numeric = entry.values[0]?.type === "Literal" && typeof entry.values[0].value === "number";
-        // `padding: "4px 8px"`: the block padding is the first value.
-        const block = entry.name === "padding" ? (padding.trim().split(/\s+/)[0] as string) : padding;
-        context.report({
-          messageId: "missing",
-          node: opening.name,
-          data: {
-            name,
-            padding: `${entry.name}: ${numeric ? padding : JSON.stringify(padding)}`,
-            replacement: `scrollPaddingBlock: ${numeric ? block : JSON.stringify(block)}`,
-          },
-        });
+        // A popover holds anything (text, forms); it only counts when it lists items.
+        const kind = dropdownKind(node);
+        if (!kind) return;
+
+        const report = (padding: Padding, messageId: "missing" | "missingContent" | "missingViewport") => {
+          const target = messageId === "missingViewport" ? viewportAttribute : classAttribute;
+          if (padding.tokens.length > 0) {
+            const replacement = [...new Set(padding.tokens.map(scrollPaddingFor))].join(" ");
+            context.report({
+              messageId,
+              node: opening.name,
+              data: { name, padding: padding.tokens.map((token) => token.raw).join(" "), replacement },
+              fix: appendFix(target, replacement),
+            });
+            return;
+          }
+          const entry = padding.style as StyleEntry;
+          const value = styleValue(entry) as string;
+          const numeric = entry.values[0]?.type === "Literal" && typeof entry.values[0].value === "number";
+          // `padding: "4px 8px"`: the block padding is the first value.
+          const block = entry.name === "padding" ? (value.trim().split(/\s+/)[0] as string) : value;
+          context.report({
+            messageId,
+            node: opening.name,
+            data: {
+              name,
+              padding: `${entry.name}: ${numeric ? value : JSON.stringify(value)}`,
+              replacement: `scrollPaddingBlock: ${numeric ? block : JSON.stringify(block)}`,
+            },
+          });
+        };
+
+        const padding = own.tokens.length > 0 || own.style ? own : content.tokens.length > 0 || content.style ? content : null;
+        if (!padding) return;
+        if (kind === "popover" && !containsItems(node, COMPONENT_DEPTH, new Set())) return;
+        report(padding, wrapsViewport ? "missingViewport" : padding === own ? "missing" : "missingContent");
       },
     };
   },

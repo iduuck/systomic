@@ -61,6 +61,15 @@ export function categoryOfName(name: string): DurationCategory | null {
   return null;
 }
 
+/**
+ * Whether a dropdown name only says "popover" (`PopoverContent`, `.popover .list`), not a list (`PopoverMenu`). A popover
+ * can hold anything, text or a form, so rules about lists need items inside it before it counts.
+ */
+export function isPopoverOnly(name: string): boolean {
+  const kebab = kebabName(name);
+  return /(^|-)popover(-|$)/.test(kebab) && !/(^|-)(dropdown|menu|menubar|select|combobox|listbox|autocomplete|command)(-|$)/.test(kebab);
+}
+
 export function categoryOfRole(role: string): DurationCategory | null {
   return ROLE_CATEGORIES[role] ?? null;
 }
