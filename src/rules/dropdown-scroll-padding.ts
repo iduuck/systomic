@@ -342,7 +342,8 @@ export default defineRule({
     }
 
     /** Whether items sit anywhere inside, following components defined in this file. */
-    function containsItems(roots: unknown[], depth: number, seen: Set<string>): boolean {
+    /** `seen`: components already searched, with the depth left then; a deeper search may look again. */
+    function containsItems(roots: unknown[], depth: number, seen: Map<string, number>): boolean {
       const stack: unknown[] = [...roots];
       while (stack.length > 0) {
         const node = stack.pop() as Record<string, unknown> | null;
@@ -374,8 +375,8 @@ export default defineRule({
         if (node.type === "JSXOpeningElement") {
           const element = node as unknown as ESTree.JSXOpeningElement;
           if (isItem(element) || isList(element)) return true;
-          if (element.name.type === "JSXIdentifier" && /^[A-Z]/.test(element.name.name) && depth > 0 && !seen.has(element.name.name)) {
-            seen.add(element.name.name);
+          if (element.name.type === "JSXIdentifier" && /^[A-Z]/.test(element.name.name) && depth > 0 && (seen.get(element.name.name) ?? -1) < depth) {
+            seen.set(element.name.name, depth);
             const component = localComponent(element.name.name);
             if (component && containsItems([component], depth - 1, seen)) return true;
           }
@@ -459,7 +460,7 @@ export default defineRule({
         const isDropdown = () => {
           if (dropdown === undefined) {
             const kind = dropdownKind(node);
-            dropdown = kind === "list" || (kind === "popover" && containsItems(node.children, COMPONENT_DEPTH, new Set()));
+            dropdown = kind === "list" || (kind === "popover" && containsItems(node.children, COMPONENT_DEPTH, new Map()));
           }
           return dropdown;
         };
