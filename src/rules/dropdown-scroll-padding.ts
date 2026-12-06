@@ -19,7 +19,7 @@ const SCROLL_PADDING_STYLES = /^scrollPadding/;
 const SCROLL_AREA = /(^|-)scroll-area(-|$)/;
 const SCROLL_AREA_PART = /(^|-)(root|scrollbar|scroll-bar|thumb|corner|content)$/;
 /** A descendant variant naming the content wrapper (`**:data-[slot=scroll-area-content]`), not items in it (`menu-item-content`). */
-const WRAPPER_SELECTOR = /^(?!.*(item|option|row|cell)).*(content|viewport|wrapper|inner)/;
+const WRAPPER_SELECTOR = /^(?!.*(^|[-_.=[:])(item|option|row|cell)($|[-_\]:])).*(^|[-_.=[:])(content|viewport|wrapper|inner)($|[-_\]:])/;
 /** Variants that style children instead of the element: `*:`, `**:`, `[&>div]:`, `[&_li]:`. Not siblings (`[&+div]`). */
 // `[&[data-state=open]_div]`, `[&:not(.x)>div]`: a condition on the element, then a combinator to a child.
 // Combinators inside `:has(>input)`, `:not(.a_.b)` or `[data-x=a_b]` are conditions on the element itself.
@@ -304,7 +304,10 @@ export default defineRule({
     /** Lists inside a popover (`<Listbox>`, `components`) render items of their own. */
     const isList = (element: ESTree.JSXOpeningElement) => {
       const name = jsxName(element.name);
-      return extra.has(name) || (/^[A-Z]/.test(name) && !isIcon(name) && categoryOfName(name) === "dropdown" && !isPopoverOnly(name));
+      if (extra.has(name) || (/^[A-Z]/.test(name) && !isIcon(name) && categoryOfName(name) === "dropdown" && !isPopoverOnly(name))) return true;
+      // `<div role="listbox">` renders options of its own.
+      const role = stringValue(attributeNamed(element, ["role"]));
+      return role !== null && categoryOfRole(role) === "dropdown";
     };
 
     function isClose(element: ESTree.JSXOpeningElement): boolean {

@@ -37,6 +37,7 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     `<Menu.Popup className="overflow-y-auto **:data-[slot=menu-item-content]:py-2">{items.map((item) => <Menu.Item key={item} />)}</Menu.Popup>`,
     `<Select.Content><ScrollArea className="**:data-[slot=scroll-area-content]:p-1" viewportClassName="scroll-py-1">{children}</ScrollArea></Select.Content>`,
     // A close button is no item.
+    `<Select.Content className="overflow-y-auto **:[&_.spinner]:p-1">{items.map((item) => <div key={item} />)}</Select.Content>`,
     `<Select.Content className="overflow-y-auto [&[data-state=open]_li]:p-1">{items.map((item) => <li key={item} />)}</Select.Content>`,
     `<Select.Content><ScrollArea className="**:data-[slot=scroll-area-content]:p-1 [&>div]:scroll-py-1">{children}</ScrollArea></Select.Content>`,
     `<PopoverContent className="overflow-y-auto p-3"><p>Text</p><PopoverClose asChild><button>{closeIcon}</button></PopoverClose></PopoverContent>`,
@@ -351,6 +352,11 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     {
       code: `<Select.Content><ScrollArea className="[&>div]:p-1"><A /><B /></ScrollArea></Select.Content>`,
       errors: [{ messageId: "missingViewport", data: { name: "ScrollArea", padding: "[&>div]:p-1", replacement: "scroll-py-1" } }],
+    },
+    {
+      code: `<PopoverContent className="max-h-60 overflow-y-auto p-1"><div role="listbox">{opts.map((o) => <OptionRow key={o} />)}</div></PopoverContent>`,
+      output: `<PopoverContent className="max-h-60 overflow-y-auto p-1 scroll-py-1"><div role="listbox">{opts.map((o) => <OptionRow key={o} />)}</div></PopoverContent>`,
+      errors: 1,
     },
     // A list role on a popover makes it a list, items visible or not.
     {
