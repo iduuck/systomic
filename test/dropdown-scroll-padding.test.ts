@@ -37,6 +37,7 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     `<Menu.Popup className="overflow-y-auto **:data-[slot=menu-item-content]:py-2">{items.map((item) => <Menu.Item key={item} />)}</Menu.Popup>`,
     `<Select.Content><ScrollArea className="**:data-[slot=scroll-area-content]:p-1" viewportClassName="scroll-py-1">{children}</ScrollArea></Select.Content>`,
     // A close button is no item.
+    `<Select.Content className="[&[data-open]~div]:overflow-y-auto [&:hover+div]:p-1" />`,
     `<Select.Content className="overflow-y-auto **:[&_.spinner]:p-1">{items.map((item) => <div key={item} />)}</Select.Content>`,
     `<Select.Content className="overflow-y-auto [&[data-state=open]_li]:p-1">{items.map((item) => <li key={item} />)}</Select.Content>`,
     `<Select.Content><ScrollArea className="**:data-[slot=scroll-area-content]:p-1 [&>div]:scroll-py-1">{children}</ScrollArea></Select.Content>`,

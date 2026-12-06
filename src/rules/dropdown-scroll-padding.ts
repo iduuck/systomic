@@ -435,7 +435,7 @@ export default defineRule({
       return (attribute ? [attribute] : [])
         .flatMap((attribute) => classLiteralsOfAttribute(context, attribute, callees))
         .flatMap((literal) => splitClasses(literal.value))
-        .filter((token) => !token.variants.some((variant) => /^\[&[\s_]*[+~]/.test(variant)));
+        .filter((token) => !token.variants.some((variant) => /^\[&.*\]$/.test(variant) && /[+~]/.test(withoutGroups(variant.slice(2, -1)))));
     }
 
     function styleEntriesOf(element: ESTree.JSXOpeningElement): StyleEntry[] {
