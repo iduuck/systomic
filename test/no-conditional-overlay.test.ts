@@ -7,6 +7,11 @@ const radix = `import { Dialog, Popover, DropdownMenu } from "radix-ui";\n`;
 
 ruleTester.run("no-conditional-overlay", rule, {
   valid: [
+    // `ignoreOverlays` also matches by the library's own name.
+    {
+      code: `import * as T from "@radix-ui/react-tooltip";\n<>{open && <T.Content />}</>`,
+      settings: { systomic: { ignoreOverlays: ["Tooltip.Content"] } },
+    },
     // Controlled through `open`.
     radix + `<Dialog.Root open={open} onOpenChange={setOpen}><Dialog.Content /></Dialog.Root>`,
     `<ConfirmDialog open={confirming} onOpenChange={setConfirming} />`,

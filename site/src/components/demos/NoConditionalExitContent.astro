@@ -1,0 +1,239 @@
+---
+import BeforeAfter from "../BeforeAfter.astro";
+import { ruleById } from "../../lib/rules";
+
+// A dialog showing the selected project. Both animate out the same way.
+// Before ({selected && …}, cleared on close): the content is gone the moment it starts closing,
+// so an empty box shrinks away.
+// After (cleared in onOpenChangeComplete): the content stays until the dialog has faded out.
+const rule = ruleById.get("no-conditional-exit-content")!;
+---
+
+<BeforeAfter rule={rule} motion stageHeight={190}>
+  {
+    ["before", "after"].map((variant) => (
+      <div slot={variant} class:list={["ncec-scene", { "ncec-kept": variant === "after" }]} data-ncec>
+        <button type="button" class="ncec-trigger" data-ncec-trigger>
+          Project Alpha
+        </button>
+
+        <div class="ncec-dialog" role="dialog" aria-modal="false" aria-label="Project Alpha" data-ncec-dialog hidden>
+          <div class="ncec-content" data-ncec-content>
+            <p class="ncec-title">Project Alpha</p>
+            <p class="ncec-text">12 files · edited 2h ago</p>
+          </div>
+          <div class="ncec-actions">
+            <button type="button" class="ncec-btn" data-ncec-close>
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    ))
+  }
+</BeforeAfter>
+
+<style>
+  .ncec-scene {
+    --ncec-in: calc(200ms * var(--demo-speed, 1));
+    --ncec-out: calc(250ms * var(--demo-speed, 1));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
+    width: min(250px, 100%);
+  }
+
+  .ncec-trigger,
+  .ncec-btn {
+    height: 30px;
+    padding: 0 var(--space-3);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    box-shadow: var(--shadow-snippet);
+    color: var(--text);
+    font-size: var(--text-sm);
+    cursor: pointer;
+    transition: transform 120ms var(--ease-out);
+  }
+
+  .ncec-trigger:active,
+  .ncec-btn:active {
+    transform: scale(0.97);
+  }
+
+  .ncec-trigger:focus-visible,
+  .ncec-btn:focus-visible {
+    outline: none;
+    box-shadow:
+      var(--shadow-snippet),
+      0 0 0 2px var(--surface),
+      0 0 0 4px var(--accent);
+  }
+
+  .ncec-dialog {
+    width: 100%;
+    padding: var(--space-4);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-pop);
+    transform-origin: top center;
+    animation: ncec-in var(--ncec-in) var(--ease-out);
+  }
+
+  .ncec-dialog[hidden] {
+    display: none;
+  }
+
+  .ncec-dialog[data-closing] {
+    animation: ncec-out var(--ncec-out) var(--ease-out) forwards;
+  }
+
+  /* Before: the content is unmounted as soon as closing starts. */
+  .ncec-content[hidden] {
+    visibility: hidden;
+  }
+
+  .ncec-title {
+    margin: 0;
+    font-weight: var(--weight-strong);
+    font-size: var(--text-sm);
+  }
+
+  .ncec-text {
+    margin: 2px 0 var(--space-3);
+    font-size: var(--text-xs);
+    color: var(--text-2);
+  }
+
+  .ncec-actions {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .ncec-btn {
+    height: 28px;
+    font-size: var(--text-xs);
+  }
+
+  @keyframes ncec-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+
+  @keyframes ncec-out {
+    to {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ncec-dialog,
+    .ncec-dialog[data-closing] {
+      animation-name: ncec-fade;
+    }
+
+    @keyframes ncec-fade {
+      to {
+        opacity: 0;
+      }
+    }
+  }
+</style>
+
+<script>
+  for (const demo of document.querySelectorAll<HTMLElement>("[data-demo]")) {
+    const scenes = [...demo.querySelectorAll<HTMLElement>("[data-ncec]")];
+    if (!scenes.length) continue;
+
+    let timers: ReturnType<typeof setTimeout>[] = [];
+    let visible = false;
+    let auto = true;
+    const speed = () => (demo.dataset.slow === "true" ? 4 : 1);
+    const clear = () => {
+      timers.forEach(clearTimeout);
+      timers = [];
+    };
+    const later = (fn: () => void, ms: number) => timers.push(setTimeout(fn, ms * speed()));
+
+    const parts = (scene: HTMLElement) => ({
+      trigger: scene.querySelector<HTMLButtonElement>("[data-ncec-trigger]")!,
+      dialog: scene.querySelector<HTMLElement>("[data-ncec-dialog]")!,
+      content: scene.querySelector<HTMLElement>("[data-ncec-content]")!,
+      kept: scene.classList.contains("ncec-kept"),
+    });
+
+    const open = (scene: HTMLElement) => {
+      const { dialog, content } = parts(scene);
+      dialog.removeAttribute("data-closing");
+      content.hidden = false;
+      dialog.hidden = false;
+    };
+
+    const close = (scene: HTMLElement, userInitiated = false) => {
+      const { trigger, dialog, content, kept } = parts(scene);
+      if (dialog.hidden || dialog.hasAttribute("data-closing")) return;
+      // Before: `setSelected(null)` runs together with closing, so the content goes first.
+      if (!kept) content.hidden = true;
+      dialog.toggleAttribute("data-closing", true);
+      dialog.addEventListener(
+        "animationend",
+        () => {
+          dialog.hidden = true;
+          dialog.removeAttribute("data-closing");
+          content.hidden = false;
+        },
+        { once: true },
+      );
+      if (userInitiated) trigger.focus({ preventScroll: true });
+    };
+
+    const cycle = () => {
+      clear();
+      scenes.forEach((s) => open(s));
+      later(() => scenes.forEach((s) => close(s)), 1500);
+      later(() => auto && visible && cycle(), 3000);
+    };
+
+    const reset = () => {
+      clear();
+      for (const scene of scenes) {
+        const { dialog, content } = parts(scene);
+        dialog.hidden = true;
+        dialog.removeAttribute("data-closing");
+        content.hidden = false;
+      }
+    };
+
+    for (const scene of scenes) {
+      parts(scene).trigger.addEventListener("click", () => {
+        auto = false;
+        clear();
+        open(scene);
+      });
+      scene.querySelector("[data-ncec-close]")!.addEventListener("click", () => {
+        auto = false;
+        clear();
+        close(scene, true);
+      });
+    }
+
+    const restart = () => {
+      auto = true;
+      reset();
+      later(cycle, 400);
+    };
+    demo.addEventListener("demo:replay", restart);
+    demo.addEventListener("demo:speed", () => auto && visible && restart());
+
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      if (visible && auto) later(cycle, 500);
+      else if (!visible) clear();
+    }).observe(demo);
+  }
+</script>

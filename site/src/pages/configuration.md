@@ -17,7 +17,10 @@ lede: A few settings shared by every rule live under `settings.systomic`. Everyt
       // Only follow these packages for annotations (globs). Default: every installed package.
       "packages": ["@acme/*"],
       // Global stylesheets whose classes are used by name (globs, relative to the package root).
-      "stylesheets": ["src/styles/*.css"]
+      "stylesheets": ["src/styles/*.css"],
+      // Components that always or never count as overlays, for every overlay rule.
+      "overlays": ["Lightbox"],
+      "ignoreOverlays": ["Tooltip.Content"]
     }
   }
 }
@@ -29,6 +32,7 @@ lede: A few settings shared by every rule live under `settings.systomic`. Everyt
 | `packages` | Which packages are followed into `node_modules`. Recommended: otherwise every capitalised import from a large library (icon sets) has its declaration file parsed once per run. |
 | `conditions` | `exports` conditions, in order. Default `source`, `types`, `import`, `module`, `default`, `require`. |
 | `stylesheets` | Global stylesheets. CSS modules and imported stylesheets are found automatically. |
+| `overlays`, `ignoreOverlays` | Names that always or never count as overlays in `no-conditional-overlay` and `no-conditional-exit-content`. The rules' own `overlays` option adds to the setting. |
 
 ## Rule options
 
@@ -67,7 +71,7 @@ A list replaces the default, it doesn't extend it: `"callees": ["sx"]` alone sto
 | --- | --- |
 | `attributes`, `callees`, `styleAttributes` | `animation-duration`, `component-overrides`, `concentric-radius`, `dropdown-scroll-padding`, `hit-slop`, `input-font-size`, `interactive-cursor`, `interactive-select-none`, `no-hardcoded-values`, `origin-aware-scale`, `tabular-nums`, `prefer-dvh` |
 | `attributes`, `callees` only | `focus-visible`, `max-blur` (these don't read style props by name) |
-| none | `animated-icon-swap`, `animated-text-swap`, `enforce-skeleton`, `no-conditional-overlay`, `prefer-temporal`, `prefer-temporal-over-libraries`, `required-parts` (they don't read class strings) |
+| none | `animated-icon-swap`, `animated-text-swap`, `enforce-skeleton`, `no-conditional-exit-content`, `no-conditional-overlay`, `prefer-temporal`, `prefer-temporal-over-libraries`, `required-parts` (they don't read class strings) |
 
 See [Styling](/styling) for how classes and styles are read.
 
