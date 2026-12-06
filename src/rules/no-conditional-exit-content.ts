@@ -23,6 +23,12 @@ const DERIVING_HOOK = /^(useMemo)$/;
 /** How many `const` steps to follow from a condition to the state it reads (`item` to `items`, `selectedId`). */
 const MAX_DERIVATION_DEPTH = 3;
 
+/** A call and the synchronous step it runs in. */
+interface TimedCall {
+  call: ESTree.CallExpression;
+  moment: string;
+}
+
 /** A conditional in JSX that hides content inside a container that animates out. */
 interface Finding {
   messageId: "derivedOpen" | "resetOnClose";
@@ -30,7 +36,22 @@ interface Finding {
   name: string;
 }
 
-/** Names an expression reads: identifiers and the objects of member chains, not property names or called functions. */
+/** `props.target.name` for a chain of plain property reads from an identifier, otherwise `null`. */
+function memberPath(node: ESTree.Node | null | undefined): string | null {
+  const expression = unwrap(node);
+  if (!expression) return null;
+  if (expression.type === "Identifier") return expression.name;
+  if (expression.type === "ChainExpression") return memberPath(expression.expression as ESTree.Node);
+  if (expression.type !== "MemberExpression" || expression.computed || expression.property.type !== "Identifier") return null;
+  const object = memberPath(expression.object);
+  return object === null ? null : `${object}.${expression.property.name}`;
+}
+
+/**
+ * What an expression reads, as member paths (`selected`, `props.target`, `page.blocks.length`), so that
+ * `page.id` and `page.blocks` count as different values. Called functions aren't reads: `Boolean(x)` reads `x`,
+ * `items.find(…)` reads `items`.
+ */
 function references(node: ESTree.Node | null | undefined, out = new Set<string>()): Set<string> {
   const expression = unwrap(node);
   if (!expression) return out;
@@ -38,15 +59,22 @@ function references(node: ESTree.Node | null | undefined, out = new Set<string>(
     case "Identifier":
       if (expression.name !== "undefined") out.add(expression.name);
       return out;
-    case "MemberExpression":
-      references(expression.object, out);
-      if (expression.computed) references(expression.property as ESTree.Node, out);
+    case "MemberExpression": {
+      const path = memberPath(expression);
+      if (path !== null) out.add(path);
+      else {
+        references(expression.object, out);
+        if (expression.computed) references(expression.property as ESTree.Node, out);
+      }
       return out;
-    case "CallExpression":
-      // `Boolean(x)` reads `x`, not `Boolean`; `items.some(…)` reads `items`.
-      if (expression.callee.type !== "Identifier") references(expression.callee as ESTree.Node, out);
+    }
+    case "CallExpression": {
+      const callee = unwrap(expression.callee as ESTree.Node);
+      if (callee?.type === "MemberExpression" && !callee.computed) references(callee.object, out);
+      else if (callee && callee.type !== "Identifier") references(callee, out);
       for (const argument of expression.arguments) references(argument as ESTree.Node, out);
       return out;
+    }
     case "ChainExpression":
       return references(expression.expression as ESTree.Node, out);
     default:
@@ -55,7 +83,7 @@ function references(node: ESTree.Node | null | undefined, out = new Set<string>(
           if (child.name !== "undefined") out.add(child.name);
           return false;
         }
-        if (child.type === "MemberExpression" || child.type === "CallExpression") {
+        if (child.type === "MemberExpression" || child.type === "CallExpression" || child.type === "ChainExpression") {
           references(child, out);
           return false;
         }
@@ -66,6 +94,26 @@ function references(node: ESTree.Node | null | undefined, out = new Set<string>(
       });
       return out;
   }
+}
+
+const rootOf = (path: string): string => path.split(".")[0] as string;
+
+/** Whether two reads are about the same value: equal, or one inside the other (`selected` and `selected.name`). */
+function related(a: string, b: string): boolean {
+  return a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`);
+}
+
+/** Overlay and disclosure parts: when the nearest container of a conditional has one inside, the conditional sits in the root, outside what animates out. */
+const PART_NAME = /(Content|Popup|Panel|Portal|Positioner|Backdrop|Overlay)$/;
+
+function hasPart(element: ESTree.JSXElement): boolean {
+  let found = false;
+  walk(element, (child) => {
+    if (found) return false;
+    if (child.type !== "JSXElement" || child === element) return;
+    if (PART_NAME.test(jsxName(child.openingElement.name))) found = true;
+  });
+  return found;
 }
 
 /** `null`, `undefined`, `false`, `""`, `0`, or nothing: the value a state is cleared with. */
@@ -232,16 +280,20 @@ export default defineRule({
         }
       }
       if (!container) return null;
+      const containerName = jsxName(container.openingElement.name);
+      // In the root next to the popup (`{controlled ? null : <Dialog.Trigger />}`): it doesn't animate out.
+      if (!PART_NAME.test(containerName) && hasPart(container)) return null;
 
       const derivations = component ? derivationsIn(component) : new Map<string, ESTree.Node>();
       const tested = expand(references(parts.test), derivations);
-      const containerName = jsxName(container.openingElement.name);
 
       // Signal 1: `open` is computed from what the condition reads (`open={selected !== null}`).
       for (const attribute of opens) {
         const opened = expand(references(attributeExpression(attribute)), derivations);
-        const shared = [...tested].find((name) => opened.has(name));
-        if (shared) return { messageId: "derivedOpen", container: containerName, name: shared };
+        for (const read of tested) {
+          const shared = [...opened].find((other) => related(read, other));
+          if (shared !== undefined) return { messageId: "derivedOpen", container: containerName, name: shared.length < read.length ? shared : read };
+        }
       }
 
       // Signal 2: what closes it also clears what the condition reads (`setOpen(false); setSelected(null)`).
@@ -249,14 +301,14 @@ export default defineRule({
       const state = stateIn(component);
       const resetters = new Map<string, string>();
       for (const name of tested) {
-        const setter = state.get(name);
-        if (setter) resetters.set(setter, name);
+        const setter = state.get(rootOf(name));
+        if (setter) resetters.set(setter, rootOf(name));
       }
       if (resetters.size === 0) return null;
       const openSetters = new Set<string>();
       for (const attribute of opens) {
         for (const name of expand(references(attributeExpression(attribute)), derivations)) {
-          const setter = state.get(name);
+          const setter = state.get(rootOf(name));
           if (setter) openSetters.add(setter);
         }
       }
@@ -272,11 +324,18 @@ export default defineRule({
       walk(component, (child) => {
         if (reset) return false;
         if (!isFunction(child)) return;
-        const calls = callsIn(child, helpers);
-        const closes = handlerFns.has(child) || calls.some((call) => openSetters.has(calleeName(call)) && isCleared(call.arguments[0] as ESTree.Node | undefined));
-        if (!closes) return;
-        const clearing = calls.find((call) => resetters.has(calleeName(call)) && isCleared(call.arguments[0] as ESTree.Node | undefined));
-        if (clearing) reset = resetters.get(calleeName(clearing)) as string;
+        const calls = callsIn(child, helpers, child);
+        // When it closes: the whole handler, or each `setOpen(false)`.
+        const closing = new Set<string>(handlerFns.has(child) ? [momentOf(child, child)] : []);
+        for (const { call, moment } of calls) {
+          if (openSetters.has(calleeName(call)) && isCleared(call.arguments[0] as ESTree.Node | undefined)) closing.add(moment);
+        }
+        if (closing.size === 0) return;
+        // Cleared in the same synchronous step: `setDeleteError(null)` before an `await` that closes it later isn't.
+        const clearing = calls.find(
+          ({ call, moment }) => closing.has(moment) && resetters.has(calleeName(call)) && isCleared(call.arguments[0] as ESTree.Node | undefined),
+        );
+        if (clearing) reset = resetters.get(calleeName(clearing.call)) as string;
       });
       return reset ? { messageId: "resetOnClose", container: containerName, name: reset } : null;
     }
@@ -305,10 +364,13 @@ export default defineRule({
       for (let depth = 0; depth < MAX_DERIVATION_DEPTH && frontier.length > 0; depth++) {
         const next: string[] = [];
         for (const name of frontier) {
-          const init = derivations.get(name);
+          const init = derivations.get(rootOf(name));
           if (!init) continue;
+          // `const enrollment = status.data?.enrollment`: `enrollment.required` reads `status.data.enrollment.required`.
+          const alias = memberPath(init);
+          const reads = alias === null ? references(init) : new Set([alias + name.slice(rootOf(name).length)]);
           // `useMemo(() => …, [deps])` reads what its callback and deps read.
-          for (const read of references(init)) {
+          for (const read of reads) {
             if (!out.has(read)) {
               out.add(read);
               next.push(read);
@@ -336,22 +398,43 @@ export default defineRule({
       return out;
     }
 
-    /** Calls a function makes, also in nested callbacks and through local helpers it calls by name. */
-    function callsIn(fn: ESTree.Node, helpers: Map<string, ESTree.Node>, seen = new Set<ESTree.Node>()): ESTree.CallExpression[] {
+    /**
+     * Calls a function makes, also in nested callbacks and through local helpers it calls by name, each with the
+     * synchronous step it runs in: its innermost function and how many `await`s come before it there.
+     * A helper's calls run in the step of the call to it, up to its first `await`.
+     */
+    function callsIn(fn: ESTree.Node, helpers: Map<string, ESTree.Node>, top: ESTree.Node, seen = new Set<ESTree.Node>(), at?: string): TimedCall[] {
       if (seen.has(fn)) return [];
       seen.add(fn);
-      const out: ESTree.CallExpression[] = [];
+      const out: TimedCall[] = [];
       const body = (fn as ESTree.Function).body as ESTree.Node | null;
       if (!body) return out;
       const visit = (call: ESTree.Node) => {
         if (call.type !== "CallExpression") return;
-        out.push(call);
+        // In a helper: its synchronous start runs in the step of the call to it, what follows an `await` later.
+        const own = momentOf(call, top);
+        const moment = at === undefined ? own : own === `${top.start}:0` ? at : `${at}>${own}`;
+        out.push({ call, moment });
         const helper = call.callee.type === "Identifier" ? helpers.get(call.callee.name) : undefined;
-        if (helper) out.push(...callsIn(helper, helpers, seen));
+        if (helper) out.push(...callsIn(helper, helpers, helper, seen, moment));
       };
       visit(body);
       walk(body, visit);
       return out;
+    }
+
+    /** `<function start>:<awaits before>` of a node inside `top` (or of `top` itself). */
+    function momentOf(node: ESTree.Node, top: ESTree.Node): string {
+      let fn: ESTree.Node | undefined = node;
+      while (fn && fn !== top && !(isFunction(fn) && fn !== node)) fn = fn.parent as ESTree.Node | undefined;
+      const scope = fn ?? top;
+      if (scope === node) return `${scope.start}:0`;
+      let awaits = 0;
+      walk(scope, (child) => {
+        if (isFunction(child)) return false;
+        if (child.type === "AwaitExpression" && child.end <= node.start) awaits++;
+      });
+      return `${scope.start}:${awaits}`;
     }
 
     function check(node: ESTree.Node) {

@@ -41,6 +41,27 @@ ruleTester.run("no-conditional-exit-content", rule, {
     },
     // Unknown local components aren't containers.
     component(selectedState, `<Panel open={!!selected}>{selected && <Details item={selected} />}</Panel>`),
+    // From real apps, slimmed down.
+    // `open` reads `page.id`, the condition `page.blocks`: different values of the same object.
+    `function PageCard({ page, folds }) { const open = folds.isOpen(page.id); return <Collapsible open={open}><CollapsiblePanel>{page.blocks.length === 0 ? <p>Empty</p> : null}</CollapsiblePanel></Collapsible>; }`,
+    // Cleared before the `await`, closed after it: the error is already gone when it closes.
+    `function RemoveFile({ onRemove }) { const [open, setOpen] = useState(false); const [failed, setFailed] = useState(false);
+      return <AlertDialog open={open} onOpenChange={setOpen}><AlertDialogContent>{failed ? <p>Failed</p> : null}
+        <button onClick={async () => { setFailed(false); try { await onRemove(); setOpen(false); } catch { setFailed(true); } }} /></AlertDialogContent></AlertDialog>; }`,
+    // The same through a helper called from a button.
+    `function DeleteWorkspace() { const [open, setOpen] = useState(false); const [error, setError] = useState(null);
+      const remove = async () => { setError(null); const result = await api.remove(); if (result.error) { setError(result.error); return; } setOpen(false); };
+      return <AlertDialog open={open} onOpenChange={setOpen}><AlertDialogContent>{error ? <p>{error}</p> : null}<button onClick={() => void remove()} /></AlertDialogContent></AlertDialog>; }`,
+    // In the root next to the popup: a trigger only for the uncontrolled dialog.
+    `function CreateDialog({ open: openProp, onOpenChange }) { const [internalOpen, setInternalOpen] = useState(false); const open = openProp ?? internalOpen;
+      return <Dialog open={open} onOpenChange={onOpenChange ?? setInternalOpen}>{openProp === undefined ? <DialogTrigger>New</DialogTrigger> : null}<DialogContent /></Dialog>; }`,
+    // Different fields of the same derived value.
+    `function EnrollmentPrompt({ status }) { const enrollment = status.data?.enrollment; const open = Boolean(enrollment?.required); const deadline = enrollment?.deadline ? new Date(enrollment.deadline) : null;
+      return <AlertDialog open={open}><AlertDialogContent>{deadline ? <p>Until {deadline.toDateString()}</p> : <p>Now</p>}</AlertDialogContent></AlertDialog>; }`,
+    // Cleared only after the `await` in the helper that runs after closing.
+    `function ImportActions() { const [pending, setPending] = useState(null); const [importing, setImporting] = useState(null);
+      async function importRooms(source) { setImporting(source); try { await api.import(source); } finally { setImporting(null); } }
+      return <AlertDialog open={pending !== null}><AlertDialogContent><button onClick={() => { setPending(null); void importRooms(pending.source); }}>{importing !== null ? "Importing" : "Replace"}</button></AlertDialogContent></AlertDialog>; }`,
   ],
   invalid: [
     // `open` computed from what the condition reads.
@@ -128,6 +149,59 @@ ruleTester.run("no-conditional-exit-content", rule, {
         `<Dialog.Root open={!!selected}><Dialog.Content>{selected && <div>{selected.done ? <Done /> : <Pending />}</div>}</Dialog.Content></Dialog.Root>`,
       ),
       errors: [{ messageId: "derivedOpen" }],
+    },
+      // From real apps, slimmed down.
+    // A dialog opened by a prop object, showing that object.
+    {
+      code: `function OriginDialog(props) { return <Dialog open={props.target !== null} onOpenChange={(o) => { if (!o) props.onClose(); }}><DialogContent>{props.target ? <Origin target={props.target} /> : null}</DialogContent></Dialog>; }`,
+      errors: [{ messageId: "derivedOpen", data: { container: "DialogContent", name: "props.target" } }],
+    },
+    // A title computed from the pending request flips to the other text while it closes.
+    {
+      code: `function ConfirmCost({ pending, onCancel }) { const estimate = pending?.estimate; const empty = estimate ? estimate.available <= 0 : false;
+        return <Dialog open={pending !== null} onOpenChange={(o) => { if (!o) onCancel(); }}><DialogContent><DialogTitle>{empty ? "Nothing left" : "Confirm"}</DialogTitle></DialogContent></Dialog>; }`,
+      errors: [{ messageId: "derivedOpen", data: { container: "DialogContent", name: "pending" } }],
+    },
+    // A form shown only while open, so it unmounts as the dialog closes.
+    {
+      code: `function Grants() { const [granting, setGranting] = useState(false);
+        return <AlertDialog open={granting} onOpenChange={(isOpen) => { if (!isOpen) setGranting(false); }}><AlertDialogContent>{granting ? <GrantForm onCancel={() => setGranting(false)} /> : null}</AlertDialogContent></AlertDialog>; }`,
+      errors: [{ messageId: "derivedOpen", data: { container: "AlertDialogContent", name: "granting" } }],
+    },
+    // A form waiting for a query: back to pending, it disappears.
+    {
+      code: `function ActivateDialog({ onOpenChange }) { const channel = useQuery(options);
+        return <Dialog open={!channel.isPending} onOpenChange={onOpenChange}><DialogContent>{channel.isPending ? null : <ActivateForm rule={channel.data} />}</DialogContent></Dialog>; }`,
+      errors: [{ messageId: "derivedOpen", data: { container: "DialogContent", name: "channel.isPending" } }],
+    },
+    // A server error cleared by the close handler (the submit clears it before its `await`, which is fine on its own).
+    {
+      code: `function CreateRoleDialog({ open, onOpenChange, onCreate }) { const [serverError, setServerError] = useState("");
+        const submit = async (value) => { setServerError(""); try { await onCreate(value); onOpenChange(false); } catch { setServerError("Failed"); } };
+        const handleOpenChange = (next) => { if (!next) setServerError(""); onOpenChange(next); };
+        return <Dialog open={open} onOpenChange={handleOpenChange}><DialogContent><form onSubmit={submit} />{serverError ? <p>{serverError}</p> : null}</DialogContent></Dialog>; }`,
+      errors: [{ messageId: "resetOnClose", data: { container: "DialogContent", name: "serverError" } }],
+    },
+    // A loading label reset right before closing after the `await`; the error cleared before it isn't reported.
+    {
+      code: `function DeleteWorkspace() { const [open, setOpen] = useState(false); const [error, setError] = useState(null); const [deleting, setDeleting] = useState(false);
+        const remove = async () => { setDeleting(true); setError(null); const result = await api.remove(); setDeleting(false); if (result.error) { setError(result.error); return; } setOpen(false); };
+        return <AlertDialog open={open} onOpenChange={setOpen}><AlertDialogContent>{error ? <p>{error}</p> : null}<button onClick={() => void remove()}>{deleting ? "Deleting" : "Delete"}</button></AlertDialogContent></AlertDialog>; }`,
+      errors: [{ messageId: "resetOnClose", data: { container: "AlertDialogContent", name: "deleting" } }],
+    },
+    // A search reset on close changes the list while the popover animates out.
+    {
+      code: `function Filter() { const [open, setOpen] = useState(false); const [query, setQuery] = useState(""); const words = query.trim();
+        return <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setQuery(""); }}><PopoverContent><ul>{words ? null : <li>All</li>}</ul></PopoverContent></Popover>; }`,
+      errors: [{ messageId: "resetOnClose", data: { container: "PopoverContent", name: "query" } }],
+    },
+    // Reset through a `useCallback` helper the close handler calls.
+    {
+      code: `function CsvDrawer({ open, onOpenChange }) { const [fileName, setFileName] = useState("");
+        const resetState = useCallback(() => { setFileName(""); }, []);
+        const handleOpenChange = (next) => { if (!next) resetState(); onOpenChange(next); };
+        return <Drawer open={open} onOpenChange={handleOpenChange}><DrawerContent>{fileName ? <p>{fileName}</p> : null}</DrawerContent></Drawer>; }`,
+      errors: [{ messageId: "resetOnClose", data: { container: "DrawerContent", name: "fileName" } }],
     },
   ],
 });
