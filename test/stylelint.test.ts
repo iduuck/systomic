@@ -168,6 +168,8 @@ describe("systomic/dropdown-scroll-padding (stylelint)", () => {
       ".select { .list { overflow-y: auto; padding-top: 4px; } }",
       ".popover { .list { overflow-y: auto; padding-top: 4px; } }",
       ".popover-menu { overflow-y: auto; padding: 4px; }",
+      ".menu { .popover { overflow-y: auto; padding: 4px; } }",
+      ".dialog { .popover { overflow-y: auto; padding: 4px; } }",
     ].join("\n");
     expect((await lint(code)).warnings).toEqual([
       "1:systomic/dropdown-scroll-padding:warning",
@@ -175,6 +177,7 @@ describe("systomic/dropdown-scroll-padding (stylelint)", () => {
       "4:systomic/dropdown-scroll-padding:warning",
       "7:systomic/dropdown-scroll-padding:warning",
       "9:systomic/dropdown-scroll-padding:warning",
+      "10:systomic/dropdown-scroll-padding:warning",
     ]);
   });
 });

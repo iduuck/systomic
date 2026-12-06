@@ -29,11 +29,16 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     `<Select.Content className="overflow-y-auto *:py-2">{items.map((item) => <Select.Item key={item} />)}</Select.Content>`,
     `<Select.Content className="overflow-y-auto **:py-2">{items.map((item) => <Select.Item key={item} />)}</Select.Content>`,
     `<ul role="listbox" className="overflow-y-auto [&_li]:py-2">{items.map((item) => <li key={item} />)}</ul>`,
+    `<Select.Content className="overflow-y-auto [&_li]:py-2"><ul>{items.map((item) => <li key={item} />)}</ul></Select.Content>`,
+    `<Select.Content className="overflow-y-auto [&~div]:py-2"><div>{children}</div></Select.Content>`,
     // The scroll container's own `tabIndex` (keyboard scrolling) is no item.
     `<Popover.Content><div className="overflow-y-auto p-3" tabIndex={0}><p>Text</p></div></Popover.Content>`,
     `<Select.Content className="overflow-y-auto scroll-py-1"><div className="p-1">{children}</div></Select.Content>`,
     // Scroll areas: padding on the root is outside the viewport; scroll padding in any class attribute counts.
     `<Select.Content><ScrollArea className="max-h-60 p-1">{children}</ScrollArea></Select.Content>`,
+    {
+      code: `<Select.Content><ScrollArea className="**:data-[slot=scroll-area-content]:p-1 **:data-[slot=scroll-area-viewport]:scroll-py-1">{children}</ScrollArea></Select.Content>`,
+    },
     {
       code: `<Select.Content><ScrollArea className="**:data-[slot=scroll-area-content]:p-1" viewportClassName="scroll-py-1">{children}</ScrollArea></Select.Content>`,
       options: [{ attributes: ["className", "viewportClassName"] }],
@@ -108,7 +113,11 @@ ruleTester.run("dropdown-scroll-padding", rule, {
       code: `<Combobox.List style={{ overflowY: "auto" }}><div style={{ paddingBlock: 4 }}>{children}</div></Combobox.List>`,
       errors: [{ messageId: "missingContent", data: { name: "Combobox.List", padding: "paddingBlock: 4", replacement: "scrollPaddingBlock: 4" } }],
     },
-    // Scroll areas: the viewport scrolls, content padding through a slot.
+    // Scroll areas: the viewport scrolls, content padding through a slot; scroll padding on the root doesn't help.
+    {
+      code: `<Select.Content><ScrollArea className="scroll-py-1 **:data-[slot=scroll-area-content]:p-1">{children}</ScrollArea></Select.Content>`,
+      errors: [{ messageId: "missingViewport" }],
+    },
     {
       code: `<Select.Content><ScrollArea className="**:data-[slot=scroll-area-content]:p-1" viewportClassName="h-auto">{children}</ScrollArea></Select.Content>`,
       options: [{ attributes: ["className", "viewportClassName"] }],

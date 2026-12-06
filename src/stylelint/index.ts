@@ -400,9 +400,11 @@ const dropdownScrollPadding: Rule = (primary) => (root, result) => {
   if (!validateOptions(result, DROPDOWN_SCROLL_PADDING, { actual: primary })) return;
   root.walkRules((rule) => {
     const selectors = [rule.selector, ...selectorsOf(rule)];
-    const named = selectors.find((selector) => categoryOfName(kebabName(selector)) !== null);
-    // A popover can hold text or a form; CSS doesn't show whether it lists items.
-    if (!named || categoryOfName(kebabName(named)) !== "dropdown" || isPopoverOnly(named)) return;
+    // The innermost selector with a category decides; a popover can hold anything and CSS doesn't show whether it
+    // lists items, so it only counts inside a list (`.menu { .popover { … } }`).
+    const named = selectors.filter((selector) => categoryOfName(kebabName(selector)) !== null);
+    const decisive = named.find((selector) => !(categoryOfName(kebabName(selector)) === "dropdown" && isPopoverOnly(selector)));
+    if (!decisive || categoryOfName(kebabName(decisive)) !== "dropdown") return;
     let scrolls = false;
     let scrollPadding = false;
     let padding: { found: string; replacement: string } | null = null;
