@@ -41,7 +41,8 @@
     "example:css": "stylelint --config examples/stylelint.config.mjs 'examples/**/*.css'",
     "smoke:package": "node scripts/smoke-package.ts",
     "changeset": "changeset",
-    "release": "node scripts/release.ts"
+    "release": "node scripts/release.ts",
+    "release:alpha": "node scripts/prerelease.ts"
   },
   "dependencies": {
     "@oxlint/plugins": "^1.96.0",
