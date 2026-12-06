@@ -195,6 +195,9 @@ export default defineRule({
           // Past a popover, a list (`<Select>`, `<Select.Root>`) makes it that list; a part of one (`<Menu.Item>`) ends the
           // search: the popover belongs to that item, not to the list around it.
           const ancestorName = jsxName(ancestor.openingElement.name);
+          // `<li role="menuitem">` is a list part too.
+          const ancestorRole = stringValue(attributeNamed(ancestor.openingElement, ["role"]));
+          if (popover && ancestorRole && ITEM_ROLES.has(ancestorRole)) kind = "other";
           if (popover && kind === "list" && !extra.has(ancestorName) && isListPart(ancestorName)) kind = "other";
         } else {
           const functionName =
@@ -460,7 +463,8 @@ export default defineRule({
           single !== null &&
           ((SCROLL_AREA.test(wrapperKebab) && !SCROLL_AREA_PART.test(wrapperKebab)) ||
             isListViewport(wrapperKebab) ||
-            ownTokens(single.openingElement).some((token) => childVariantIndex(token) === -1 && OVERFLOW_CLASS.test(token.utility)));
+            ownTokens(single.openingElement).some((token) => childVariantIndex(token) === -1 && OVERFLOW_CLASS.test(token.utility)) ||
+            styleEntriesOf(single.openingElement).some((entry) => (entry.name === "overflow" || entry.name === "overflowY") && /^(auto|scroll)\b/.test(styleValue(entry) ?? "")));
         if (wrapperScrolls) content.tokens = [];
         else if (single) {
           // The wrapper's own state (`data-[state=open]:p-1`) isn't the scroll container's: keep only page variants.

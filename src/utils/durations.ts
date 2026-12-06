@@ -32,6 +32,7 @@ export const CATEGORY_LABELS: Record<DurationCategory, string> = {
 
 /** Words that name a dropdown list; `popover` names a dropdown that may hold anything. */
 const LIST_WORDS = ["dropdown", "menu", "menubar", "select", "combobox", "listbox", "autocomplete", "command"];
+const LIST_PART = /(^|-)(item|trigger|label|group|separator|icon)(-|$)/;
 const LIST_NAME = new RegExp(`(^|-)(${LIST_WORDS.join("|")})(-|$)`);
 
 /** Checked in this order against kebab-cased names (`DropdownMenuContent` to `dropdown-menu-content`). */
@@ -71,12 +72,13 @@ export function categoryOfName(name: string): DurationCategory | null {
  */
 export function isPopoverOnly(name: string): boolean {
   const kebab = kebabName(name);
-  return /(^|-)popover(-|$)/.test(kebab) && !LIST_NAME.test(kebab);
+  // `MenuItemPopover`: the list word names an item it belongs to, not a list.
+  return /(^|-)popover(-|$)/.test(kebab) && (!LIST_NAME.test(kebab) || LIST_PART.test(kebab));
 }
 
 /** Parts of a list that may hold a popover of their own (`MenuItemHelp`, `.menu-item`), not the list itself. */
 export function isListPart(name: string): boolean {
-  return /(^|-)(item|trigger|label|group|separator|icon)(-|$)/.test(kebabName(name));
+  return LIST_PART.test(kebabName(name));
 }
 
 export function categoryOfRole(role: string): DurationCategory | null {
