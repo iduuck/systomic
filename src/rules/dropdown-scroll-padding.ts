@@ -544,7 +544,7 @@ export default defineRule({
         const own: Padding = wrapsViewport
           ? {
               // `*:p-1` on a scroll area's root styles its viewport.
-              tokens: [...viewportTokens, ...tokens.filter((token) => token.variants[childVariantIndex(token)] === "*" && holdsOnContent(token.variants.slice(childVariantIndex(token) + 1)))].filter(isBlockPadding),
+              tokens: [...viewportTokens, ...tokens.filter((token) => token.variants[childVariantIndex(token)] === "*" && holdsOnContent(token.variants.filter((_, index) => index !== childVariantIndex(token))))].filter(isBlockPadding),
               style: null,
             }
           : { tokens: tokens.filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token)), style: blockPaddingStyle(entries) };
@@ -554,7 +554,7 @@ export default defineRule({
         const content: Padding = { tokens: [], style: null };
         content.tokens = tokens.filter((token) => {
           const child = childVariantIndex(token);
-          if (child === -1 || !isBlockPadding(token) || !holdsOnContent(token.variants.slice(child + 1))) return false;
+          if (child === -1 || !isBlockPadding(token) || !holdsOnContent(token.variants.filter((_, index) => index !== child))) return false;
           // `[&_>_div]` is `[&>div]`.
           const variant = (token.variants[child] as string).replace(/_*>_*/g, ">");
           // `*:p-1`, `[&>*]:p-1`, `[&>div]:p-1` pad the one visible wrapper; around `{items.map(…)}` they pad the items.
@@ -569,7 +569,7 @@ export default defineRule({
           // The wrapper's own state (`data-[state=open]:p-1`) isn't the scroll container's: keep only page variants.
           content.tokens.push(
             ...ownTokens(single.openingElement)
-              .filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token) && !token.variants.some((variant) => PSEUDO_ELEMENT.test(variant)))
+              .filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token))
               .filter((token) => holdsOnContent(token.variants))
               .map((token) => ({ ...token, variants: token.variants.filter((variant) => !SELECTOR_VARIANT.test(variant)) })),
           );
