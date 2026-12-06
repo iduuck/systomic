@@ -311,6 +311,11 @@ ruleTester.run("dropdown-scroll-padding", rule, {
       output: `function EntryLink({ href }) { if (!href) return <span />; return <a href={href}>Docs</a>; }\n<PopoverContent className="overflow-y-auto p-2 scroll-py-2"><PopoverClose asChild><EntryLink /></PopoverClose></PopoverContent>`,
       errors: 1,
     },
+    ...[`<li><a href="/x">Docs</a></li>`, `<><a href="/x">Docs</a></>`].map((rendered) => ({
+      code: `function EntryLink() { return ${rendered}; }\n<PopoverContent className="overflow-y-auto p-2"><PopoverClose asChild><EntryLink /></PopoverClose></PopoverContent>`,
+      output: `function EntryLink() { return ${rendered}; }\n<PopoverContent className="overflow-y-auto p-2 scroll-py-2"><PopoverClose asChild><EntryLink /></PopoverClose></PopoverContent>`,
+      errors: 1,
+    })),
     // A list role on a popover makes it a list, items visible or not.
     {
       code: `<PopoverContent role="listbox" className="overflow-y-auto p-1">{children}</PopoverContent>`,

@@ -303,6 +303,9 @@ export default defineRule({
       const collect = (node: ESTree.Node | null | undefined) => {
         if (!node) return;
         if (node.type === "JSXElement") out.push(node);
+        else if (node.type === "JSXFragment") {
+          for (const child of node.children) if (child.type === "JSXElement") out.push(child);
+        }
         else if (node.type === "ConditionalExpression") {
           collect(node.consequent);
           collect(node.alternate);
@@ -360,7 +363,12 @@ export default defineRule({
           const controlName = control?.openingElement.name;
           const component = controlName?.type === "JSXIdentifier" ? localComponent(controlName.name) : null;
           const rendered = component ? renderedElements(component) : [];
-          if (rendered.some((element) => isItem(element.openingElement) && !isClose(element.openingElement) && hasVisibleContent(element))) return true;
+          for (const element of rendered) {
+            // An item at the top is the control; anything else wraps items (`<li><a href>Docs</a></li>`).
+            if (isItem(element.openingElement)) {
+              if (!isClose(element.openingElement) && hasVisibleContent(element)) return true;
+            } else if (depth > 0 && containsItems(element.children, depth - 1, seen)) return true;
+          }
           continue;
         }
         if (node.type === "JSXOpeningElement") {
