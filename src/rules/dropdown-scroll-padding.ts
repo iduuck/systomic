@@ -21,7 +21,8 @@ const SCROLL_AREA_PART = /(^|-)(root|scrollbar|scroll-bar|thumb|corner|content)$
 /** A descendant variant naming the content wrapper (`**:data-[slot=scroll-area-content]`), not items in it (`menu-item-content`). */
 const WRAPPER_SELECTOR = /^(?!.*(item|option|row|cell)).*(content|viewport|wrapper|inner)/;
 /** Variants that style children instead of the element: `*:`, `**:`, `[&>div]:`, `[&_li]:`. Not siblings (`[&+div]`). */
-const CHILD_VARIANT = /^(\*|\*\*|\[&\s*[>_].*\])$/;
+// `[&[data-state=open]_div]`, `[&:not(.x)>div]`: a condition on the element, then a combinator to a child.
+const CHILD_VARIANT = /^(\*|\*\*|\[&.*[>_].*\])$/;
 
 const ITEM_ROLES = new Set(["option", "menuitem", "menuitemcheckbox", "menuitemradio"]);
 const FOCUSABLE_ELEMENTS = new Set(["button", "input", "select", "textarea", "summary"]);
