@@ -109,7 +109,9 @@ const OPEN_VARIANT = /^(open|data-open|data-\[state=open\]|group-data-\[state=op
  * Whether padding on content (a wrapper or a child variant) holds while the list shows: page variants and the open state
  * do; interaction or position (`hover:`, `first:`, `group-hover:`) make it conditional, so it doesn't count.
  */
-const holdsOnContent = (variants: string[]) => variants.every((variant) => !SELECTOR_VARIANT.test(variant) || OPEN_VARIANT.test(variant) || CHILD_VARIANT.test(variant) || variant.startsWith("data-[slot=") || variant.startsWith("["));
+const holdsOnContent = (variants: string[]) =>
+  // Another child variant (`*:*:p-1`, `*:[&_li]:p-1`) pads the items; `[&:hover]` is a condition like `hover:`.
+  variants.every((variant) => !SELECTOR_VARIANT.test(variant) || OPEN_VARIANT.test(variant) || variant.startsWith("data-[slot="));
 
 /** The child nodes of an AST node, for walking it. */
 function childNodes(node: Record<string, unknown>): unknown[] {
