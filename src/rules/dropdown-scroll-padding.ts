@@ -187,7 +187,11 @@ export default defineRule({
           if (statement.type === "FunctionDeclaration" && statement.id) components.set(statement.id.name, statement);
           if (statement.type === "VariableDeclaration") {
             for (const declarator of statement.declarations) {
-              const init = declarator.init;
+              let init = declarator.init as ESTree.Node | null | undefined;
+              // `forwardRef(…)`, `React.memo(…)`: the component is the first argument.
+              while (init?.type === "CallExpression" && /(^|\.)(forwardRef|memo)$/.test(context.sourceCode.getText(init.callee as never))) {
+                init = init.arguments[0] as ESTree.Node | undefined;
+              }
               if (declarator.id.type === "Identifier" && init && (init.type === "ArrowFunctionExpression" || init.type === "FunctionExpression")) {
                 components.set(declarator.id.name, init);
               }
@@ -205,9 +209,11 @@ export default defineRule({
       if (attributeNamed(element, ["tabIndex", "contentEditable"])) return true;
       const name = jsxName(element.name);
       if (/^[a-z]/.test(name)) {
-        if (name === "a") return attributeNamed(element, ["href"]) !== null;
-        if (name === "input") return stringValue(attributeNamed(element, ["type"])) !== "hidden";
-        return FOCUSABLE_ELEMENTS.has(name);
+        // `motion.button` renders a `button`.
+        const tag = name.split(".").at(-1) as string;
+        if (tag === "a") return attributeNamed(element, ["href"]) !== null;
+        if (tag === "input") return stringValue(attributeNamed(element, ["type"])) !== "hidden";
+        return FOCUSABLE_ELEMENTS.has(tag);
       }
       return ITEM_COMPONENT.test(kebabName(name));
     }
@@ -289,7 +295,10 @@ export default defineRule({
         // A scroll area's root doesn't scroll: only scroll padding on its viewport counts (`viewportClassName`, or a
         // class for children such as `**:data-[slot=scroll-area-viewport]:scroll-py-1`).
         const scrollPaddingTokens = wrapsViewport
-          ? [...classTokensOf(opening, viewportAttributes), ...tokens.filter((token) => childVariantIndex(token) !== -1)]
+          ? [
+              ...classTokensOf(opening, viewportAttributes).filter((token) => childVariantIndex(token) === -1),
+              ...classTokensOf(opening, attributes.filter((attribute) => !/viewport/i.test(attribute))).filter((token) => childVariantIndex(token) !== -1),
+            ]
           : tokens.filter((token) => childVariantIndex(token) === -1);
         const hasScrollPadding =
           scrollPaddingTokens.some((token) => SCROLL_PADDING_CLASS.test(token.utility)) ||
@@ -312,13 +321,13 @@ export default defineRule({
         const content: Padding = { tokens: [], style: null };
         if (children === null || children.length <= 1) {
           // With one item as the only child, its padding and `*:py-2` are item padding.
-          // `*:py-2` pads the content when one wrapper is visible; around `{items.map(…)}` it pads the items. Descendant
+          // `*:py-2` / `[&>*]:py-2` pads the content when one wrapper is visible; around `{items.map(…)}` it pads the items. Descendant
           // variants (`**:py-2`, `[&_li]:py-2`) reach the items too, unless they name the wrapper (`**:data-[slot=…-content]:p-1`).
           content.tokens = tokens.filter((token) => {
             const child = childVariantIndex(token);
             if (child === -1 || !isBlockPadding(token)) return false;
             // A direct-child variant pads the one visible wrapper; a descendant variant only when it names the wrapper.
-            const direct = /^(\*|\[&\s*>.*\])$/.test(token.variants[child] as string);
+            const direct = /^(\*|\[&\s*>\s*\*\])$/.test(token.variants[child] as string);
             return direct ? single !== null : /content|viewport|wrapper|inner/.test(token.variants.slice(child).join(":"));
           });
           if (single) {

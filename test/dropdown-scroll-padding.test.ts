@@ -33,6 +33,7 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     `<Select.Content className="overflow-y-auto [&~div]:py-2"><div>{children}</div></Select.Content>`,
     `<ul role="listbox" className="overflow-y-auto"><li role="option" className="py-2" /></ul>`,
     `<Select.Content className="overflow-y-auto *:py-2"><Select.Item /></Select.Content>`,
+    `<Select.Content className="overflow-y-auto [&>li]:py-2"><ul>{children}</ul></Select.Content>`,
     // The scroll container's own `tabIndex` (keyboard scrolling) is no item.
     `<Popover.Content><div className="overflow-y-auto p-3" tabIndex={0}><p>Text</p></div></Popover.Content>`,
     `<Select.Content className="overflow-y-auto scroll-py-1"><div className="p-1">{children}</div></Select.Content>`,
@@ -79,6 +80,7 @@ ruleTester.run("dropdown-scroll-padding", rule, {
       `<Command.Item />`,
       `<a href="/x">x</a>`,
       `<div tabIndex={-1} />`,
+      `<motion.button />`,
     ].map((children) => ({
       code: `<PopoverContent className="overflow-y-auto p-2">${children}</PopoverContent>`,
       output: `<PopoverContent className="overflow-y-auto p-2 scroll-py-2">${children}</PopoverContent>`,
@@ -88,6 +90,18 @@ ruleTester.run("dropdown-scroll-padding", rule, {
       code: `function Entry() { return <li><button type="button" /></li>; }\n<Popover.Content><ul className="overflow-y-auto p-1"><Entry /><Entry /></ul></Popover.Content>`,
       output: `function Entry() { return <li><button type="button" /></li>; }\n<Popover.Content><ul className="overflow-y-auto p-1 scroll-py-1"><Entry /><Entry /></ul></Popover.Content>`,
       errors: 1,
+    },
+    {
+      code: `const Entry = React.forwardRef((props, ref) => <button ref={ref} {...props} />);\n<PopoverContent className="overflow-y-auto p-2"><Entry /></PopoverContent>`,
+      output: `const Entry = React.forwardRef((props, ref) => <button ref={ref} {...props} />);\n<PopoverContent className="overflow-y-auto p-2 scroll-py-2"><Entry /></PopoverContent>`,
+      errors: 1,
+    },
+    // Scroll padding for the viewport's children isn't on the viewport.
+    {
+      code: `<Select.Content><ScrollArea className="**:data-[slot=scroll-area-content]:p-1" viewportClassName="*:scroll-py-1">{children}</ScrollArea></Select.Content>`,
+      options: [{ attributes: ["className", "viewportClassName"] }],
+      output: `<Select.Content><ScrollArea className="**:data-[slot=scroll-area-content]:p-1" viewportClassName="*:scroll-py-1 scroll-py-1">{children}</ScrollArea></Select.Content>`,
+      errors: [{ messageId: "missingViewport" }],
     },
     // Padding on the content of the scrolling element.
     // Scroll padding for the children isn't on the scroll container.
