@@ -296,6 +296,22 @@ export default defineRule({
       return /^(close|dismiss|done|cancel|ok)$/i.test(text);
     }
 
+    /** The outermost element a component renders. */
+    function firstJsxElement(root: ESTree.Node): ESTree.JSXElement | null {
+      const queue: unknown[] = [root];
+      while (queue.length > 0) {
+        const node = queue.shift() as Record<string, unknown> | null;
+        if (!node || typeof node !== "object" || typeof node.type !== "string") continue;
+        if (node.type === "JSXElement") return node as unknown as ESTree.JSXElement;
+        for (const [key, value] of Object.entries(node)) {
+          if (key === "parent" || key === "loc" || key === "range") continue;
+          if (Array.isArray(value)) queue.push(...value);
+          else if (value && typeof value === "object") queue.push(value);
+        }
+      }
+      return null;
+    }
+
     /** Text or an expression anywhere inside (`<span>Docs</span>`, `{link.title}`); icons alone don't count. */
     function hasVisibleContent(element: ESTree.JSXElement | ESTree.JSXFragment): boolean {
       return element.children.some((child) => {
@@ -323,13 +339,12 @@ export default defineRule({
           const hasContent = control ? hasVisibleContent(control) : false;
           if (control && hasContent && isItem(control.openingElement) && !isClose(control.openingElement)) return true;
           stack.push(...(control ? control.children : close.children));
-          // `<PopoverClose asChild><EntryLink /></PopoverClose>`: follow a component from this file.
+          // `<PopoverClose asChild><EntryLink /></PopoverClose>`: the component from this file renders the control. With
+          // content of its own (`<a href>Docs</a>`) it is an item; an icon (`<button><XIcon /></button>`) just closes.
           const controlName = control?.openingElement.name;
-          if (controlName?.type === "JSXIdentifier" && depth > 0 && !seen.has(controlName.name)) {
-            seen.add(controlName.name);
-            const component = localComponent(controlName.name);
-            if (component && containsItems([component], depth - 1, seen)) return true;
-          }
+          const component = controlName?.type === "JSXIdentifier" ? localComponent(controlName.name) : null;
+          const rendered = component ? firstJsxElement(component) : null;
+          if (rendered && isItem(rendered.openingElement) && !isClose(rendered.openingElement) && hasVisibleContent(rendered)) return true;
           continue;
         }
         if (node.type === "JSXOpeningElement") {
