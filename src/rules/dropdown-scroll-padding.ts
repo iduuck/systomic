@@ -300,12 +300,15 @@ export default defineRule({
         const single = children?.length === 1 ? (children[0] as ESTree.JSXElement) : null;
         const content: Padding = { tokens: [], style: null };
         if (children === null || children.length <= 1) {
-          // `*:py-2` / `[&>*]:py-2` style every direct child: content padding only around one visible wrapper; with `{items.map(…)}`
-          // it pads the items. Descendant variants (`**:data-[slot=content]:p-1`, `[&_…]:p-1`) target the wrapper.
+          // Child variants (`*:py-2`, `**:py-2`, `[&_li]:py-2`) pad the content when one wrapper is visible; around
+          // `{items.map(…)}` they pad the items, unless they name the wrapper (`**:data-[slot=scroll-area-content]:p-1`).
           content.tokens = tokens.filter((token) => {
             const child = childVariantIndex(token);
+            if (child === -1 || !isBlockPadding(token)) return false;
+            if (single !== null) return true;
+            // Without one visible wrapper, only a descendant variant naming the wrapper counts.
             const direct = /^(\*|\[&\s*>.*\])$/.test(token.variants[child] as string);
-            return child !== -1 && isBlockPadding(token) && (!direct || single !== null);
+            return !direct && /content|viewport|wrapper|inner/.test(token.variants.slice(child).join(":"));
           });
           if (single) {
             content.tokens.push(...classTokensOf(single.openingElement, attributes).filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token)));
@@ -313,8 +316,6 @@ export default defineRule({
           }
         }
         // A popover holds anything (text, forms); it only counts when it lists items.
-        const kind = dropdownKind(node);
-        if (!kind) return;
 
         const report = (padding: Padding, messageId: "missing" | "missingContent" | "missingViewport") => {
           const target = messageId === "missingViewport" ? viewportAttribute : classAttribute;
@@ -346,6 +347,8 @@ export default defineRule({
 
         const padding = own.tokens.length > 0 || own.style ? own : content.tokens.length > 0 || content.style ? content : null;
         if (!padding) return;
+        const kind = dropdownKind(node);
+        if (!kind) return;
         // Only its children: a scroll container's own `tabIndex={0}` (for keyboard scrolling) is no item.
         if (kind === "popover" && !containsItems(node.children, COMPONENT_DEPTH, new Set())) return;
         report(padding, wrapsViewport ? "missingViewport" : padding === own ? "missing" : "missingContent");

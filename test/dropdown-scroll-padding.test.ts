@@ -27,6 +27,8 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     `<Select.Content className="overflow-y-auto"><div className="py-2" /><div className="py-2" /></Select.Content>`,
     `<Select.Content className="overflow-y-auto *:py-2"><Select.Item /><Select.Item /></Select.Content>`,
     `<Select.Content className="overflow-y-auto *:py-2">{items.map((item) => <Select.Item key={item} />)}</Select.Content>`,
+    `<Select.Content className="overflow-y-auto **:py-2">{items.map((item) => <Select.Item key={item} />)}</Select.Content>`,
+    `<ul role="listbox" className="overflow-y-auto [&_li]:py-2">{items.map((item) => <li key={item} />)}</ul>`,
     // The scroll container's own `tabIndex` (keyboard scrolling) is no item.
     `<Popover.Content><div className="overflow-y-auto p-3" tabIndex={0}><p>Text</p></div></Popover.Content>`,
     `<Select.Content className="overflow-y-auto scroll-py-1"><div className="p-1">{children}</div></Select.Content>`,
@@ -107,6 +109,12 @@ ruleTester.run("dropdown-scroll-padding", rule, {
       errors: [{ messageId: "missingContent", data: { name: "Combobox.List", padding: "paddingBlock: 4", replacement: "scrollPaddingBlock: 4" } }],
     },
     // Scroll areas: the viewport scrolls, content padding through a slot.
+    {
+      code: `<Select.Content><ScrollArea className="**:data-[slot=scroll-area-content]:p-1" viewportClassName="h-auto">{children}</ScrollArea></Select.Content>`,
+      options: [{ attributes: ["className", "viewportClassName"] }],
+      output: `<Select.Content><ScrollArea className="**:data-[slot=scroll-area-content]:p-1" viewportClassName="h-auto scroll-py-1">{children}</ScrollArea></Select.Content>`,
+      errors: [{ messageId: "missingViewport" }],
+    },
     {
       code: `function SelectPopup() { return <ScrollArea className="max-h-60 **:data-[slot=scroll-area-content]:p-1" viewportClassName="overscroll-contain"><Primitive.List>{children}</Primitive.List></ScrollArea>; }`,
       options: [{ attributes: ["className", "viewportClassName"] }],
