@@ -21,7 +21,9 @@ Reported when an element:
 - or is a popover (`Popover…`, or sits in one) that lists items: `role="option"` / `"menuitem"`, focusable elements (`<button>`, `<a href>`, `<input>`, `tabIndex`), item components (`Select.Item`, `CommandItem`, `Button`, `Link`), also through components defined in the same file. `role="listbox"` / `"menu"` on the popover also counts. A popover with only text is left alone; one with a form counts, since its fields are focusable too,
 - scrolls: `overflow-y-auto`, `overflow-auto`, `overflow-*-scroll`, `overflow` / `overflowY` in inline styles or StyleX, or a scroll area (`ScrollArea`, `ScrollArea.Viewport`),
 - has vertical padding: `p-*`, `py-*`, `pt-*`, `pb-*`, `padding`, `paddingBlock`, `paddingTop` / `paddingBottom`, on itself or on its content: a single wrapping child (`<div className="overflow-y-auto"><div className="p-1">`) `*:p-1` / `[&>*]:p-1` around such a wrapper, or a class for descendants that names the wrapper (`**:data-[slot=scroll-area-content]:p-1`; `[&_li]:p-1` pads the items and doesn't count),
-- and no scroll padding: `scroll-p-*`, `scroll-py-*`, `scroll-pt-*` / `scroll-pb-*`, `scrollPadding*`, in any of the class attributes.
+- and no scroll padding: `scroll-p-*`, `scroll-py-*`, `scroll-pt-*` / `scroll-pb-*`, `scrollPadding*` on the element that scrolls (for a scroll area: its viewport, through `viewportClassName` or a class such as `**:data-[slot=scroll-area-viewport]:scroll-py-1`).
+
+Classes are read from the element's class attribute (`className`); other configured ones (`inputClassName`) style other parts of a component.
 
 ```tsx
 <ScrollArea className="max-h-60 **:data-[slot=scroll-area-content]:p-1" viewportClassName="overscroll-contain">   // reported, fixed:

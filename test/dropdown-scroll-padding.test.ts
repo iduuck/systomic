@@ -34,6 +34,9 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     `<ul role="listbox" className="overflow-y-auto"><li role="option" className="py-2" /></ul>`,
     `<Select.Content className="overflow-y-auto *:py-2"><Select.Item /></Select.Content>`,
     `<Select.Content className="overflow-y-auto [&>li]:py-2"><ul>{children}</ul></Select.Content>`,
+    `<Menu.Popup className="overflow-y-auto **:data-[slot=menu-item-content]:py-2">{items.map((item) => <Menu.Item key={item} />)}</Menu.Popup>`,
+    // Other class attributes style other parts.
+    { code: `<Combobox inputClassName="py-2" listClassName="overflow-y-auto" />`, options: [{ attributes: ["className", "inputClassName", "listClassName"] }] },
     // The scroll container's own `tabIndex` (keyboard scrolling) is no item.
     `<Popover.Content><div className="overflow-y-auto p-3" tabIndex={0}><p>Text</p></div></Popover.Content>`,
     `<Select.Content className="overflow-y-auto scroll-py-1"><div className="p-1">{children}</div></Select.Content>`,

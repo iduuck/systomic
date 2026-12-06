@@ -18,6 +18,8 @@ const SCROLL_PADDING_STYLES = /^scrollPadding/;
 /** `ScrollArea`, `ScrollArea.Viewport`: scroll without an overflow class. Root, scrollbar and content parts don't. */
 const SCROLL_AREA = /(^|-)scroll-area(-|$)/;
 const SCROLL_AREA_PART = /(^|-)(root|scrollbar|thumb|corner|content)$/;
+/** A descendant variant naming the content wrapper (`**:data-[slot=scroll-area-content]`), not items in it (`menu-item-content`). */
+const WRAPPER_SELECTOR = /^(?!.*(item|option|row|cell)).*(content|viewport|wrapper|inner)/;
 /** Variants that style children instead of the element: `*:`, `**:`, `[&>div]:`, `[&_li]:`. Not siblings (`[&+div]`). */
 const CHILD_VARIANT = /^(\*|\*\*|\[&\s*[>_].*\])$/;
 
@@ -44,12 +46,6 @@ function attributeNamed(element: ESTree.JSXOpeningElement, names: string[]): EST
     if (attribute.type === "JSXAttribute" && attribute.name.type === "JSXIdentifier" && names.includes(attribute.name.name)) return attribute;
   }
   return null;
-}
-
-function attributesNamed(element: ESTree.JSXOpeningElement, names: string[]): ESTree.JSXAttribute[] {
-  return element.attributes.filter(
-    (attribute): attribute is ESTree.JSXAttribute => attribute.type === "JSXAttribute" && attribute.name.type === "JSXIdentifier" && names.includes(attribute.name.name),
-  );
 }
 
 function stringValue(attribute: ESTree.JSXAttribute | null): string | null {
@@ -243,8 +239,8 @@ export default defineRule({
     }
 
     /** Classes of the element and its content; ones for siblings (`[&+div]:`, `[&~div]:`) style neither. */
-    function classTokensOf(element: ESTree.JSXOpeningElement, names: string[]): ClassToken[] {
-      return attributesNamed(element, names)
+    function classTokensOf(attribute: ESTree.JSXAttribute | null): ClassToken[] {
+      return (attribute ? [attribute] : [])
         .flatMap((attribute) => classLiteralsOfAttribute(context, attribute, callees))
         .flatMap((literal) => splitClasses(literal.value))
         .filter((token) => !token.variants.some((variant) => /^\[&\s*[+~]/.test(variant)));
@@ -284,21 +280,22 @@ export default defineRule({
         if (scrollArea && SCROLL_AREA_PART.test(kebab)) return;
         const wrapsViewport = scrollArea && !/(^|-)viewport$/.test(kebab);
 
-        const tokens = classTokensOf(opening, attributes);
+        // The element's class attribute (`className`); other configured ones (`inputClassName`, `listClassName`) style
+        // other parts. A scroll area's viewport takes its own (`viewportClassName`).
+        const classAttribute = attributeNamed(opening, attributes.filter((attribute) => !/viewport/i.test(attribute)));
+        const viewportAttribute = wrapsViewport ? attributeNamed(opening, attributes.filter((attribute) => /viewport/i.test(attribute))) : null;
+        const tokens = classTokensOf(classAttribute);
+        const viewportTokens = classTokensOf(viewportAttribute).filter((token) => childVariantIndex(token) === -1);
         const entries = styleEntriesOf(opening);
         const scrolls =
           scrollArea ||
           tokens.some((token) => childVariantIndex(token) === -1 && OVERFLOW_CLASS.test(token.utility)) ||
           entries.some((entry) => (entry.name === "overflow" || entry.name === "overflowY") && /^(auto|scroll)\b/.test(styleValue(entry) ?? ""));
         if (!scrolls) return;
-        const viewportAttributes = attributes.filter((attribute) => /viewport/i.test(attribute));
         // A scroll area's root doesn't scroll: only scroll padding on its viewport counts (`viewportClassName`, or a
         // class for children such as `**:data-[slot=scroll-area-viewport]:scroll-py-1`).
         const scrollPaddingTokens = wrapsViewport
-          ? [
-              ...classTokensOf(opening, viewportAttributes).filter((token) => childVariantIndex(token) === -1),
-              ...classTokensOf(opening, attributes.filter((attribute) => !/viewport/i.test(attribute))).filter((token) => childVariantIndex(token) !== -1),
-            ]
+          ? [...viewportTokens, ...tokens.filter((token) => childVariantIndex(token) !== -1)]
           : tokens.filter((token) => childVariantIndex(token) === -1);
         const hasScrollPadding =
           scrollPaddingTokens.some((token) => SCROLL_PADDING_CLASS.test(token.utility)) ||
@@ -306,12 +303,10 @@ export default defineRule({
         if (hasScrollPadding) return;
 
         const children = elementChildren(node);
-        const viewportAttribute = attributeNamed(opening, viewportAttributes);
-        const classAttribute = attributeNamed(opening, attributes.filter((attribute) => !/viewport/i.test(attribute)));
 
         // Padding on the scrolling element itself; for a scroll area, only what reaches its viewport.
         const own: Padding = wrapsViewport
-          ? { tokens: classTokensOf(opening, viewportAttributes).filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token)), style: null }
+          ? { tokens: viewportTokens.filter(isBlockPadding), style: null }
           : { tokens: tokens.filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token)), style: blockPaddingStyle(entries) };
         // Padding on its content: `*:p-1`, `**:data-[slot=content]:p-1`, or a single wrapping child with `p-1`. Items
         // with their own padding are not content padding, so neither counts with several children.
@@ -320,7 +315,6 @@ export default defineRule({
         const single = only && !isItem(only.openingElement) ? only : null;
         const content: Padding = { tokens: [], style: null };
         if (children === null || children.length <= 1) {
-          // With one item as the only child, its padding and `*:py-2` are item padding.
           // `*:py-2` / `[&>*]:py-2` pads the content when one wrapper is visible; around `{items.map(…)}` it pads the items. Descendant
           // variants (`**:py-2`, `[&_li]:py-2`) reach the items too, unless they name the wrapper (`**:data-[slot=…-content]:p-1`).
           content.tokens = tokens.filter((token) => {
@@ -328,10 +322,10 @@ export default defineRule({
             if (child === -1 || !isBlockPadding(token)) return false;
             // A direct-child variant pads the one visible wrapper; a descendant variant only when it names the wrapper.
             const direct = /^(\*|\[&\s*>\s*\*\])$/.test(token.variants[child] as string);
-            return direct ? single !== null : /content|viewport|wrapper|inner/.test(token.variants.slice(child).join(":"));
+            return direct ? single !== null : WRAPPER_SELECTOR.test(token.variants.slice(child).join(":"));
           });
           if (single) {
-            content.tokens.push(...classTokensOf(single.openingElement, attributes).filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token)));
+            content.tokens.push(...classTokensOf(attributeNamed(single.openingElement, attributes)).filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token)));
             content.style = blockPaddingStyle(styleEntriesOf(single.openingElement));
           }
         }
