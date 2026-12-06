@@ -68,19 +68,20 @@ function firstAttribute(element: ESTree.JSXOpeningElement, names: string[]): EST
 /** Index of the first variant that styles children (`*`, `**`, `[&>div]`), or -1. */
 const childVariantIndex = (token: ClassToken) => token.variants.findIndex((variant) => CHILD_VARIANT.test(variant));
 
-/** Variants about the page, not the element they follow: breakpoints, container queries, color scheme. */
-const MEDIA_VARIANT = /^(sm|md|lg|xl|2xl|(min|max)-.+|@.*|dark|print|portrait|landscape|motion-(safe|reduce)|contrast-(more|less))$/;
+/** Variants that select the element they follow (state, attributes, position); others (breakpoints, `@md`, `supports-*`) are about the page. */
+const SELECTOR_VARIANT =
+  /^(\[|\*|data-|aria-|has-|not-|in-|group|peer|nth-|first|last|only|odd|even|hover|focus|active|visited|target|disabled|enabled|checked|indeterminate|default|required|valid|invalid|user-|open|empty|placeholder|read-|autofill|before|after|marker|selection|file|backdrop|details-content)/;
 
 /**
  * `p-1` to `scroll-py-1`, `md:pt-2` to `md:scroll-pt-2`, `*:p-1` and `**:data-[slot=content]:p-1` to `scroll-py-1`,
- * `*:md:py-2` to `md:scroll-py-2`: after a child variant, only the media variants still apply to the scroll container.
+ * `*:md:py-2` to `md:scroll-py-2`: after a child variant, only variants about the page still apply to the scroll container.
  */
 function scrollPaddingFor(token: ClassToken): string {
   const [, side, value] = BLOCK_PADDING_CLASS.exec(token.utility) as RegExpExecArray;
   const scrollSide = side === "p" ? "py" : (side as string);
   const child = childVariantIndex(token);
   const variants =
-    child === -1 ? token.variants : [...token.variants.slice(0, child), ...token.variants.slice(child + 1).filter((variant) => MEDIA_VARIANT.test(variant))];
+    child === -1 ? token.variants : [...token.variants.slice(0, child), ...token.variants.slice(child + 1).filter((variant) => !SELECTOR_VARIANT.test(variant))];
   return formatClass({ variants, utility: `scroll-${scrollSide}-${value}`, important: false, negative: false });
 }
 
@@ -231,13 +232,21 @@ export default defineRule({
         if (tag === "input") return stringValue(attributeNamed(element, ["type"])) !== "hidden";
         return FOCUSABLE_ELEMENTS.has(tag);
       }
-      return ITEM_COMPONENT.test(kebabName(name));
+      return !isIcon(name) && ITEM_COMPONENT.test(kebabName(name));
     }
+
+    /** Names imported from icon packages (`lucide-react`, `@heroicons/react`): `<Menu />` there is an icon. */
+    const iconImports = new Set<string>();
+    for (const statement of program.body) {
+      if (statement.type !== "ImportDeclaration" || !/icon|lucide|heroicons|phosphor|tabler|feather/i.test(String(statement.source.value))) continue;
+      for (const specifier of statement.specifiers) iconImports.add(specifier.local.name);
+    }
+    const isIcon = (name: string) => iconImports.has(name.split(".")[0] as string) || /(^|-)icon(-|$)/.test(kebabName(name));
 
     /** Lists inside a popover (`<Listbox>`, `components`) render items of their own. */
     const isList = (element: ESTree.JSXOpeningElement) => {
       const name = jsxName(element.name);
-      return extra.has(name) || (/^[A-Z]/.test(name) && categoryOfName(name) === "dropdown" && !isPopoverOnly(name));
+      return extra.has(name) || (/^[A-Z]/.test(name) && !isIcon(name) && categoryOfName(name) === "dropdown" && !isPopoverOnly(name));
     };
 
     function isClose(element: ESTree.JSXOpeningElement): boolean {
@@ -407,7 +416,10 @@ export default defineRule({
           // A descendant variant reaches the items too, unless it names the wrapper (`**:data-[slot=scroll-area-content]:p-1`).
           return WRAPPER_SELECTOR.test(token.variants.slice(child).join(":"));
         });
-        if (single) {
+        // A wrapper that scrolls itself is reported on its own.
+        const wrapperScrolls = single !== null && classTokensOf(ownClassAttribute(single.openingElement)).some((token) => childVariantIndex(token) === -1 && OVERFLOW_CLASS.test(token.utility));
+        if (wrapperScrolls) content.tokens = [];
+        else if (single) {
           content.tokens.push(...classTokensOf(ownClassAttribute(single.openingElement)).filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token)));
           content.style = blockPaddingStyle(styleEntriesOf(single.openingElement));
         }

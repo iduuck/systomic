@@ -37,13 +37,19 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     `<Menu.Popup className="overflow-y-auto **:data-[slot=menu-item-content]:py-2">{items.map((item) => <Menu.Item key={item} />)}</Menu.Popup>`,
     `<Select.Content><ScrollArea className="**:data-[slot=scroll-area-content]:p-1" viewportClassName="scroll-py-1">{children}</ScrollArea></Select.Content>`,
     // A close button is no item.
+    // Icons are no items or lists.
+    `import { Menu, ExternalLink } from "lucide-react";\n<PopoverContent className="overflow-y-auto p-3"><Menu /><ExternalLink /><MenuIcon /><p>Text</p></PopoverContent>`,
+    // A wrapper that scrolls itself is reported on its own, not on the outer element.
+    {
+      code: `<Select.Content className="overflow-y-auto"><div className="overflow-y-auto p-1 scroll-py-1">{children}</div></Select.Content>`,
+    },
     `function DialogBody() { return <PopoverContent className="overflow-y-auto p-1">{children}</PopoverContent>; }`,
     `<Select.Content className="overflow-y-auto [&_~_.content]:p-1">{children}</Select.Content>`,
     { code: `<Combobox inputClassName="py-2" listClassName="overflow-y-auto" />`, options: [{ attributes: ["inputClassName", "listClassName"] }] },
     `<PopoverContent className="overflow-y-auto p-3"><p>Text</p><Button onClick={() => setOpen(false)}>Close</Button></PopoverContent>`,
     `<Select.Content className="overflow-y-auto [&_>_div]:p-1">{items.map((item) => <div key={item} />)}</Select.Content>`,
     `<PopoverContent className="overflow-y-auto p-3"><p>Text</p><PopoverClose render={<Button>Close</Button>} /></PopoverContent>`,
-    `<PopoverContent className="overflow-y-auto p-3"><p>Text</p><button aria-label="Close dialog" /></PopoverContent>`,
+    `<PopoverContent className="overflow-y-auto p-3"><p>Text</p><button aria-label="Close" /></PopoverContent>`,
     // Other class attributes style other parts.
     { code: `<Combobox inputClassName="py-2" listClassName="overflow-y-auto" />`, options: [{ attributes: ["className", "inputClassName", "listClassName"] }] },
     // The scroll container's own `tabIndex` (keyboard scrolling) is no item.
@@ -203,6 +209,11 @@ ruleTester.run("dropdown-scroll-padding", rule, {
       code: `<PopoverContent className="overflow-y-auto p-2"><button title="Dismiss notification" /></PopoverContent>`,
       output: `<PopoverContent className="overflow-y-auto p-2 scroll-py-2"><button title="Dismiss notification" /></PopoverContent>`,
       errors: 1,
+    },
+    {
+      code: `<Select.Content className="overflow-y-auto *:tablet:data-open:py-2"><div>{children}</div></Select.Content>`,
+      output: `<Select.Content className="overflow-y-auto *:tablet:data-open:py-2 tablet:scroll-py-2"><div>{children}</div></Select.Content>`,
+      errors: [{ messageId: "missingContent" }],
     },
     // A list role on a popover makes it a list, items visible or not.
     {
