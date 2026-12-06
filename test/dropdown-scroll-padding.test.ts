@@ -292,6 +292,11 @@ ruleTester.run("dropdown-scroll-padding", rule, {
       output: `<Select><Popover className="overflow-y-auto p-1 scroll-py-1">{children}</Popover></Select>`,
       errors: 1,
     },
+    {
+      code: `<PopoverContent className="overflow-y-auto p-2"><PopoverClose asChild><a href="/docs"><Icon /><span>Docs</span></a></PopoverClose></PopoverContent>`,
+      output: `<PopoverContent className="overflow-y-auto p-2 scroll-py-2"><PopoverClose asChild><a href="/docs"><Icon /><span>Docs</span></a></PopoverClose></PopoverContent>`,
+      errors: 1,
+    },
     // A list role on a popover makes it a list, items visible or not.
     {
       code: `<PopoverContent role="listbox" className="overflow-y-auto p-1">{children}</PopoverContent>`,

@@ -288,6 +288,16 @@ export default defineRule({
       return /^(close|dismiss|done|cancel|ok)$/i.test(text);
     }
 
+    /** Text or an expression anywhere inside (`<span>Docs</span>`, `{link.title}`); icons alone don't count. */
+    function hasVisibleContent(element: ESTree.JSXElement | ESTree.JSXFragment): boolean {
+      return element.children.some((child) => {
+        if (child.type === "JSXText") return child.value.trim() !== "";
+        if (child.type === "JSXExpressionContainer") return child.expression.type !== "JSXEmptyExpression";
+        if (child.type === "JSXElement" && isIcon(jsxName(child.openingElement.name))) return false;
+        return (child.type === "JSXElement" || child.type === "JSXFragment") && hasVisibleContent(child);
+      });
+    }
+
     /** Whether items sit anywhere inside, following components defined in this file. */
     function containsItems(roots: unknown[], depth: number, seen: Set<string>): boolean {
       const stack: unknown[] = [...roots];
@@ -302,9 +312,7 @@ export default defineRule({
           // closes; with content of its own (`<a href={l}>{l.title}</a>`) it is an item that also closes.
           const only = attributeNamed(close.openingElement, ["asChild"]) ? elementChildren(close) : null;
           const control = only?.length === 1 ? (only[0] as ESTree.JSXElement) : null;
-          const hasContent = control?.children.some(
-            (child) => (child.type === "JSXText" && child.value.trim() !== "") || (child.type === "JSXExpressionContainer" && child.expression.type !== "JSXEmptyExpression"),
-          );
+          const hasContent = control ? hasVisibleContent(control) : false;
           if (control && hasContent && isItem(control.openingElement) && !isClose(control.openingElement)) return true;
           stack.push(...(control ? control.children : close.children));
           continue;
@@ -363,6 +371,17 @@ export default defineRule({
       );
     }
 
+    /** Overflow classes or styles, a scroll area (not its parts) or a list viewport (`Select.Viewport`): scrolls itself. */
+    function scrollsItself(element: ESTree.JSXOpeningElement): boolean {
+      const kebab = kebabName(jsxName(element.name));
+      if (SCROLL_AREA.test(kebab)) return !SCROLL_AREA_PART.test(kebab);
+      return (
+        isListViewport(kebab) ||
+        ownTokens(element).some((token) => childVariantIndex(token) === -1 && OVERFLOW_CLASS.test(token.utility)) ||
+        styleEntriesOf(element).some((entry) => (entry.name === "overflow" || entry.name === "overflowY") && /^(auto|scroll)\b/.test(styleValue(entry) ?? ""))
+      );
+    }
+
     /** Appends to a plain string class attribute (`className="…"`). */
     function appendFix(attribute: ESTree.JSXAttribute | null, replacement: string) {
       const value = attribute?.value;
@@ -414,12 +433,7 @@ export default defineRule({
         const viewportTokens = classTokensOf(viewportAttribute).filter((token) => childVariantIndex(token) === -1);
         const entries = styleEntriesOf(opening);
         // Viewports (`Select.Viewport`, `ScrollArea.Viewport`) scroll without an overflow class.
-        const scrolls =
-          scrollArea ||
-          isListViewport(kebab) ||
-          tokens.some((token) => childVariantIndex(token) === -1 && OVERFLOW_CLASS.test(token.utility)) ||
-          entries.some((entry) => (entry.name === "overflow" || entry.name === "overflowY") && /^(auto|scroll)\b/.test(styleValue(entry) ?? ""));
-        if (!scrolls) return;
+        if (!scrollsItself(opening)) return;
         // A scroll area's root doesn't scroll: only scroll padding on its viewport counts (`viewportClassName`, or a
         // class for children such as `**:data-[slot=scroll-area-viewport]:scroll-py-1`).
         const scrollPaddingTokens = wrapsViewport
@@ -465,15 +479,7 @@ export default defineRule({
           return WRAPPER_SELECTOR.test(token.variants.slice(child).join(":"));
         });
         // A wrapper that scrolls itself is reported on its own.
-        // `Select.Viewport` and scroll areas scroll without an overflow class.
-        const wrapperKebab = single ? kebabName(jsxName(single.openingElement.name)) : "";
-        const wrapperScrolls =
-          single !== null &&
-          ((SCROLL_AREA.test(wrapperKebab) && !SCROLL_AREA_PART.test(wrapperKebab)) ||
-            isListViewport(wrapperKebab) ||
-            ownTokens(single.openingElement).some((token) => childVariantIndex(token) === -1 && OVERFLOW_CLASS.test(token.utility)) ||
-            styleEntriesOf(single.openingElement).some((entry) => (entry.name === "overflow" || entry.name === "overflowY") && /^(auto|scroll)\b/.test(styleValue(entry) ?? "")));
-        if (wrapperScrolls) content.tokens = [];
+        if (single && scrollsItself(single.openingElement)) content.tokens = [];
         else if (single) {
           // The wrapper's own state (`data-[state=open]:p-1`) isn't the scroll container's: keep only page variants.
           content.tokens.push(

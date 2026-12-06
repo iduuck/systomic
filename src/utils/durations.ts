@@ -73,7 +73,11 @@ export function categoryOfName(name: string): DurationCategory | null {
 export function isPopoverOnly(name: string): boolean {
   const kebab = kebabName(name);
   // `MenuItemPopover`: the list word names an item it belongs to, not a list.
-  return /(^|-)popover(-|$)/.test(kebab) && (!LIST_NAME.test(kebab) || LIST_PART.test(kebab));
+  if (!/(^|-)popover(-|$)/.test(kebab)) return false;
+  if (!LIST_NAME.test(kebab)) return true;
+  // `menu-item-popover` belongs to an item; `popover-menu-item` is an item in a popover.
+  const part = kebab.search(LIST_PART);
+  return part !== -1 && kebab.lastIndexOf("popover") > part;
 }
 
 /** Parts of a list that may hold a popover of their own (`MenuItemHelp`, `.menu-item`), not the list itself. */
