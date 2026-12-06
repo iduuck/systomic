@@ -1,0 +1,25 @@
+test/no-conditional-exit-content.test.ts
+  s_9b42c249ce6d8d::t_daaa014eee02a7 65-75,78-100
+src/utils/overlays.ts
+  s_9b42c249ce6d8d::t_e3a286e6b40395 512-514
+test/no-conditional-overlay.test.ts
+  s_9b42c249ce6d8d::t_fd73fae42818a1 10-14
+src/rules/no-conditional-exit-content.ts
+  s_9b42c249ce6d8d::t_e3a286e6b40395 149-151,155-156,277-278,280-281
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d7b686b6dc6b0d19940e318fd5582da6990a6b6d",
+  "prompts": {},
+  "sessions": {
+    "s_9b42c249ce6d8d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "78f0837c-6cb8-42b9-a0e6-3a0d855a79e1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}
