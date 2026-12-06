@@ -349,7 +349,8 @@ export default defineRule({
     function hasVisibleContent(element: ESTree.JSXElement | ESTree.JSXFragment): boolean {
       return element.children.some((child) => {
         if (child.type === "JSXText") return child.value.trim() !== "";
-        if (child.type === "JSXExpressionContainer") return child.expression.type !== "JSXEmptyExpression";
+        // `{icon}`, `{closeIcon}` render an icon.
+        if (child.type === "JSXExpressionContainer") return child.expression.type !== "JSXEmptyExpression" && !(child.expression.type === "Identifier" && /icon$/i.test(child.expression.name));
         if (child.type === "JSXElement" && isIcon(jsxName(child.openingElement.name))) return false;
         return (child.type === "JSXElement" || child.type === "JSXFragment") && hasVisibleContent(child);
       });
@@ -493,12 +494,12 @@ export default defineRule({
             fix: appendFix(attribute, replacement),
           });
         }
+        // Most elements don't scroll: stop before resolving their classes again.
+        if (!scrollsItself(opening)) return;
         const viewportAttribute = wrapsViewport ? firstAttribute(opening, viewportAttributes) : null;
         const tokens = ownTokens(opening);
         const viewportTokens = classTokensOf(viewportAttribute).filter((token) => childVariantIndex(token) === -1);
         const entries = styleEntriesOf(opening);
-        // Viewports (`Select.Viewport`, `ScrollArea.Viewport`) scroll without an overflow class.
-        if (!scrollsItself(opening)) return;
         // A scroll area's root doesn't scroll: only scroll padding on its viewport counts (`viewportClassName`, or a
         // class for children such as `**:data-[slot=scroll-area-viewport]:scroll-py-1`).
         const scrollPaddingTokens = wrapsViewport
