@@ -37,6 +37,8 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     `<Menu.Popup className="overflow-y-auto **:data-[slot=menu-item-content]:py-2">{items.map((item) => <Menu.Item key={item} />)}</Menu.Popup>`,
     `<Select.Content><ScrollArea className="**:data-[slot=scroll-area-content]:p-1" viewportClassName="scroll-py-1">{children}</ScrollArea></Select.Content>`,
     // A close button is no item.
+    `<Select.Content className="overflow-y-auto"><Select.Viewport className="p-1 scroll-py-1">{children}</Select.Viewport></Select.Content>`,
+    `<Select.Content><ScrollArea className="**:data-[slot=scroll-area-content]:p-1 **:scroll-py-1">{children}</ScrollArea></Select.Content>`,
     // Icons are no items or lists.
     `import { Menu, ExternalLink } from "lucide-react";\n<PopoverContent className="overflow-y-auto p-3"><Menu /><ExternalLink /><MenuIcon /><p>Text</p></PopoverContent>`,
     // A wrapper that scrolls itself is reported on its own, not on the outer element.
@@ -234,6 +236,16 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     {
       code: `<Select.Content className="overflow-y-auto *:[@media(min-width:900px)]:py-2"><div>{children}</div></Select.Content>`,
       output: `<Select.Content className="overflow-y-auto *:[@media(min-width:900px)]:py-2 [@media(min-width:900px)]:scroll-py-2"><div>{children}</div></Select.Content>`,
+      errors: 1,
+    },
+    {
+      code: `import { IconButton } from "@/components/ui/icon-button";\n<PopoverContent className="overflow-y-auto p-2">{actions.map((a) => <IconButton key={a} />)}</PopoverContent>`,
+      output: `import { IconButton } from "@/components/ui/icon-button";\n<PopoverContent className="overflow-y-auto p-2 scroll-py-2">{actions.map((a) => <IconButton key={a} />)}</PopoverContent>`,
+      errors: 1,
+    },
+    {
+      code: `<Select.Content className="overflow-y-auto"><Select.Viewport className="p-1">{children}</Select.Viewport></Select.Content>`,
+      output: `<Select.Content className="overflow-y-auto"><Select.Viewport className="p-1 scroll-py-1">{children}</Select.Viewport></Select.Content>`,
       errors: 1,
     },
     // A list role on a popover makes it a list, items visible or not.

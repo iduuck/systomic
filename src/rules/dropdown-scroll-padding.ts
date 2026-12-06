@@ -27,6 +27,8 @@ const ITEM_ROLES = new Set(["option", "menuitem", "menuitemcheckbox", "menuitemr
 const FOCUSABLE_ELEMENTS = new Set(["button", "input", "select", "textarea", "summary"]);
 /** `Select.Item`, `CommandItem`, `Button`, `NavLink`. */
 const ITEM_COMPONENT = /(^|-)(item|option|button|link|input|textarea|checkbox|radio|switch)$/;
+/** Icon packages (not local paths or aliases such as `@/components/icon-button`). */
+const ICON_PACKAGE = /^(lucide-react|lucide-preact|lucide-solid|@heroicons\/|@phosphor-icons\/|phosphor-react|@tabler\/icons|react-feather|react-icons|@radix-ui\/react-icons|@mui\/icons-material|@iconify\/|@fortawesome\/)/;
 /** `PopoverClose`, `Dialog.Close`, `CloseButton`; not `CloseReasonPicker`. */
 const CLOSE = /(^|-)(close|dismiss)(-button|-trigger)?$/;
 /** How deep to follow components defined in the same file (`<Entry>` rendering a `<button>`). */
@@ -241,7 +243,7 @@ export default defineRule({
     for (const statement of program.body) {
       if (statement.type !== "ImportDeclaration") continue;
       const source = String(statement.source.value);
-      if (source.startsWith(".") || !/icon|lucide|heroicons|phosphor|tabler|feather/i.test(source)) continue;
+      if (!ICON_PACKAGE.test(source)) continue;
       for (const specifier of statement.specifiers) iconImports.add(specifier.local.name);
     }
     const isIcon = (name: string) => iconImports.has(name.split(".")[0] as string) || /(^|-)icon$/.test(kebabName(name));
@@ -373,8 +375,10 @@ export default defineRule({
         const tokens = classTokensOf(classAttribute);
         const viewportTokens = classTokensOf(viewportAttribute).filter((token) => childVariantIndex(token) === -1);
         const entries = styleEntriesOf(opening);
+        // Viewports (`Select.Viewport`, `ScrollArea.Viewport`) scroll without an overflow class.
         const scrolls =
           scrollArea ||
+          /(^|-)viewport$/.test(kebab) ||
           tokens.some((token) => childVariantIndex(token) === -1 && OVERFLOW_CLASS.test(token.utility)) ||
           entries.some((entry) => (entry.name === "overflow" || entry.name === "overflowY") && /^(auto|scroll)\b/.test(styleValue(entry) ?? ""));
         if (!scrolls) return;
@@ -385,7 +389,7 @@ export default defineRule({
               ...viewportTokens,
               ...tokens.filter((token) => {
                 const child = childVariantIndex(token);
-                return child !== -1 && (token.variants[child] === "*" || /viewport/.test(token.variants.slice(child).join(":")));
+                return child !== -1 && (token.variants.length === child + 1 && /^\*\*?$/.test(token.variants[child] as string) || /viewport/.test(token.variants.slice(child).join(":")));
               }),
             ]
           : tokens.filter((token) => childVariantIndex(token) === -1);
@@ -420,7 +424,13 @@ export default defineRule({
           return WRAPPER_SELECTOR.test(token.variants.slice(child).join(":"));
         });
         // A wrapper that scrolls itself is reported on its own.
-        const wrapperScrolls = single !== null && classTokensOf(ownClassAttribute(single.openingElement)).some((token) => childVariantIndex(token) === -1 && OVERFLOW_CLASS.test(token.utility));
+        // `Select.Viewport` and scroll areas scroll without an overflow class.
+        const wrapperKebab = single ? kebabName(jsxName(single.openingElement.name)) : "";
+        const wrapperScrolls =
+          single !== null &&
+          ((SCROLL_AREA.test(wrapperKebab) && !SCROLL_AREA_PART.test(wrapperKebab)) ||
+            /(^|-)viewport$/.test(wrapperKebab) ||
+            classTokensOf(ownClassAttribute(single.openingElement)).some((token) => childVariantIndex(token) === -1 && OVERFLOW_CLASS.test(token.utility)));
         if (wrapperScrolls) content.tokens = [];
         else if (single) {
           content.tokens.push(...classTokensOf(ownClassAttribute(single.openingElement)).filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token)));
