@@ -37,6 +37,7 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     `<Menu.Popup className="overflow-y-auto **:data-[slot=menu-item-content]:py-2">{items.map((item) => <Menu.Item key={item} />)}</Menu.Popup>`,
     `<Select.Content><ScrollArea className="**:data-[slot=scroll-area-content]:p-1" viewportClassName="scroll-py-1">{children}</ScrollArea></Select.Content>`,
     // A close button is no item.
+    `<PopoverContent className="overflow-y-auto p-3"><p>Text</p><PopoverClose asChild><Button size="icon"><XIcon /></Button></PopoverClose></PopoverContent>`,
     `<Menubar><Menu.Item><PopoverContent className="overflow-y-auto p-3"><p>Help</p></PopoverContent></Menu.Item></Menubar>`,
     `<NavigationMenu.Viewport className="p-2" />`,
     `<Select.Content className="overflow-y-auto"><Select.Viewport className="p-1 scroll-py-1">{children}</Select.Viewport></Select.Content>`,
@@ -258,6 +259,12 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     {
       code: `<Select.Root><Popover.Content className="overflow-y-auto p-1">{children}</Popover.Content></Select.Root>`,
       output: `<Select.Root><Popover.Content className="overflow-y-auto p-1 scroll-py-1">{children}</Popover.Content></Select.Root>`,
+      errors: 1,
+    },
+    {
+      code: `<PeoplePicker><PopoverContent className="overflow-y-auto p-1">{children}</PopoverContent></PeoplePicker>`,
+      options: [{ components: ["PeoplePicker"] }],
+      output: `<PeoplePicker><PopoverContent className="overflow-y-auto p-1 scroll-py-1">{children}</PopoverContent></PeoplePicker>`,
       errors: 1,
     },
     // A list role on a popover makes it a list, items visible or not.

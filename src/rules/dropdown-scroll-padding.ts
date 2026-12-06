@@ -189,7 +189,8 @@ export default defineRule({
         if (ancestor.type === "JSXElement") {
           kind = kindOfElement(ancestor.openingElement);
           // Past a popover, only a list's root makes it that list (`<Select.Root>`), not a menu item or menubar around it.
-          if (popover && kind === "list" && !/(^|-)root$/.test(kebabName(jsxName(ancestor.openingElement.name)))) kind = null;
+          const ancestorName = jsxName(ancestor.openingElement.name);
+          if (popover && kind === "list" && !extra.has(ancestorName) && !/(^|-)root$/.test(kebabName(ancestorName))) kind = null;
         } else if (ancestor.type === "FunctionDeclaration" && ancestor.id) kind = kindOfFunction(ancestor.id.name);
         else if (ancestor.type === "VariableDeclarator" && ancestor.id.type === "Identifier") kind = kindOfFunction(ancestor.id.name);
         const decided = decide(kind);
@@ -278,7 +279,16 @@ export default defineRule({
         // A close control (`<PopoverClose>`, `<Button aria-label="Close">`) is no item, but items it wraps
         // (`<PopoverClose asChild><a href>…`) are.
         if (node.type === "JSXElement" && isClose((node as unknown as ESTree.JSXElement).openingElement)) {
-          stack.push(...(node as unknown as ESTree.JSXElement).children);
+          const close = node as unknown as ESTree.JSXElement;
+          // With `asChild`, its one child is the control: with only an icon (`<Button size="icon"><XIcon /></Button>`) it
+          // closes; with content of its own (`<a href={l}>{l.title}</a>`) it is an item that also closes.
+          const only = attributeNamed(close.openingElement, ["asChild"]) ? elementChildren(close) : null;
+          const control = only?.length === 1 ? (only[0] as ESTree.JSXElement) : null;
+          const hasContent = control?.children.some(
+            (child) => (child.type === "JSXText" && child.value.trim() !== "") || (child.type === "JSXExpressionContainer" && child.expression.type !== "JSXEmptyExpression"),
+          );
+          if (control && hasContent && isItem(control.openingElement) && !isClose(control.openingElement)) return true;
+          stack.push(...(control ? control.children : close.children));
           continue;
         }
         if (node.type === "JSXOpeningElement") {
