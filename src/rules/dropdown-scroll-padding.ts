@@ -273,7 +273,11 @@ export default defineRule({
     function isItem(element: ESTree.JSXOpeningElement): boolean {
       const role = stringValue(attributeNamed(element, ["role"]));
       if (role && ITEM_ROLES.has(role)) return true;
-      if (attributeNamed(element, ["contentEditable"])) return true;
+      const editable = attributeNamed(element, ["contentEditable"]);
+      if (editable) {
+        const value = editable.value?.type === "JSXExpressionContainer" ? context.sourceCode.getText(editable.value.expression as never) : stringValue(editable);
+        if (!/^["']?false["']?$/.test((value ?? "true").trim())) return true;
+      }
       // `tabIndex={-1}` makes a focus target (a wrapper focused on open), not something to tab or arrow to.
       const tabIndex = attributeNamed(element, ["tabIndex"]);
       if (tabIndex) {
@@ -538,7 +542,7 @@ export default defineRule({
         const own: Padding = wrapsViewport
           ? {
               // `*:p-1` on a scroll area's root styles its viewport.
-              tokens: [...viewportTokens, ...tokens.filter((token) => token.variants[childVariantIndex(token)] === "*")].filter(isBlockPadding),
+              tokens: [...viewportTokens, ...tokens.filter((token) => token.variants[childVariantIndex(token)] === "*" && holdsOnContent(token.variants.slice(childVariantIndex(token) + 1)))].filter(isBlockPadding),
               style: null,
             }
           : { tokens: tokens.filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token)), style: blockPaddingStyle(entries) };
