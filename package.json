@@ -1,6 +1,6 @@
 {
   "name": "systomic",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Oxlint rules that turn your design system into fixed rules.",
   "keywords": [
