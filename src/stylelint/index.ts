@@ -408,8 +408,11 @@ const dropdownScrollPadding: Rule = (primary) => (root, result) => {
     let popover = false;
     let decisive: string | undefined;
     for (const selector of named) {
-      if (categoryOfName(kebabName(selector)) === "dropdown" && isPopoverOnly(selector)) popover = true;
-      else {
+      if (categoryOfName(kebabName(selector)) === "dropdown" && isPopoverOnly(selector)) {
+        // `.menu-item .popover` belongs to an item: nothing around it makes it the list.
+        if (isListPart(selector)) break;
+        popover = true;
+      } else {
         if (!(popover && isListPart(selector))) decisive = selector;
         break;
       }

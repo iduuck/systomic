@@ -179,19 +179,23 @@ export default defineRule({
       };
       // The nearest kind decides, but a popover inside a list (`function ComboboxContent()`, `<Select.Root>`) is that list.
       let popover = false;
-      const decide = (kind: "list" | "popover" | "other" | null): "list" | "popover" | null | undefined => {
+      const decide = (kind: "list" | "popover" | "other" | null, name?: string): "list" | "popover" | null | undefined => {
+        // `MenuItemPopover` belongs to an item: nothing around it makes it the list.
+        if (kind === "popover" && name && isListPart(name)) return "popover";
         if (kind === "popover") popover = true;
         else if (kind === "list") return "list";
         else if (kind === "other") return popover ? "popover" : null;
         return undefined;
       };
-      const own = decide(kindOfElement(node.openingElement));
+      const own = decide(kindOfElement(node.openingElement), jsxName(node.openingElement.name));
       if (own !== undefined) return own;
       const ancestors = (context.sourceCode.getAncestors(node as never) as unknown as ESTree.Node[]).toReversed();
       for (const ancestor of ancestors) {
         let kind: "list" | "popover" | "other" | null = null;
+        let kindName: string | undefined;
         if (ancestor.type === "JSXElement") {
           kind = kindOfElement(ancestor.openingElement);
+          kindName = jsxName(ancestor.openingElement.name);
           // Past a popover, a list (`<Select>`, `<Select.Root>`) makes it that list; a part of one (`<Menu.Item>`) ends the
           // search: the popover belongs to that item, not to the list around it.
           const ancestorName = jsxName(ancestor.openingElement.name);
@@ -203,10 +207,11 @@ export default defineRule({
           const functionName =
             ancestor.type === "FunctionDeclaration" && ancestor.id ? ancestor.id.name : ancestor.type === "VariableDeclarator" && ancestor.id.type === "Identifier" ? ancestor.id.name : null;
           if (functionName) kind = kindOfFunction(functionName);
+          kindName = functionName ?? undefined;
           // Past a popover, a component for a list part (`MenuItemHelp`) isn't the list.
           if (popover && kind === "list" && functionName && !extra.has(functionName) && isListPart(functionName)) kind = "other";
         }
-        const decided = decide(kind);
+        const decided = decide(kind, kindName);
         if (decided !== undefined) return decided;
       }
       return popover ? "popover" : null;
@@ -422,7 +427,10 @@ export default defineRule({
               ...viewportTokens,
               ...tokens.filter((token) => {
                 const child = childVariantIndex(token);
-                return child !== -1 && (token.variants.length === child + 1 && /^\*\*?$/.test(token.variants[child] as string) || /viewport/.test(token.variants.slice(child).join(":")));
+                if (child === -1) return false;
+                // `*:scroll-py-1`, `**:md:scroll-py-1`: the viewport is a child; page variants after it still apply.
+                const reaches = /^\*\*?$/.test(token.variants[child] as string) && token.variants.slice(child + 1).every((variant) => !SELECTOR_VARIANT.test(variant));
+                return reaches || /viewport/.test(token.variants.slice(child).join(":"));
               }),
             ]
           : tokens.filter((token) => childVariantIndex(token) === -1);
