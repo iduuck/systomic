@@ -215,6 +215,27 @@ ruleTester.run("dropdown-scroll-padding", rule, {
       output: `<Select.Content className="overflow-y-auto *:tablet:data-open:py-2 tablet:scroll-py-2"><div>{children}</div></Select.Content>`,
       errors: [{ messageId: "missingContent" }],
     },
+    {
+      code: `import { IconButton } from "./icon-button";\n<PopoverContent className="overflow-y-auto p-2">{actions.map((a) => <IconButton key={a} />)}</PopoverContent>`,
+      output: `import { IconButton } from "./icon-button";\n<PopoverContent className="overflow-y-auto p-2 scroll-py-2">{actions.map((a) => <IconButton key={a} />)}</PopoverContent>`,
+      errors: 1,
+    },
+    {
+      code: `<PopoverContent className="overflow-y-auto p-2"><CloseReasonPicker><button /></CloseReasonPicker></PopoverContent>`,
+      output: `<PopoverContent className="overflow-y-auto p-2 scroll-py-2"><CloseReasonPicker><button /></CloseReasonPicker></PopoverContent>`,
+      errors: 1,
+    },
+    {
+      code: `<SelectContent viewportClassName="overflow-y-auto p-1" />`,
+      options: [{ attributes: ["className", "viewportClassName"] }],
+      output: `<SelectContent viewportClassName="overflow-y-auto p-1 scroll-py-1" />`,
+      errors: 1,
+    },
+    {
+      code: `<Select.Content className="overflow-y-auto *:[@media(min-width:900px)]:py-2"><div>{children}</div></Select.Content>`,
+      output: `<Select.Content className="overflow-y-auto *:[@media(min-width:900px)]:py-2 [@media(min-width:900px)]:scroll-py-2"><div>{children}</div></Select.Content>`,
+      errors: 1,
+    },
     // A list role on a popover makes it a list, items visible or not.
     {
       code: `<PopoverContent role="listbox" className="overflow-y-auto p-1">{children}</PopoverContent>`,

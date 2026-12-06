@@ -27,7 +27,8 @@ const ITEM_ROLES = new Set(["option", "menuitem", "menuitemcheckbox", "menuitemr
 const FOCUSABLE_ELEMENTS = new Set(["button", "input", "select", "textarea", "summary"]);
 /** `Select.Item`, `CommandItem`, `Button`, `NavLink`. */
 const ITEM_COMPONENT = /(^|-)(item|option|button|link|input|textarea|checkbox|radio|switch)$/;
-const CLOSE = /(^|-)(close|dismiss)(-|$)/;
+/** `PopoverClose`, `Dialog.Close`, `CloseButton`; not `CloseReasonPicker`. */
+const CLOSE = /(^|-)(close|dismiss)(-button|-trigger)?$/;
 /** How deep to follow components defined in the same file (`<Entry>` rendering a `<button>`). */
 const COMPONENT_DEPTH = 3;
 
@@ -70,7 +71,7 @@ const childVariantIndex = (token: ClassToken) => token.variants.findIndex((varia
 
 /** Variants that select the element they follow (state, attributes, position); others (breakpoints, `@md`, `supports-*`) are about the page. */
 const SELECTOR_VARIANT =
-  /^(\[|\*|data-|aria-|has-|not-|in-|group|peer|nth-|first|last|only|odd|even|hover|focus|active|visited|target|disabled|enabled|checked|indeterminate|default|required|valid|invalid|user-|open|empty|placeholder|read-|autofill|before|after|marker|selection|file|backdrop|details-content)/;
+  /^(\[(?!@)|\*|data-|aria-|has-|not-|in-|group|peer|nth-|first|last|only|odd|even|hover|focus|active|visited|target|disabled|enabled|checked|indeterminate|default|required|valid|invalid|user-|open|empty|placeholder|read-|autofill|before|after|marker|selection|file|backdrop|details-content)/;
 
 /**
  * `p-1` to `scroll-py-1`, `md:pt-2` to `md:scroll-pt-2`, `*:p-1` and `**:data-[slot=content]:p-1` to `scroll-py-1`,
@@ -238,10 +239,12 @@ export default defineRule({
     /** Names imported from icon packages (`lucide-react`, `@heroicons/react`): `<Menu />` there is an icon. */
     const iconImports = new Set<string>();
     for (const statement of program.body) {
-      if (statement.type !== "ImportDeclaration" || !/icon|lucide|heroicons|phosphor|tabler|feather/i.test(String(statement.source.value))) continue;
+      if (statement.type !== "ImportDeclaration") continue;
+      const source = String(statement.source.value);
+      if (source.startsWith(".") || !/icon|lucide|heroicons|phosphor|tabler|feather/i.test(source)) continue;
       for (const specifier of statement.specifiers) iconImports.add(specifier.local.name);
     }
-    const isIcon = (name: string) => iconImports.has(name.split(".")[0] as string) || /(^|-)icon(-|$)/.test(kebabName(name));
+    const isIcon = (name: string) => iconImports.has(name.split(".")[0] as string) || /(^|-)icon$/.test(kebabName(name));
 
     /** Lists inside a popover (`<Listbox>`, `components`) render items of their own. */
     const isList = (element: ESTree.JSXOpeningElement) => {
@@ -352,7 +355,7 @@ export default defineRule({
         // component: each is checked on its own. A scroll area's viewport takes its own (`viewportClassName`).
         const classAttribute = ownClassAttribute(opening);
         for (const part of attributes) {
-          const attribute = part === classAttribute?.name.name || /viewport/i.test(part) ? null : attributeNamed(opening, [part]);
+          const attribute = part === classAttribute?.name.name || (wrapsViewport && /viewport/i.test(part)) ? null : attributeNamed(opening, [part]);
           if (!attribute || attribute === classAttribute) continue;
           const partTokens = classTokensOf(attribute).filter((token) => childVariantIndex(token) === -1);
           if (!partTokens.some((token) => OVERFLOW_CLASS.test(token.utility)) || partTokens.some((token) => SCROLL_PADDING_CLASS.test(token.utility))) continue;
