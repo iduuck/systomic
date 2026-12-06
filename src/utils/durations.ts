@@ -82,7 +82,9 @@ export function isPopoverOnly(name: string): boolean {
 
 /** Parts of a list that may hold a popover of their own (`MenuItemHelp`, `.menu-item`), not the list itself. */
 export function isListPart(name: string): boolean {
-  return LIST_PART.test(kebabName(name));
+  // `FormItem`, `InputGroup`, `<label>` aren't parts of a list; `MenuItem`, `.select-trigger` are.
+  const kebab = kebabName(name);
+  return LIST_PART.test(kebab) && LIST_NAME.test(kebab);
 }
 
 /** One name around a scrolling element, innermost first: its kind, and whether it names a part of a list (`.menu-item`). */

@@ -204,20 +204,20 @@ export default defineRule({
         if (category !== "dropdown") return "other";
         return isPopoverOnly(name) ? "popover" : "list";
       };
-      const isPart = (name: string) => !extra.has(name) && isListPart(name);
+      const isListPartName = (name: string) => !extra.has(name) && isListPart(name);
       function* links(): Generator<DropdownLink> {
-        yield { kind: kindOfElement(node.openingElement), part: isPart(jsxName(node.openingElement.name)) };
+        yield { kind: kindOfElement(node.openingElement), part: isListPartName(jsxName(node.openingElement.name)) };
         const ancestors = (context.sourceCode.getAncestors(node as never) as unknown as ESTree.Node[]).toReversed();
         for (const ancestor of ancestors) {
           if (ancestor.type === "JSXElement") {
             const name = jsxName(ancestor.openingElement.name);
             // `<li role="menuitem">` is a list part too.
             const role = stringValue(attributeNamed(ancestor.openingElement, ["role"]));
-            yield { kind: kindOfElement(ancestor.openingElement), part: isPart(name) || (role !== null && ITEM_ROLES.has(role)) };
+            yield { kind: kindOfElement(ancestor.openingElement), part: isListPartName(name) || (role !== null && ITEM_ROLES.has(role)) };
           } else {
             const name =
               ancestor.type === "FunctionDeclaration" && ancestor.id ? ancestor.id.name : ancestor.type === "VariableDeclarator" && ancestor.id.type === "Identifier" ? ancestor.id.name : null;
-            if (name) yield { kind: kindOfFunction(name), part: isPart(name) };
+            if (name) yield { kind: kindOfFunction(name), part: isListPartName(name) };
           }
         }
       }
@@ -405,9 +405,9 @@ export default defineRule({
      * The element's own class attributes (`className`, `class`, `tw`), `className` / `class` first. `…ClassName` ones
      * (`inputClassName`, `listClassName`) style other parts; viewport ones belong to a scroll area's viewport.
      */
-    const isPart = (attribute: string) => /^.+ClassName$/.test(attribute);
+    const isPartClassAttribute = (attribute: string) => /^.+ClassName$/.test(attribute);
     const classAttributes = attributes
-      .filter((attribute) => !isPart(attribute))
+      .filter((attribute) => !isPartClassAttribute(attribute))
       .sort((a, b) => Number(!/^(className|class)$/.test(a)) - Number(!/^(className|class)$/.test(b)));
     const viewportAttributes = [...new Set([...attributes.filter((attribute) => /viewport/i.test(attribute)), "viewportClassName"])];
     const ownClassAttribute = (element: ESTree.JSXOpeningElement) => firstAttribute(element, classAttributes);
@@ -480,7 +480,7 @@ export default defineRule({
         // component: each is checked on its own. A scroll area's viewport takes its own (`viewportClassName`).
         const classAttribute = ownClassAttribute(opening);
         for (const part of attributes) {
-          const attribute = !isPart(part) || (wrapsViewport && /viewport/i.test(part)) ? null : attributeNamed(opening, [part]);
+          const attribute = !isPartClassAttribute(part) || (wrapsViewport && /viewport/i.test(part)) ? null : attributeNamed(opening, [part]);
           if (!attribute) continue;
           const partTokens = classTokensOf(attribute).filter((token) => childVariantIndex(token) === -1);
           if (!partTokens.some((token) => OVERFLOW_CLASS.test(token.utility)) || partTokens.some((token) => SCROLL_PADDING_CLASS.test(token.utility))) continue;
@@ -509,7 +509,8 @@ export default defineRule({
                 const child = childVariantIndex(token);
                 if (child === -1) return false;
                 // `*:scroll-py-1`, `**:md:scroll-py-1`: the viewport is a child; page variants after it still apply.
-                const reaches = /^\*\*?$/.test(token.variants[child] as string) && token.variants.slice(child + 1).every((variant) => !SELECTOR_VARIANT.test(variant));
+                // `[&>div]:scroll-py-1`: Radix renders the viewport as the root's direct child.
+                const reaches = /^(\*\*?|\[&(_*)>.*\])$/.test(token.variants[child] as string) && token.variants.slice(child + 1).every((variant) => !SELECTOR_VARIANT.test(variant));
                 return reaches || /viewport/.test(token.variants.slice(child).join(":"));
               }),
             ]

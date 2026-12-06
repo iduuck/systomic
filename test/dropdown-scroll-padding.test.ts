@@ -37,6 +37,7 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     `<Menu.Popup className="overflow-y-auto **:data-[slot=menu-item-content]:py-2">{items.map((item) => <Menu.Item key={item} />)}</Menu.Popup>`,
     `<Select.Content><ScrollArea className="**:data-[slot=scroll-area-content]:p-1" viewportClassName="scroll-py-1">{children}</ScrollArea></Select.Content>`,
     // A close button is no item.
+    `<Select.Content><ScrollArea className="**:data-[slot=scroll-area-content]:p-1 [&>div]:scroll-py-1">{children}</ScrollArea></Select.Content>`,
     `<PopoverContent className="overflow-y-auto p-3"><p>Text</p><PopoverClose asChild><button>{closeIcon}</button></PopoverClose></PopoverContent>`,
     `<Select.Content className="overflow-y-auto hover:*:p-1 first:*:p-1"><div>{children}</div></Select.Content>`,
     `<Select.Content className="overflow-y-auto *:*:p-1"><div>{children}</div></Select.Content>`,
@@ -334,6 +335,11 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     {
       code: `function EntryLink() { return <>{open && <a href="/x">Docs</a>}</>; }\n<PopoverContent className="overflow-y-auto p-2"><PopoverClose asChild><EntryLink /></PopoverClose></PopoverContent>`,
       output: `function EntryLink() { return <>{open && <a href="/x">Docs</a>}</>; }\n<PopoverContent className="overflow-y-auto p-2 scroll-py-2"><PopoverClose asChild><EntryLink /></PopoverClose></PopoverContent>`,
+      errors: 1,
+    },
+    {
+      code: `function ComboboxField() { return <FormItem><Popover><PopoverContent className="overflow-y-auto p-1">{children}</PopoverContent></Popover></FormItem>; }`,
+      output: `function ComboboxField() { return <FormItem><Popover><PopoverContent className="overflow-y-auto p-1 scroll-py-1">{children}</PopoverContent></Popover></FormItem>; }`,
       errors: 1,
     },
     // A list role on a popover makes it a list, items visible or not.
