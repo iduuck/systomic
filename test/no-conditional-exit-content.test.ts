@@ -62,8 +62,42 @@ ruleTester.run("no-conditional-exit-content", rule, {
     `function ImportActions() { const [pending, setPending] = useState(null); const [importing, setImporting] = useState(null);
       async function importRooms(source) { setImporting(source); try { await api.import(source); } finally { setImporting(null); } }
       return <AlertDialog open={pending !== null}><AlertDialogContent><button onClick={() => { setPending(null); void importRooms(pending.source); }}>{importing !== null ? "Importing" : "Replace"}</button></AlertDialogContent></AlertDialog>; }`,
+    // Other fields of props: closing doesn't clear `props.error`.
+    radix + `function Items(props) { return <Dialog.Root open={props.open} onOpenChange={props.onOpenChange}><Dialog.Content>{props.error && <p>{props.error}</p>}</Dialog.Content></Dialog.Root>; }`,
+    // Cleared in a listener that runs after the exit animation, not while closing.
+    component(
+      selectedState + openState + `const content = useRef(null); function close() { setOpen(false); content.current.addEventListener("animationend", () => setSelected(null), { once: true }); }`,
+      `<Dialog.Root open={open} onOpenChange={(o) => !o && close()}><Dialog.Content ref={content}>{selected && <Details item={selected} />}</Dialog.Content></Dialog.Root>`,
+    ),
+    component(
+      selectedState,
+      `<Dialog.Root onOpenChange={(o) => { if (!o) setTimeout(() => setSelected(null), 300); }}><Dialog.Content>{selected && <Details item={selected} />}</Dialog.Content></Dialog.Root>`,
+    ),
   ],
   invalid: [
+    // Uncontrolled root: only the close handler, which clears it.
+    {
+      code: component(
+        selectedState,
+        `<Dialog.Root onOpenChange={(o) => !o && setSelected(null)}><Dialog.Content>{selected && <Details item={selected} />}</Dialog.Content></Dialog.Root>`,
+      ),
+      errors: [{ messageId: "resetOnClose", data: { container: "Dialog.Content", name: "selected" } }],
+    },
+    // Components wrapped in `memo` / `forwardRef` are components, not callbacks.
+    {
+      code:
+        radix +
+        `const Items = memo(function Items() { ${selectedState} ${openState} const close = () => { setOpen(false); setSelected(null); };
+          return <Dialog.Root open={open}><Dialog.Content>{selected && <Details item={selected} onDone={close} />}</Dialog.Content></Dialog.Root>; });`,
+      errors: [{ messageId: "resetOnClose", data: { container: "Dialog.Content", name: "selected" } }],
+    },
+    {
+      code:
+        radix +
+        `const Items = React.forwardRef((props, ref) => { ${selectedState} const shown = selected?.item;
+          return <Dialog.Root open={!!selected}><Dialog.Content ref={ref}>{shown && <Details item={shown} />}</Dialog.Content></Dialog.Root>; });`,
+      errors: [{ messageId: "derivedOpen", data: { container: "Dialog.Content", name: "selected" } }],
+    },
     // `open` computed from what the condition reads.
     {
       code: component(selectedState, `<Dialog.Root open={selected !== null}><Dialog.Content>{selected && <Details item={selected} />}</Dialog.Content></Dialog.Root>`),

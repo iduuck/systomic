@@ -146,10 +146,14 @@ function attributeExpression(attribute: ESTree.JSXAttribute): ESTree.Node | null
     : null;
 }
 
+/** Calls that wrap a component's function (`memo(function Items() {…})`, `React.forwardRef(…)`). */
+const COMPONENT_WRAPPER = /^(memo|forwardRef|observer)$/;
+
 /** A callback inside a component (`items.map(…)`, a render prop), not the component itself. */
 function isCallback(fn: ESTree.Node): boolean {
   const parent = fn.parent as ESTree.Node | undefined;
-  return parent?.type === "CallExpression" || parent?.type === "JSXExpressionContainer";
+  if (parent?.type === "CallExpression") return !COMPONENT_WRAPPER.test(calleeName(parent));
+  return parent?.type === "JSXExpressionContainer";
 }
 
 /** The single element a branch renders at its top, also inside a fragment. */
@@ -270,13 +274,11 @@ export default defineRule({
           if (!container) continue;
         }
         // Open state and close handlers: on the container, or on the nearest element above it that has them (the root).
-        if (opens.length === 0) {
+        // An uncontrolled root (`<Dialog.Root onOpenChange={…}>`) has only the handler.
+        if (opens.length === 0 && handlers.length === 0) {
           const attributes = attributesOf(current);
-          const open = attributes.filter((attribute) => OPEN_PROP.test(attributeName(attribute)));
-          if (open.length > 0) {
-            opens.push(...open);
-            handlers.push(...attributes.filter((attribute) => CLOSE_HANDLER.test(attributeName(attribute))));
-          }
+          opens.push(...attributes.filter((attribute) => OPEN_PROP.test(attributeName(attribute))));
+          handlers.push(...attributes.filter((attribute) => CLOSE_HANDLER.test(attributeName(attribute))));
         }
       }
       if (!container) return null;

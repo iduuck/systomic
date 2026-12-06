@@ -509,6 +509,9 @@ export function overlayResolver(context: Context, options: OverlayOptions = {}):
   function isOverlay(from: ParsedModule, path: string[], depth: number): boolean {
     const name = path.join(".");
     if (ignored.has(name)) return false;
+    // Also by the library's own name: `ignoreOverlays: ["Tooltip.Content"]` covers `<T.Content>` from `@radix-ui/react-tooltip`.
+    const canonical = canonicalName(from, path);
+    if (canonical !== null && ignored.has(canonical)) return false;
     if (extra.has(name) || userPattern?.test(name)) return true;
     const [root, ...members] = path as [string, ...string[]];
     if (!/^[A-Z]/.test(root) && members.length === 0) return false;
