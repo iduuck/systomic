@@ -75,6 +75,8 @@ const isListViewport = (kebab: string) =>
 /** Index of the first variant that styles children (`*`, `**`, `[&>div]`), or -1. */
 const childVariantIndex = (token: ClassToken) => token.variants.findIndex((variant) => CHILD_VARIANT.test(variant));
 
+/** Pseudo-element variants: padding there isn't around the content. */
+const PSEUDO_ELEMENT = /^(before|after|placeholder|file|marker|selection|backdrop|first-letter|first-line)$/;
 /** Variants that select the element they follow (state, attributes, position); others (breakpoints, `@md`, `supports-*`) are about the page. */
 const SELECTOR_VARIANT =
   /^(\[(?!@)|\*|data-|aria-|has-|not-|in-|group|peer|nth-|first|last|only|odd|even|hover|focus|active|visited|target|disabled|enabled|checked|indeterminate|default|required|valid|invalid|user-|open|empty|placeholder|read-|autofill|before|after|marker|selection|file|backdrop|details-content)/;
@@ -248,7 +250,13 @@ export default defineRule({
     function isItem(element: ESTree.JSXOpeningElement): boolean {
       const role = stringValue(attributeNamed(element, ["role"]));
       if (role && ITEM_ROLES.has(role)) return true;
-      if (attributeNamed(element, ["tabIndex", "contentEditable"])) return true;
+      if (attributeNamed(element, ["contentEditable"])) return true;
+      // `tabIndex={-1}` makes a focus target (a wrapper focused on open), not something to tab or arrow to.
+      const tabIndex = attributeNamed(element, ["tabIndex"]);
+      if (tabIndex) {
+        const value = tabIndex.value?.type === "JSXExpressionContainer" ? context.sourceCode.getText(tabIndex.value.expression as never) : stringValue(tabIndex);
+        if (value === null || !/^-\s*1$/.test(value.trim())) return true;
+      }
       const name = jsxName(element.name);
       if (/^[a-z]/.test(name)) {
         // `motion.button` renders a `button`.
@@ -315,6 +323,13 @@ export default defineRule({
           const hasContent = control ? hasVisibleContent(control) : false;
           if (control && hasContent && isItem(control.openingElement) && !isClose(control.openingElement)) return true;
           stack.push(...(control ? control.children : close.children));
+          // `<PopoverClose asChild><EntryLink /></PopoverClose>`: follow a component from this file.
+          const controlName = control?.openingElement.name;
+          if (controlName?.type === "JSXIdentifier" && depth > 0 && !seen.has(controlName.name)) {
+            seen.add(controlName.name);
+            const component = localComponent(controlName.name);
+            if (component && containsItems([component], depth - 1, seen)) return true;
+          }
           continue;
         }
         if (node.type === "JSXOpeningElement") {
@@ -484,7 +499,7 @@ export default defineRule({
           // The wrapper's own state (`data-[state=open]:p-1`) isn't the scroll container's: keep only page variants.
           content.tokens.push(
             ...ownTokens(single.openingElement)
-              .filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token))
+              .filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token) && !token.variants.some((variant) => PSEUDO_ELEMENT.test(variant)))
               .map((token) => ({ ...token, variants: token.variants.filter((variant) => !SELECTOR_VARIANT.test(variant)) })),
           );
           content.style = blockPaddingStyle(styleEntriesOf(single.openingElement));

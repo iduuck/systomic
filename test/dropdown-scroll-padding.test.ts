@@ -37,6 +37,8 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     `<Menu.Popup className="overflow-y-auto **:data-[slot=menu-item-content]:py-2">{items.map((item) => <Menu.Item key={item} />)}</Menu.Popup>`,
     `<Select.Content><ScrollArea className="**:data-[slot=scroll-area-content]:p-1" viewportClassName="scroll-py-1">{children}</ScrollArea></Select.Content>`,
     // A close button is no item.
+    `<PopoverContent className="overflow-y-auto p-2"><div tabIndex={-1}>Long help text</div></PopoverContent>`,
+    `<Select.Content className="overflow-y-auto"><div className="before:py-2">{children}</div></Select.Content>`,
     `<Menu><MenuItemPopover className="overflow-y-auto p-1">text</MenuItemPopover></Menu>`,
     `<Select.Content><ScrollArea className="*:md:p-1 *:md:scroll-py-1">{children}</ScrollArea></Select.Content>`,
     `function MenuItemPopover() { return <div className="overflow-y-auto p-3"><p>Help</p></div>; }`,
@@ -111,7 +113,7 @@ ruleTester.run("dropdown-scroll-padding", rule, {
       `<span role="menuitemcheckbox" />`,
       `<Command.Item />`,
       `<a href="/x">x</a>`,
-      `<div tabIndex={-1} />`,
+      `<div tabIndex={0} />`,
       `<motion.button />`,
     ].map((children) => ({
       code: `<PopoverContent className="overflow-y-auto p-2">${children}</PopoverContent>`,
@@ -295,6 +297,11 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     {
       code: `<PopoverContent className="overflow-y-auto p-2"><PopoverClose asChild><a href="/docs"><Icon /><span>Docs</span></a></PopoverClose></PopoverContent>`,
       output: `<PopoverContent className="overflow-y-auto p-2 scroll-py-2"><PopoverClose asChild><a href="/docs"><Icon /><span>Docs</span></a></PopoverClose></PopoverContent>`,
+      errors: 1,
+    },
+    {
+      code: `function EntryLink() { return <a href="/x">x</a>; }\n<PopoverContent className="overflow-y-auto p-2"><PopoverClose asChild><EntryLink /></PopoverClose></PopoverContent>`,
+      output: `function EntryLink() { return <a href="/x">x</a>; }\n<PopoverContent className="overflow-y-auto p-2 scroll-py-2"><PopoverClose asChild><EntryLink /></PopoverClose></PopoverContent>`,
       errors: 1,
     },
     // A list role on a popover makes it a list, items visible or not.

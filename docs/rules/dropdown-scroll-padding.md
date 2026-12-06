@@ -18,12 +18,12 @@ A select, combobox or menu that scrolls usually has a bit of padding around its 
 Reported when an element:
 
 - is a dropdown list: its name (`Select…`, `Combobox…`, `DropdownMenu…`, `Menu…`, `Listbox…`, cmdk `CommandList`), `role="listbox"` / `"menu"`, names in `components`, or it sits in one (`<Select.Content><div …>`, `function SelectContent()`),
-- or is a popover (`Popover…`, or sits in one) inside a list (`function ComboboxContent()`), or one that lists items: lists (`<Listbox>`, names in `components`), `role="option"` / `"menuitem"`, focusable elements (`<button>`, `<a href>`, `<input>`, `tabIndex`), item components (`Select.Item`, `CommandItem`, `Button`, `Link`), also through components defined in the same file. `role="listbox"` / `"menu"` on the popover also counts. A popover with only text (and a close button) is left alone; one with a form counts, since its fields are focusable too,
+- or is a popover (`Popover…`, or sits in one) inside a list (`function ComboboxContent()`), or one that lists items: lists (`<Listbox>`, names in `components`), `role="option"` / `"menuitem"`, focusable elements (`<button>`, `<a href>`, `<input>`, `tabIndex` other than `-1`), item components (`Select.Item`, `CommandItem`, `Button`, `Link`), also through components defined in the same file. `role="listbox"` / `"menu"` on the popover also counts. A popover with only text (and a close button) is left alone; one with a form counts, since its fields are focusable too,
 - scrolls: `overflow-y-auto`, `overflow-auto`, `overflow-*-scroll`, `overflow` / `overflowY` in inline styles or StyleX, a scroll area (`ScrollArea`, `ScrollArea.Viewport`) or another viewport (`Select.Viewport`),
 - has vertical padding: `p-*`, `py-*`, `pt-*`, `pb-*`, `padding`, `paddingBlock`, `paddingTop` / `paddingBottom`, on itself or on its content: a single wrapping child (`<div className="overflow-y-auto"><div className="p-1">`) `*:p-1` / `[&>*]:p-1` around such a wrapper, or a class for descendants that names the wrapper (`**:data-[slot=scroll-area-content]:p-1`; `[&_li]:p-1` pads the items and doesn't count),
 - and no scroll padding: `scroll-p-*`, `scroll-py-*`, `scroll-pt-*` / `scroll-pb-*`, `scrollPadding*` on the element that scrolls (for a scroll area: its viewport, through `viewportClassName` or a class such as `**:data-[slot=scroll-area-viewport]:scroll-py-1`).
 
-Classes are read from the element's class attributes in `attributes` (`className`, `class`, `tw`). Ones named `…ClassName` (`listClassName`, `inputClassName`) style other parts of a component, so each is checked on its own, and the fix goes into it.
+Classes are read from the element's class attributes in `attributes` (`className` and `class` by default, plus any you add, such as `tw`). Ones named `…ClassName` (`listClassName`, `inputClassName`) style other parts of a component, so each is checked on its own, and the fix goes into it.
 
 ```tsx
 function SelectPopup() {
