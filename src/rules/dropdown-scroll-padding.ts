@@ -192,15 +192,16 @@ export default defineRule({
         let kind: "list" | "popover" | "other" | null = null;
         if (ancestor.type === "JSXElement") {
           kind = kindOfElement(ancestor.openingElement);
-          // Past a popover, only a list's root makes it that list (`<Select.Root>`), not a menu item or menubar around it.
+          // Past a popover, a list (`<Select>`, `<Select.Root>`) makes it that list; a part of one (`<Menu.Item>`) ends the
+          // search: the popover belongs to that item, not to the list around it.
           const ancestorName = jsxName(ancestor.openingElement.name);
-          if (popover && kind === "list" && !extra.has(ancestorName) && !/(^|-)root$/.test(kebabName(ancestorName))) kind = null;
+          if (popover && kind === "list" && !extra.has(ancestorName) && isListPart(ancestorName)) kind = "other";
         } else {
           const functionName =
             ancestor.type === "FunctionDeclaration" && ancestor.id ? ancestor.id.name : ancestor.type === "VariableDeclarator" && ancestor.id.type === "Identifier" ? ancestor.id.name : null;
           if (functionName) kind = kindOfFunction(functionName);
           // Past a popover, a component for a list part (`MenuItemHelp`) isn't the list.
-          if (popover && kind === "list" && functionName && !extra.has(functionName) && isListPart(functionName)) kind = null;
+          if (popover && kind === "list" && functionName && !extra.has(functionName) && isListPart(functionName)) kind = "other";
         }
         const decided = decide(kind);
         if (decided !== undefined) return decided;
