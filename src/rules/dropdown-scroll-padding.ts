@@ -169,17 +169,26 @@ export default defineRule({
         if (category !== "dropdown") return "other";
         return isPopoverOnly(name) ? "popover" : "list";
       };
-      const own = kindOfElement(node.openingElement);
-      if (own) return own === "other" ? null : own;
+      // The nearest kind decides, but a popover inside a list (`function ComboboxContent()`, `<Select.Root>`) is that list.
+      let popover = false;
+      const decide = (kind: "list" | "popover" | "other" | null): "list" | "popover" | null | undefined => {
+        if (kind === "popover") popover = true;
+        else if (kind === "list") return "list";
+        else if (kind === "other") return popover ? "popover" : null;
+        return undefined;
+      };
+      const own = decide(kindOfElement(node.openingElement));
+      if (own !== undefined) return own;
       const ancestors = (context.sourceCode.getAncestors(node as never) as unknown as ESTree.Node[]).toReversed();
       for (const ancestor of ancestors) {
         let kind: "list" | "popover" | "other" | null = null;
         if (ancestor.type === "JSXElement") kind = kindOfElement(ancestor.openingElement);
         else if (ancestor.type === "FunctionDeclaration" && ancestor.id) kind = kindOfFunction(ancestor.id.name);
         else if (ancestor.type === "VariableDeclarator" && ancestor.id.type === "Identifier") kind = kindOfFunction(ancestor.id.name);
-        if (kind) return kind === "other" ? null : kind;
+        const decided = decide(kind);
+        if (decided !== undefined) return decided;
       }
-      return null;
+      return popover ? "popover" : null;
     }
 
     /** Components defined in this file, by name: `function Entry() {…}`, `const Entry = () => …`. */
@@ -222,7 +231,9 @@ export default defineRule({
         if (tag === "input") return stringValue(attributeNamed(element, ["type"])) !== "hidden";
         return FOCUSABLE_ELEMENTS.has(tag);
       }
-      return ITEM_COMPONENT.test(kebabName(name));
+      // Item components, and lists (`<Listbox>`, `components`) that render items of their own.
+      if (extra.has(name) || ITEM_COMPONENT.test(kebabName(name))) return true;
+      return categoryOfName(name) === "dropdown" && !isPopoverOnly(name);
     }
 
     function isClose(element: ESTree.JSXOpeningElement): boolean {
@@ -314,9 +325,34 @@ export default defineRule({
         if (scrollArea && SCROLL_AREA_PART.test(kebab)) return;
         const wrapsViewport = scrollArea && !/(^|-)viewport$/.test(kebab);
 
-        // The element's class attribute (`className`); other configured ones (`inputClassName`, `listClassName`) style
-        // other parts. A scroll area's viewport takes its own (`viewportClassName`).
+        let dropdown: boolean | undefined;
+        // Only its children: a scroll container's own `tabIndex={0}` (for keyboard scrolling) is no item.
+        const isDropdown = () => {
+          if (dropdown === undefined) {
+            const kind = dropdownKind(node);
+            dropdown = kind === "list" || (kind === "popover" && containsItems(node.children, COMPONENT_DEPTH, new Set()));
+          }
+          return dropdown;
+        };
+
+        // The element's class attribute (`className`). Other configured ones (`listClassName`) style other parts of a
+        // component: each is checked on its own. A scroll area's viewport takes its own (`viewportClassName`).
         const classAttribute = ownClassAttribute(opening);
+        for (const part of attributes) {
+          const attribute = part === classAttribute?.name.name || /viewport/i.test(part) ? null : attributeNamed(opening, [part]);
+          if (!attribute || attribute === classAttribute) continue;
+          const partTokens = classTokensOf(attribute).filter((token) => childVariantIndex(token) === -1);
+          if (!partTokens.some((token) => OVERFLOW_CLASS.test(token.utility)) || partTokens.some((token) => SCROLL_PADDING_CLASS.test(token.utility))) continue;
+          const partPadding = partTokens.filter(isBlockPadding);
+          if (partPadding.length === 0 || !isDropdown()) continue;
+          const replacement = partPadding.map(scrollPaddingFor).join(" ");
+          context.report({
+            messageId: "missing",
+            node: opening.name,
+            data: { name, padding: partPadding.map((token) => token.raw).join(" "), replacement },
+            fix: appendFix(attribute, replacement),
+          });
+        }
         const viewportAttribute = wrapsViewport ? firstAttribute(opening, viewportAttributes) : null;
         const tokens = classTokensOf(classAttribute);
         const viewportTokens = classTokensOf(viewportAttribute).filter((token) => childVariantIndex(token) === -1);
@@ -400,11 +436,7 @@ export default defineRule({
         };
 
         const padding = own.tokens.length > 0 || own.style ? own : content.tokens.length > 0 || content.style ? content : null;
-        if (!padding) return;
-        const kind = dropdownKind(node);
-        if (!kind) return;
-        // Only its children: a scroll container's own `tabIndex={0}` (for keyboard scrolling) is no item.
-        if (kind === "popover" && !containsItems(node.children, COMPONENT_DEPTH, new Set())) return;
+        if (!padding || !isDropdown()) return;
         report(padding, wrapsViewport ? "missingViewport" : padding === own ? "missing" : "missingContent");
       },
     };

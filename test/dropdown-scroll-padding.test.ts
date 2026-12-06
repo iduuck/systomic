@@ -37,6 +37,7 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     `<Menu.Popup className="overflow-y-auto **:data-[slot=menu-item-content]:py-2">{items.map((item) => <Menu.Item key={item} />)}</Menu.Popup>`,
     `<Select.Content><ScrollArea className="**:data-[slot=scroll-area-content]:p-1" viewportClassName="scroll-py-1">{children}</ScrollArea></Select.Content>`,
     // A close button is no item.
+    `function DialogBody() { return <PopoverContent className="overflow-y-auto p-1">{children}</PopoverContent>; }`,
     `<Select.Content className="overflow-y-auto [&_~_.content]:p-1">{children}</Select.Content>`,
     { code: `<Combobox inputClassName="py-2" listClassName="overflow-y-auto" />`, options: [{ attributes: ["inputClassName", "listClassName"] }] },
     `<PopoverContent className="overflow-y-auto p-3"><p>Text</p><Button onClick={() => setOpen(false)}>Close</Button></PopoverContent>`,
@@ -167,6 +168,30 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     {
       code: `<PopoverContent className="overflow-y-auto p-2"><div aria-label="Close friends"><button /></div></PopoverContent>`,
       output: `<PopoverContent className="overflow-y-auto p-2 scroll-py-2"><div aria-label="Close friends"><button /></div></PopoverContent>`,
+      errors: 1,
+    },
+    // A popover inside a list is that list; a list inside a popover counts as its items.
+    {
+      code: `function ComboboxContent({ children }) { return <PopoverContent className="max-h-60 overflow-y-auto p-1">{children}</PopoverContent>; }`,
+      output: `function ComboboxContent({ children }) { return <PopoverContent className="max-h-60 overflow-y-auto p-1 scroll-py-1">{children}</PopoverContent>; }`,
+      errors: 1,
+    },
+    {
+      code: `<PopoverContent className="overflow-y-auto p-1"><Listbox options={options} /></PopoverContent>`,
+      output: `<PopoverContent className="overflow-y-auto p-1 scroll-py-1"><Listbox options={options} /></PopoverContent>`,
+      errors: 1,
+    },
+    {
+      code: `<PopoverContent className="overflow-y-auto p-1"><PeoplePicker /></PopoverContent>`,
+      options: [{ components: ["PeoplePicker"] }],
+      output: `<PopoverContent className="overflow-y-auto p-1 scroll-py-1"><PeoplePicker /></PopoverContent>`,
+      errors: 1,
+    },
+    // Another class attribute for the part that scrolls.
+    {
+      code: `<Combobox className="w-full" listClassName="max-h-60 overflow-y-auto p-1" />`,
+      options: [{ attributes: ["className", "listClassName"] }],
+      output: `<Combobox className="w-full" listClassName="max-h-60 overflow-y-auto p-1 scroll-py-1" />`,
       errors: 1,
     },
     // A list role on a popover makes it a list, items visible or not.
