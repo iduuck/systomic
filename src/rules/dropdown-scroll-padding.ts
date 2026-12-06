@@ -290,7 +290,7 @@ export default defineRule({
         // class for children such as `**:data-[slot=scroll-area-viewport]:scroll-py-1`).
         const scrollPaddingTokens = wrapsViewport
           ? [...classTokensOf(opening, viewportAttributes), ...tokens.filter((token) => childVariantIndex(token) !== -1)]
-          : tokens;
+          : tokens.filter((token) => childVariantIndex(token) === -1);
         const hasScrollPadding =
           scrollPaddingTokens.some((token) => SCROLL_PADDING_CLASS.test(token.utility)) ||
           (!wrapsViewport && entries.some((entry) => SCROLL_PADDING_STYLES.test(entry.name)));
@@ -306,9 +306,12 @@ export default defineRule({
           : { tokens: tokens.filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token)), style: blockPaddingStyle(entries) };
         // Padding on its content: `*:p-1`, `**:data-[slot=content]:p-1`, or a single wrapping child with `p-1`. Items
         // with their own padding are not content padding, so neither counts with several children.
-        const single = children?.length === 1 ? (children[0] as ESTree.JSXElement) : null;
+        // One child that isn't an item itself (`<li role="option">`, `<Select.Item>`) wraps the content.
+        const only = children?.length === 1 ? (children[0] as ESTree.JSXElement) : null;
+        const single = only && !isItem(only.openingElement) ? only : null;
         const content: Padding = { tokens: [], style: null };
         if (children === null || children.length <= 1) {
+          // With one item as the only child, its padding and `*:py-2` are item padding.
           // `*:py-2` pads the content when one wrapper is visible; around `{items.map(…)}` it pads the items. Descendant
           // variants (`**:py-2`, `[&_li]:py-2`) reach the items too, unless they name the wrapper (`**:data-[slot=…-content]:p-1`).
           content.tokens = tokens.filter((token) => {

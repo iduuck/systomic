@@ -31,6 +31,8 @@ ruleTester.run("dropdown-scroll-padding", rule, {
     `<ul role="listbox" className="overflow-y-auto [&_li]:py-2">{items.map((item) => <li key={item} />)}</ul>`,
     `<Select.Content className="overflow-y-auto [&_li]:py-2"><ul>{items.map((item) => <li key={item} />)}</ul></Select.Content>`,
     `<Select.Content className="overflow-y-auto [&~div]:py-2"><div>{children}</div></Select.Content>`,
+    `<ul role="listbox" className="overflow-y-auto"><li role="option" className="py-2" /></ul>`,
+    `<Select.Content className="overflow-y-auto *:py-2"><Select.Item /></Select.Content>`,
     // The scroll container's own `tabIndex` (keyboard scrolling) is no item.
     `<Popover.Content><div className="overflow-y-auto p-3" tabIndex={0}><p>Text</p></div></Popover.Content>`,
     `<Select.Content className="overflow-y-auto scroll-py-1"><div className="p-1">{children}</div></Select.Content>`,
@@ -88,6 +90,12 @@ ruleTester.run("dropdown-scroll-padding", rule, {
       errors: 1,
     },
     // Padding on the content of the scrolling element.
+    // Scroll padding for the children isn't on the scroll container.
+    {
+      code: `<Select.Content className="overflow-y-auto p-1 *:scroll-py-1" />`,
+      output: `<Select.Content className="overflow-y-auto p-1 *:scroll-py-1 scroll-py-1" />`,
+      errors: 1,
+    },
     {
       code: `<Select.Content className="max-h-64 overflow-y-auto"><div className="p-1">{children}</div></Select.Content>`,
       output: `<Select.Content className="max-h-64 overflow-y-auto scroll-py-1"><div className="p-1">{children}</div></Select.Content>`,
