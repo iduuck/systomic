@@ -1,6 +1,6 @@
 import { defineRule, type ESTree, type Fixer } from "@oxlint/plugins";
 import { type ClassOptions, DEFAULT_ATTRIBUTES, DEFAULT_CALLEES, classLiteralsOfAttribute, formatClass, splitClasses, type ClassToken } from "../utils/classes.ts";
-import { categoryOfName, categoryOfRole, isListPart, isPopoverOnly, kebabName } from "../utils/durations.ts";
+import { categoryOfName, categoryOfRole, type DropdownLink, isListPart, isPopoverOnly, kebabName, resolveDropdownKind } from "../utils/durations.ts";
 import { DEFAULT_STYLE_ATTRIBUTES, type StyleEntry, type StyleOptions, StyleResolver, staticStyleValue, styleEntries } from "../utils/styles.ts";
 
 interface Options extends ClassOptions, StyleOptions {
@@ -204,44 +204,24 @@ export default defineRule({
         if (category !== "dropdown") return "other";
         return isPopoverOnly(name) ? "popover" : "list";
       };
-      // The nearest kind decides, but a popover inside a list (`function ComboboxContent()`, `<Select.Root>`) is that list.
-      let popover = false;
-      const decide = (kind: "list" | "popover" | "other" | null, name?: string): "list" | "popover" | null | undefined => {
-        // `MenuItemPopover` belongs to an item: nothing around it makes it the list.
-        if (kind === "popover" && name && isListPart(name)) return "popover";
-        if (kind === "popover") popover = true;
-        else if (kind === "list") return "list";
-        else if (kind === "other") return popover ? "popover" : null;
-        return undefined;
-      };
-      const own = decide(kindOfElement(node.openingElement), jsxName(node.openingElement.name));
-      if (own !== undefined) return own;
-      const ancestors = (context.sourceCode.getAncestors(node as never) as unknown as ESTree.Node[]).toReversed();
-      for (const ancestor of ancestors) {
-        let kind: "list" | "popover" | "other" | null = null;
-        let kindName: string | undefined;
-        if (ancestor.type === "JSXElement") {
-          kind = kindOfElement(ancestor.openingElement);
-          kindName = jsxName(ancestor.openingElement.name);
-          // Past a popover, a list (`<Select>`, `<Select.Root>`) makes it that list; a part of one (`<Menu.Item>`) ends the
-          // search: the popover belongs to that item, not to the list around it.
-          const ancestorName = jsxName(ancestor.openingElement.name);
-          // `<li role="menuitem">` is a list part too.
-          const ancestorRole = stringValue(attributeNamed(ancestor.openingElement, ["role"]));
-          if (popover && ancestorRole && ITEM_ROLES.has(ancestorRole)) kind = "other";
-          if (popover && kind === "list" && !extra.has(ancestorName) && isListPart(ancestorName)) kind = "other";
-        } else {
-          const functionName =
-            ancestor.type === "FunctionDeclaration" && ancestor.id ? ancestor.id.name : ancestor.type === "VariableDeclarator" && ancestor.id.type === "Identifier" ? ancestor.id.name : null;
-          if (functionName) kind = kindOfFunction(functionName);
-          kindName = functionName ?? undefined;
-          // Past a popover, a component for a list part (`MenuItemHelp`) isn't the list.
-          if (popover && kind === "list" && functionName && !extra.has(functionName) && isListPart(functionName)) kind = "other";
+      const isPart = (name: string) => !extra.has(name) && isListPart(name);
+      function* links(): Generator<DropdownLink> {
+        yield { kind: kindOfElement(node.openingElement), part: isPart(jsxName(node.openingElement.name)) };
+        const ancestors = (context.sourceCode.getAncestors(node as never) as unknown as ESTree.Node[]).toReversed();
+        for (const ancestor of ancestors) {
+          if (ancestor.type === "JSXElement") {
+            const name = jsxName(ancestor.openingElement.name);
+            // `<li role="menuitem">` is a list part too.
+            const role = stringValue(attributeNamed(ancestor.openingElement, ["role"]));
+            yield { kind: kindOfElement(ancestor.openingElement), part: isPart(name) || (role !== null && ITEM_ROLES.has(role)) };
+          } else {
+            const name =
+              ancestor.type === "FunctionDeclaration" && ancestor.id ? ancestor.id.name : ancestor.type === "VariableDeclarator" && ancestor.id.type === "Identifier" ? ancestor.id.name : null;
+            if (name) yield { kind: kindOfFunction(name), part: isPart(name) };
+          }
         }
-        const decided = decide(kind, kindName);
-        if (decided !== undefined) return decided;
       }
-      return popover ? "popover" : null;
+      return resolveDropdownKind(links());
     }
 
     /** Components defined in this file, by name: `function Entry() {…}`, `const Entry = () => …`. */

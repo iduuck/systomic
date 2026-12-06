@@ -12,6 +12,7 @@ import {
   animationCascade,
   categoryOfName,
   isListPart,
+  resolveDropdownKind,
   isPopoverOnly,
   durationsOf,
   kebabName,
@@ -401,23 +402,13 @@ const dropdownScrollPadding: Rule = (primary) => (root, result) => {
   if (!validateOptions(result, DROPDOWN_SCROLL_PADDING, { actual: primary })) return;
   root.walkRules((rule) => {
     const selectors = [rule.selector, ...selectorsOf(rule)];
-    // The innermost selector with a category decides; a popover can hold anything and CSS doesn't show whether it
-    // lists items, so it only counts inside a list (`.menu { .popover { … } }`).
-    const named = selectors.filter((selector) => categoryOfName(kebabName(selector)) !== null);
-    // Past a popover, a list part (`.menu-item { .popover {…} }`) ends the search: the popover belongs to that item.
-    let popover = false;
-    let decisive: string | undefined;
-    for (const selector of named) {
-      if (categoryOfName(kebabName(selector)) === "dropdown" && isPopoverOnly(selector)) {
-        // `.menu-item .popover` belongs to an item: nothing around it makes it the list.
-        if (isListPart(selector)) break;
-        popover = true;
-      } else {
-        if (!(popover && isListPart(selector))) decisive = selector;
-        break;
-      }
-    }
-    if (!decisive || categoryOfName(kebabName(decisive)) !== "dropdown") return;
+    // CSS doesn't show whether a popover lists items, so only a list counts (`.menu { .popover {…} }`), not a popover alone.
+    const links = selectors.map((selector) => {
+      const category = categoryOfName(kebabName(selector));
+      const kind = category === null ? null : category !== "dropdown" ? "other" : isPopoverOnly(selector) ? "popover" : "list";
+      return { kind, part: isListPart(selector) } as const;
+    });
+    if (resolveDropdownKind(links) !== "list") return;
     let scrolls = false;
     let scrollPadding = false;
     let padding: { found: string; replacement: string } | null = null;

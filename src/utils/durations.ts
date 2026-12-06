@@ -85,6 +85,33 @@ export function isListPart(name: string): boolean {
   return LIST_PART.test(kebabName(name));
 }
 
+/** One name around a scrolling element, innermost first: its kind, and whether it names a part of a list (`.menu-item`). */
+export interface DropdownLink {
+  kind: "list" | "popover" | "other" | null;
+  part: boolean;
+}
+
+/**
+ * Whether a scrolling element is a dropdown list, from the names around it, innermost first. The nearest kind decides,
+ * but a popover can hold anything: inside a list (`function ComboboxContent()`, `.menu { .popover {…} }`) it is that
+ * list; a list part between them (`<Menu.Item>`, `.menu-item`), or one in its own name (`MenuItemPopover`), ends the
+ * search, since the popover then belongs to that item. `"popover"`: a popover outside any list, which needs items to count.
+ */
+export function resolveDropdownKind(links: Iterable<DropdownLink>): "list" | "popover" | null {
+  let popover = false;
+  for (const { kind, part } of links) {
+    if (kind === "popover") {
+      if (part) return "popover";
+      popover = true;
+      continue;
+    }
+    if (popover && part) return "popover";
+    if (kind === "list") return "list";
+    if (kind === "other") return popover ? "popover" : null;
+  }
+  return popover ? "popover" : null;
+}
+
 export function categoryOfRole(role: string): DurationCategory | null {
   return ROLE_CATEGORIES[role] ?? null;
 }
