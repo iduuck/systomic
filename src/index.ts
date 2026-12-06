@@ -12,6 +12,7 @@ import interactiveCursor from "./rules/interactive-cursor.ts";
 import interactiveSelectNone from "./rules/interactive-select-none.ts";
 import inputFontSize from "./rules/input-font-size.ts";
 import maxBlur from "./suggestions/max-blur.ts";
+import noConditionalExitContent from "./rules/no-conditional-exit-content.ts";
 import noConditionalOverlay from "./rules/no-conditional-overlay.ts";
 import noHardcodedValues from "./rules/no-hardcoded-values.ts";
 import originAwareScale from "./rules/origin-aware-scale.ts";
@@ -38,6 +39,7 @@ const plugin = definePlugin({
     "interactive-cursor": interactiveCursor,
     "interactive-select-none": interactiveSelectNone,
     "max-blur": maxBlur,
+    "no-conditional-exit-content": noConditionalExitContent,
     "no-conditional-overlay": noConditionalOverlay,
     "no-hardcoded-values": noHardcodedValues,
     "origin-aware-scale": originAwareScale,

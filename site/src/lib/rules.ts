@@ -74,10 +74,26 @@ export const rules: Rule[] = [
     fix: "quick-fix",
     summary: "Dialogs and sheets rendered conditionally instead of opened through `open`.",
     lede: "An overlay that is unmounted on close can't animate out, and focus doesn't return to the button that opened it. Keep it mounted and pass the condition to `open`.",
-    related: ["required-parts", "animation-duration"],
+    related: ["no-conditional-exit-content", "required-parts", "animation-duration"],
     demo: {
       before: "{open && <ConfirmDialog />}",
       after: "<ConfirmDialog open={open} onOpenChange={setOpen} />",
+    },
+  },
+  {
+    id: "no-conditional-exit-content",
+    title: "No conditional exit content",
+    group: "components",
+    preset: "rule",
+    severity: "warn",
+    stylelint: false,
+    fix: null,
+    summary: "Dialog content that disappears before the dialog has animated out.",
+    lede: "When the item a dialog shows is cleared the moment it closes, its content is gone in the first frame and an empty box animates out. Clear it once the exit animation has finished.",
+    related: ["no-conditional-overlay", "animation-duration"],
+    demo: {
+      before: "{selected && <Details item={selected} />} // cleared on close",
+      after: "onOpenChangeComplete={(open) => !open && setSelected(null)}",
     },
   },
   {

@@ -83,7 +83,7 @@ export function Dialog(props: DialogProps) {}
 
 ## `@systomic-overlay`
 
-Marks an app component as an overlay that must stay mounted and open through `open`. Components ending in `Dialog`, `Modal`, `Sheet`, `Drawer` or `Popover` are overlays without it. Used by [`no-conditional-overlay`](/rules/no-conditional-overlay).
+Marks an app component as an overlay that must stay mounted and open through `open`. Components ending in `Dialog`, `Modal`, `Sheet`, `Drawer` or `Popover` are overlays without it. Used by [`no-conditional-overlay`](/rules/no-conditional-overlay) and [`no-conditional-exit-content`](/rules/no-conditional-exit-content).
 
 ```tsx
 /** @systomic-overlay */
