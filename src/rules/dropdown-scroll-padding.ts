@@ -227,6 +227,8 @@ export default defineRule({
 
     function isClose(element: ESTree.JSXOpeningElement): boolean {
       if (CLOSE.test(kebabName(jsxName(element.name)))) return true;
+      // Labels and text only mark the control itself (`<button aria-label="Close">`), not a group around items.
+      if (!isItem(element)) return false;
       const label = stringValue(attributeNamed(element, ["aria-label", "title"]));
       if (label !== null && /^(close|dismiss)\b/i.test(label)) return true;
       // `<Button onClick={…}>Close</Button>`
@@ -261,10 +263,12 @@ export default defineRule({
       return false;
     }
 
-    /** `className` / `class` first, then the other configured attributes; viewport ones belong to a scroll area's viewport. */
-    const classAttributes = [...attributes]
-      .filter((attribute) => !/viewport/i.test(attribute))
-      .sort((a, b) => Number(!/^(className|class)$/.test(a)) - Number(!/^(className|class)$/.test(b)));
+    /**
+     * The element's own class attribute: `className` / `class` when configured, else the first configured one. Others
+     * (`inputClassName`, `listClassName`) style other parts; viewport ones belong to a scroll area's viewport.
+     */
+    const ownNames = attributes.filter((attribute) => /^(className|class)$/.test(attribute));
+    const classAttributes = ownNames.length > 0 ? ownNames : attributes.filter((attribute) => !/viewport/i.test(attribute)).slice(0, 1);
     const viewportAttributes = [...new Set([...attributes.filter((attribute) => /viewport/i.test(attribute)), "viewportClassName"])];
     const ownClassAttribute = (element: ESTree.JSXOpeningElement) => firstAttribute(element, classAttributes);
 
@@ -273,7 +277,7 @@ export default defineRule({
       return (attribute ? [attribute] : [])
         .flatMap((attribute) => classLiteralsOfAttribute(context, attribute, callees))
         .flatMap((literal) => splitClasses(literal.value))
-        .filter((token) => !token.variants.some((variant) => /^\[&\s*[+~]/.test(variant)));
+        .filter((token) => !token.variants.some((variant) => /^\[&[\s_]*[+~]/.test(variant)));
     }
 
     function styleEntriesOf(element: ESTree.JSXOpeningElement): StyleEntry[] {
@@ -342,7 +346,11 @@ export default defineRule({
 
         // Padding on the scrolling element itself; for a scroll area, only what reaches its viewport.
         const own: Padding = wrapsViewport
-          ? { tokens: viewportTokens.filter(isBlockPadding), style: null }
+          ? {
+              // `*:p-1` on a scroll area's root styles its viewport.
+              tokens: [...viewportTokens, ...tokens.filter((token) => token.variants[childVariantIndex(token)] === "*")].filter(isBlockPadding),
+              style: null,
+            }
           : { tokens: tokens.filter((token) => childVariantIndex(token) === -1 && isBlockPadding(token)), style: blockPaddingStyle(entries) };
         // Padding on its content. One child that isn't an item itself (`<li role="option">`, `<Select.Item>`) wraps it.
         const only = children?.length === 1 ? (children[0] as ESTree.JSXElement) : null;
