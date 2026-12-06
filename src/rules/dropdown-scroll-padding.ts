@@ -29,6 +29,8 @@ const FOCUSABLE_ELEMENTS = new Set(["button", "input", "select", "textarea", "su
 const ITEM_COMPONENT = /(^|-)(item|option|button|link|input|textarea|checkbox|radio|switch)$/;
 /** Icon packages (not local paths or aliases such as `@/components/icon-button`). */
 const ICON_PACKAGE = /^(lucide-react|lucide-preact|lucide-solid|@heroicons\/|@phosphor-icons\/|phosphor-react|@tabler\/icons|react-feather|react-icons|@radix-ui\/react-icons|@mui\/icons-material|@iconify\/|@fortawesome\/)/;
+/** `Close`, `Close popover`; not `Close tab` or `Dismiss notification`, which act on something. */
+const CLOSE_LABEL = /^(close|dismiss)( (popover|dialog|menu|panel|popup|sheet))?$/i;
 /** `PopoverClose`, `Dialog.Close`, `CloseButton`; not `CloseReasonPicker`. */
 const CLOSE = /(^|-)(close|dismiss)(-button|-trigger)?$/;
 /** How deep to follow components defined in the same file (`<Entry>` rendering a `<button>`). */
@@ -290,11 +292,10 @@ export default defineRule({
       // Labels and text only mark the control itself (`<button aria-label="Close">`), not a group around items.
       if (!isItem(element)) return false;
       const label = stringValue(attributeNamed(element, ["aria-label", "title"]));
-      if (label !== null && /^(close|dismiss)$/i.test(label.trim())) return true;
-      // `<Button onClick={…}>Close</Button>`
+      if (label !== null && CLOSE_LABEL.test(label.trim())) return true;
+      // `<Button>Close</Button>`, `<Button><X /><span className="sr-only">Close</span></Button>`
       const parent = (element as unknown as { parent?: ESTree.JSXElement }).parent;
-      const text = (parent?.children ?? []).map((child) => (child.type === "JSXText" ? child.value : "")).join("").trim();
-      return /^(close|dismiss|done|cancel|ok)$/i.test(text);
+      return parent ? CLOSE_LABEL.test(textOf(parent).trim()) || /^(done|cancel|ok)$/i.test(textOf(parent).trim()) : false;
     }
 
     /** The elements a component returns: `return <a…>`, `() => <a…>`, both branches of `cond ? <a/> : <span/>`. */
@@ -329,6 +330,14 @@ export default defineRule({
         }
       }
       return out;
+    }
+
+    /** The static text inside an element. */
+    function textOf(element: ESTree.JSXElement | ESTree.JSXFragment): string {
+      return element.children
+        .map((child) => (child.type === "JSXText" ? child.value : child.type === "JSXElement" || child.type === "JSXFragment" ? ` ${textOf(child)} ` : ""))
+        .join("")
+        .replace(/\s+/g, " ");
     }
 
     /** Text or an expression anywhere inside (`<span>Docs</span>`, `{link.title}`); icons alone don't count. */
