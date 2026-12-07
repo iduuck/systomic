@@ -107,6 +107,28 @@ Every rule has a folder in [`examples/src/rules`](examples/src/rules) with `inva
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs typecheck, lint, tests, the examples check and the package smoke test on every push to `main` and on pull requests.
 
+## Documentation site
+
+The Astro site builds static HTML and Markdown files. A Cloudflare Worker in `site/worker.ts` negotiates document responses and Markdown 404s; `wrangler.jsonc` routes requests through it before the asset binding. The existing Workers Builds deployment uses this configuration.
+
+```sh
+pnpm --dir site install --frozen-lockfile
+pnpm test:site           # build, then test all documents in the local Cloudflare runtime
+pnpm exec wrangler dev  # preview the built site including negotiation
+```
+
+`pnpm --dir site dev` runs Astro alone and does not exercise the Worker. After deployment, check the final response headers and bodies:
+
+```sh
+curl -sS -L -i -H 'Accept: text/markdown' https://systomic.dev/
+curl -sS -L -i -H 'Accept: text/html' https://systomic.dev/
+curl -sS -L -i -H 'Accept: text/markdown' https://systomic.dev/__agent-404-check
+curl -sS -L -i https://systomic.dev/llms.txt
+curl -sS -L -i https://systomic.dev/sitemap.xml
+```
+
+Markdown document responses include `Content-Type: text/markdown` and `Vary: Accept`; the nonexistent path must keep HTTP 404. The sitemap uses source modification dates from Git history, including local edits during development. Trust pages describe verified project facts; public contact email and postal address are intentionally omitted.
+
 ## Releasing
 
 Releases go through [Changesets](https://github.com/changesets/changesets) and the [Release workflow](.github/workflows/release.yml):
