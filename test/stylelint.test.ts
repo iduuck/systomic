@@ -466,3 +466,51 @@ describe("systomic/prefer-transition (stylelint)", () => {
     expect((await lint(code)).warnings).toEqual([]);
   });
 });
+
+describe("systomic/letter-spacing (stylelint)", () => {
+  it("checks letter-spacing range across units and autofixes to the nearest bound", async () => {
+    const code = [
+      ".eyebrow { letter-spacing: 0.08em; }",
+      ".rem { letter-spacing: 0.05rem; }",
+      ".px { letter-spacing: 1px; }",
+      ".tight { letter-spacing: -0.05em; }",
+      ".pct { letter-spacing: -3%; }",
+      ".vw { letter-spacing: 0.1vw; }",
+      ".apply-wide { @apply uppercase tracking-wider; }",
+      ".apply-tight { @apply md:tracking-tight; }",
+      ".apply-arb { @apply [letter-spacing:0.05em]; }",
+      ".ok-normal { letter-spacing: normal; }",
+      ".ok-zero { letter-spacing: 0; }",
+      ".ok-em { letter-spacing: -0.02em; }",
+      ".ok-sized { font-size: 36px; letter-spacing: -0.72px; }",
+      ".ok-shorthand { font: 600 40px/1.2 sans-serif; letter-spacing: -0.8px; }",
+      ".ok-var { letter-spacing: var(--tracking); }",
+    ].join("\n");
+    const result = await lint(code);
+    expect(result.warnings).toEqual([
+      "1:systomic/letter-spacing:warning",
+      "2:systomic/letter-spacing:warning",
+      "3:systomic/letter-spacing:warning",
+      "4:systomic/letter-spacing:warning",
+      "5:systomic/letter-spacing:warning",
+      "6:systomic/letter-spacing:warning",
+      "7:systomic/letter-spacing:warning",
+      "8:systomic/letter-spacing:warning",
+      "9:systomic/letter-spacing:warning",
+    ]);
+    const fixed = await lint(code, { fix: true });
+    expect(fixed.code).toContain(".eyebrow { letter-spacing: 0; }");
+    expect(fixed.code).toContain(".tight { letter-spacing: -0.02em; }");
+    expect(fixed.code).toContain(".apply-wide { @apply uppercase tracking-normal; }");
+    expect(fixed.code).toContain(".apply-tight { @apply md:tracking-[-0.02em]; }");
+    expect(fixed.code).toContain(".apply-arb { @apply [letter-spacing:0]; }");
+  });
+
+  it("accepts custom min and max options for letter-spacing", async () => {
+    const code = ".eyebrow { letter-spacing: 0.04em; }\n.too-wide { letter-spacing: 0.06em; }";
+    const result = await lint(code, {
+      rules: { "systomic/letter-spacing": [true, { min: "-3%", max: "5%" }] },
+    });
+    expect(result.warnings).toEqual(["2:systomic/letter-spacing:error"]);
+  });
+});

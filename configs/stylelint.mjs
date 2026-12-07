@@ -12,6 +12,7 @@ export default {
     "systomic/dropdown-scroll-padding": [true, { severity: "warning" }],
     "systomic/concentric-radius": [true, { severity: "warning" }],
     "systomic/hit-slop": [true, { severity: "warning" }],
+    "systomic/letter-spacing": [true, { severity: "warning" }],
     // Suggestions: never fail CI.
     "systomic/max-blur": [true, { severity: "warning" }],
     "systomic/prefer-dvh": [true, { severity: "warning" }],

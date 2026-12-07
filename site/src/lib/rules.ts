@@ -337,6 +337,22 @@ export const rules: Rule[] = [
     },
   },
   {
+    id: "letter-spacing",
+    title: "Letter spacing",
+    group: "styling",
+    preset: "rule",
+    severity: "warn",
+    stylelint: true,
+    fix: "suggestion",
+    summary: "Letter spacing outside the allowed range (default -2% to 0%).",
+    lede: "Positive tracking on uppercase eyebrows and labels drifts from the type system, and values tighter than -2% crowd glyphs. Keep letter spacing inside one range across em, rem, px and Tailwind classes.",
+    related: ["tabular-nums", "no-hardcoded-values"],
+    demo: {
+      before: 'className="text-xs uppercase tracking-wider"',
+      after: 'className="text-xs tracking-normal"',
+    },
+  },
+  {
     id: "max-blur",
     title: "Max blur",
     group: "styling",
