@@ -58,6 +58,27 @@ ruleTester.run("required-parent", rule, {
       options,
       code: `function Wrapper(props) { return <FieldLabel {...props} />; }\n<Wrapper><Checkbox /></Wrapper>`,
     },
+    {
+      options,
+      code: `function Wrapper(props) { return <FieldLabel>{props.children}</FieldLabel>; }\n<Wrapper><Checkbox /></Wrapper>`,
+    },
+    {
+      options,
+      code: `function Wrapper({ label, ...rest }) { return <FieldLabel {...rest} />; }\n<Wrapper label="A"><Checkbox /></Wrapper>`,
+    },
+    // Renamed children in destructured parameters or body.
+    {
+      options,
+      code: `function Wrapper({ children: content }) { return <Field>{content}</Field>; }\n<Wrapper><FieldTitle>Name</FieldTitle></Wrapper>`,
+    },
+    {
+      options,
+      code: `function Wrapper({ children: content = null }) { return <Field>{content}</Field>; }\n<Wrapper><FieldTitle>Name</FieldTitle></Wrapper>`,
+    },
+    {
+      options,
+      code: `function Wrapper(props) { const { children: content } = props; return <Field>{content}</Field>; }\n<Wrapper><FieldTitle>Name</FieldTitle></Wrapper>`,
+    },
     // Spread props satisfy a requirement that has a prop alternative.
     { options, code: `<div><Checkbox {...checkboxProps} /></div>` },
     // Reusable wrapper components returning the element directly at their root.
@@ -164,6 +185,59 @@ ruleTester.run("required-parent", rule, {
     {
       options,
       code: `function BrokenWrapper({ children }) { return <div><FieldLabel>Title</FieldLabel>{children}</div>; }\n<BrokenWrapper><Checkbox /></BrokenWrapper>`,
+      errors: [
+        {
+          messageId: "missing",
+          data: {
+            name: "Checkbox",
+            missing: "`FieldLabel` or `Field` (or have the `aria-label` or `aria-labelledby` prop)",
+          },
+        },
+      ],
+    },
+    // Unrelated spreads or spreads overridden by explicit children do not wrap the caller's children.
+    {
+      options,
+      code: `function BrokenWrapper({ children }) { return <div><FieldLabel {...labelProps}>Title</FieldLabel>{children}</div>; }\n<BrokenWrapper><Checkbox /></BrokenWrapper>`,
+      errors: [
+        {
+          messageId: "missing",
+          data: {
+            name: "Checkbox",
+            missing: "`FieldLabel` or `Field` (or have the `aria-label` or `aria-labelledby` prop)",
+          },
+        },
+      ],
+    },
+    {
+      options,
+      code: `function BrokenWrapper(props) { return <div><FieldLabel {...props}>Title</FieldLabel>{props.children}</div>; }\n<BrokenWrapper><Checkbox /></BrokenWrapper>`,
+      errors: [
+        {
+          messageId: "missing",
+          data: {
+            name: "Checkbox",
+            missing: "`FieldLabel` or `Field` (or have the `aria-label` or `aria-labelledby` prop)",
+          },
+        },
+      ],
+    },
+    {
+      options,
+      code: `function BrokenWrapper({ children, ...rest }) { return <div><FieldLabel {...rest} />{children}</div>; }\n<BrokenWrapper><Checkbox /></BrokenWrapper>`,
+      errors: [
+        {
+          messageId: "missing",
+          data: {
+            name: "Checkbox",
+            missing: "`FieldLabel` or `Field` (or have the `aria-label` or `aria-labelledby` prop)",
+          },
+        },
+      ],
+    },
+    {
+      options,
+      code: `function BrokenWrapper(props) { return <div><FieldLabel {...props} children="Title" />{props.children}</div>; }\n<BrokenWrapper><Checkbox /></BrokenWrapper>`,
       errors: [
         {
           messageId: "missing",

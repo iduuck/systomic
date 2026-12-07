@@ -115,33 +115,172 @@ function elementName(name: ESTree.JSXElementName, imports: Map<string, string>):
   }
 }
 
-const containsChildrenCache = new WeakMap<ESTree.Node, boolean>();
 const wrappersOfCache = new WeakMap<ESTree.Node, Map<string, Set<string>>>();
 
-/** Whether `element` forwards or wraps `children` (`{children}`, `{props.children}`, `children={…}`, `{...props}`). */
-function wrapsChildren(element: ESTree.JSXElement): boolean {
-  const cached = containsChildrenCache.get(element);
-  if (cached !== undefined) return cached;
-  const passesViaAttr = element.openingElement.attributes.some(
-    (attr) =>
-      attr.type === "JSXSpreadAttribute" ||
-      (attr.type === "JSXAttribute" && attr.name.type === "JSXIdentifier" && attr.name.name === "children"),
-  );
-  if (passesViaAttr) {
-    containsChildrenCache.set(element, true);
+interface ChildrenBindings {
+  /** Local identifiers holding `children` directly (`children`, or `content` from `{ children: content }`). */
+  direct: Set<string>;
+  /** Local identifiers holding the props/rest object that still includes `children` (`props`, or `rest` from `{ label, ...rest }`). */
+  propsObj: Set<string>;
+}
+
+/** Extract the function node from a component declaration (`function`, `const C = () => …`, `forwardRef(…)`, `memo(…)`). */
+function componentFunctionOf(node: ESTree.Node): ESTree.Function | ESTree.ArrowFunctionExpression | null {
+  let current: ESTree.Node | null | undefined = node;
+  if (current.type === "ExportDefaultDeclaration") current = current.declaration as ESTree.Node;
+  else if (current.type === "VariableDeclarator") current = current.init as ESTree.Node | null;
+  while (current) {
+    current = unwrap(current);
+    if (current.type === "FunctionDeclaration" || current.type === "FunctionExpression" || current.type === "ArrowFunctionExpression") {
+      return current;
+    }
+    if (current.type === "CallExpression" && current.arguments.length > 0 && current.arguments[0]?.type !== "SpreadElement") {
+      current = current.arguments[0] as ESTree.Node;
+      continue;
+    }
+    return null;
+  }
+  return null;
+}
+
+function collectObjectPatternChildren(pattern: ESTree.ObjectPattern, bindings: ChildrenBindings) {
+  let hasChildrenProp = false;
+  let restName: string | null = null;
+  for (const prop of pattern.properties) {
+    if (prop.type === "RestElement") {
+      if (prop.argument.type === "Identifier") restName = prop.argument.name;
+      continue;
+    }
+    if (prop.computed) continue;
+    const isChildrenKey =
+      (prop.key.type === "Identifier" && prop.key.name === "children") ||
+      (prop.key.type === "Literal" && prop.key.value === "children");
+    if (!isChildrenKey) continue;
+    hasChildrenProp = true;
+    const target = prop.value.type === "AssignmentPattern" ? prop.value.left : prop.value;
+    if (target.type === "Identifier") bindings.direct.add(target.name);
+  }
+  if (!hasChildrenProp && restName) bindings.propsObj.add(restName);
+}
+
+/** Local bindings in a component declaration that carry the caller's `children`. */
+function childrenBindingsOf(node: ESTree.Node): ChildrenBindings {
+  const bindings: ChildrenBindings = { direct: new Set(), propsObj: new Set() };
+  const fn = componentFunctionOf(node);
+  if (!fn || fn.params.length === 0) return bindings;
+  const first = fn.params[0]!;
+  const param = first.type === "AssignmentPattern" ? first.left : first;
+  if (param.type === "Identifier") {
+    bindings.propsObj.add(param.name);
+  } else if (param.type === "ObjectPattern") {
+    collectObjectPatternChildren(param, bindings);
+  }
+  if (bindings.propsObj.size > 0 && fn.body?.type === "BlockStatement") {
+    for (const stmt of fn.body.body) {
+      if (stmt.type !== "VariableDeclaration") continue;
+      for (const decl of stmt.declarations) {
+        if (!decl.init) continue;
+        const init = unwrap(decl.init as ESTree.Node);
+        if (init.type !== "Identifier" || !bindings.propsObj.has(init.name)) continue;
+        if (decl.id.type === "ObjectPattern") collectObjectPatternChildren(decl.id, bindings);
+      }
+    }
+  }
+  return bindings;
+}
+
+function hasNonEmptyJsxChildren(element: ESTree.JSXElement): boolean {
+  for (const child of element.children) {
+    if (child.type === "JSXText" && child.value.trim() === "") continue;
+    if (child.type === "JSXExpressionContainer" && child.expression.type === "JSXEmptyExpression") continue;
     return true;
   }
-  let found = false;
-  walk(element, (child) => {
-    if (child.type === "Identifier" && child.name === "children") {
-      // Skip the `children` property key in `{ children: … }` or `JSXAttribute` name.
-      found = true;
-      return false;
+  return false;
+}
+
+function referencesChildren(node: ESTree.Node, bindings: ChildrenBindings): boolean {
+  const check = (cur: ESTree.Node): boolean => {
+    if (cur.type === "Identifier") return bindings.direct.has(cur.name);
+    if (
+      cur.type === "MemberExpression" &&
+      !cur.computed &&
+      cur.object.type === "Identifier" &&
+      bindings.propsObj.has(cur.object.name) &&
+      cur.property.type === "Identifier" &&
+      cur.property.name === "children"
+    ) {
+      return true;
     }
-    return !found;
-  });
-  containsChildrenCache.set(element, found);
+    return false;
+  };
+  if (check(node)) return true;
+  let found = false;
+  const visit = (cur: ESTree.Node) => {
+    if (found) return;
+    if (check(cur)) {
+      found = true;
+      return;
+    }
+    if (cur.type === "Property" && !cur.computed && !cur.shorthand) {
+      visit(cur.value as ESTree.Node);
+      return;
+    }
+    if (cur.type === "MemberExpression" && !cur.computed) {
+      visit(cur.object as ESTree.Node);
+      return;
+    }
+    const record = cur as AnyNode;
+    for (const key in record) {
+      if (key === "parent" || key === "loc" || key === "range") continue;
+      const value = record[key];
+      if (!value || typeof value !== "object") continue;
+      if (Array.isArray(value)) {
+        for (let i = 0; i < value.length; i++) {
+          const child = value[i];
+          if (child && typeof child === "object" && typeof (child as AnyNode).type === "string") visit(child as ESTree.Node);
+        }
+      } else if (typeof (value as AnyNode).type === "string") {
+        visit(value as ESTree.Node);
+      }
+    }
+  };
+  visit(node);
   return found;
+}
+
+/** Whether `element` forwards or wraps the component's caller `children`. */
+function wrapsChildren(element: ESTree.JSXElement, bindings: ChildrenBindings): boolean {
+  if (bindings.direct.size === 0 && bindings.propsObj.size === 0) return false;
+
+  const hasExplicitJsxChildren = hasNonEmptyJsxChildren(element);
+  const attrs = element.openingElement.attributes;
+
+  // Check attributes in order: a later `children={…}` or JSX children overrides an earlier spread.
+  let spreadForwardsChildren = false;
+  for (const attr of attrs) {
+    if (attr.type === "JSXSpreadAttribute") {
+      const arg = unwrap(attr.argument as ESTree.Node);
+      if (arg.type === "Identifier" && bindings.propsObj.has(arg.name)) {
+        spreadForwardsChildren = true;
+      }
+    } else if (attr.type === "JSXAttribute") {
+      if (attr.name.type === "JSXIdentifier" && attr.name.name === "children") {
+        spreadForwardsChildren = false;
+        if (attr.value?.type === "JSXExpressionContainer" && referencesChildren(attr.value.expression as ESTree.Node, bindings)) {
+          return true;
+        }
+      } else if (attr.value?.type === "JSXExpressionContainer" && referencesChildren(attr.value.expression as ESTree.Node, bindings)) {
+        return true;
+      }
+    }
+  }
+
+  if (spreadForwardsChildren && !hasExplicitJsxChildren) return true;
+
+  for (const child of element.children) {
+    if (referencesChildren(child as ESTree.Node, bindings)) return true;
+  }
+  return false;
 }
 
 function isComponentWrapperCall(node: ESTree.CallExpression): boolean {
@@ -318,10 +457,12 @@ export default defineRule({
     function wrappersOfUncached(componentModule: ParsedModule, node: ESTree.Node, depth: number, out: Set<string>, seen: Set<ESTree.Node>) {
       if (seen.has(node)) return;
       seen.add(node);
+      const bindings = childrenBindingsOf(node);
+      if (bindings.direct.size === 0 && bindings.propsObj.size === 0) return;
       const moduleImports = importedNames(componentModule.program);
       walk(node, (child) => {
         if (child.type !== "JSXElement") return;
-        if (!wrapsChildren(child)) return;
+        if (!wrapsChildren(child, bindings)) return;
         const { local, canonical } = elementName(child.openingElement.name, moduleImports);
         out.add(local).add(canonical);
         if (depth < MAX_COMPONENT_DEPTH && child.openingElement.name.type === "JSXIdentifier" && /^[A-Z]/.test(local)) {
