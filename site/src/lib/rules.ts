@@ -49,6 +49,22 @@ export const rules: Rule[] = [
     },
   },
   {
+    id: "required-parent",
+    title: "Required parent",
+    group: "components",
+    preset: "rule",
+    severity: "error",
+    stylelint: false,
+    fix: null,
+    summary: "Child components rendered outside a parent they require.",
+    lede: "A Checkbox outside a FieldLabel without an aria-label, or a FieldTitle outside a Field, rarely throws. Declare the required parent once and every call site is checked.",
+    related: ["required-parts", "component-overrides"],
+    demo: {
+      before: "<div><Checkbox /></div>",
+      after: "<FieldLabel><Checkbox />Accept terms</FieldLabel>",
+    },
+  },
+  {
     id: "required-parts",
     title: "Required parts",
     group: "components",
@@ -58,7 +74,7 @@ export const rules: Rule[] = [
     fix: null,
     summary: "Composable components rendered without a part they need.",
     lede: "An Accordion without its panel or a Dialog without its title rarely throws. It renders, silently broken or inaccessible. Declare the parts once and every call site is checked.",
-    related: ["component-overrides", "no-conditional-overlay"],
+    related: ["required-parent", "component-overrides", "no-conditional-overlay"],
     demo: {
       before: "<AccordionItem><AccordionTrigger /></AccordionItem>",
       after: "<AccordionItem><AccordionTrigger /><AccordionPanel /></AccordionItem>",
