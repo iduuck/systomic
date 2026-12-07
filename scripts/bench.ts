@@ -513,7 +513,6 @@ function formatDelta(current: number, base: number): string {
 
 function buildMarkdown(current: BenchReport, baseline: BenchReport | null): string {
   const lines: string[] = [
-    "<!-- systomic-bench -->",
     `### ⚡ Systomic Rule Performance Benchmark`,
     "",
     `_${current.files} files · ${current.ruleCount} rules · median of ${current.runs} single-thread runs_`,
