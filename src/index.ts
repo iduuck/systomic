@@ -11,6 +11,7 @@ import hitSlop from "./rules/hit-slop.ts";
 import interactiveCursor from "./rules/interactive-cursor.ts";
 import interactiveSelectNone from "./rules/interactive-select-none.ts";
 import inputFontSize from "./rules/input-font-size.ts";
+import letterSpacing from "./rules/letter-spacing.ts";
 import maxBlur from "./suggestions/max-blur.ts";
 import noConditionalExitContent from "./rules/no-conditional-exit-content.ts";
 import noConditionalOverlay from "./rules/no-conditional-overlay.ts";
@@ -38,6 +39,7 @@ const plugin = definePlugin({
     "input-font-size": inputFontSize,
     "interactive-cursor": interactiveCursor,
     "interactive-select-none": interactiveSelectNone,
+    "letter-spacing": letterSpacing,
     "max-blur": maxBlur,
     "no-conditional-exit-content": noConditionalExitContent,
     "no-conditional-overlay": noConditionalOverlay,

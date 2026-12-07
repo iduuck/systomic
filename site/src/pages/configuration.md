@@ -70,14 +70,14 @@ A list replaces the default, it doesn't extend it: `"callees": ["sx"]` alone sto
 | Option | Accepted by |
 | --- | --- |
 | `attributes`, `callees`, `styleAttributes` | `animation-duration`, `component-overrides`, `concentric-radius`, `dropdown-scroll-padding`, `hit-slop`, `input-font-size`, `interactive-cursor`, `interactive-select-none`, `no-hardcoded-values`, `origin-aware-scale`, `tabular-nums`, `prefer-dvh` |
-| `attributes`, `callees` only | `focus-visible`, `max-blur` (these don't read style props by name) |
+| `attributes`, `callees` only | `focus-visible`, `letter-spacing`, `max-blur` (these don't read style props by name) |
 | none | `animated-icon-swap`, `animated-text-swap`, `enforce-skeleton`, `no-conditional-exit-content`, `no-conditional-overlay`, `prefer-temporal`, `prefer-temporal-over-libraries`, `required-parts` (they don't read class strings) |
 
 See [Styling](/styling) for how classes and styles are read.
 
 ## Ignoring files
 
-Rules with an `ignore` option (`animation-duration`, `concentric-radius`, `enforce-skeleton`, `hit-slop`, `interactive-cursor`, `interactive-select-none`, `no-hardcoded-values`, `prefer-temporal`, `prefer-temporal-over-libraries`, `max-blur`) skip files matching its globs. The globs are matched against the file's path **relative to the nearest `package.json` above the file**, not relative to `.oxlintrc.json` or the working directory.
+Rules with an `ignore` option (`animation-duration`, `concentric-radius`, `enforce-skeleton`, `hit-slop`, `interactive-cursor`, `interactive-select-none`, `letter-spacing`, `no-hardcoded-values`, `prefer-temporal`, `prefer-temporal-over-libraries`, `max-blur`) skip files matching its globs. The globs are matched against the file's path **relative to the nearest `package.json` above the file**, not relative to `.oxlintrc.json` or the working directory.
 
 In a monorepo with one `.oxlintrc.json` at the root, that means a glob matches in every package:
 
