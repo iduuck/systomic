@@ -1,4 +1,7 @@
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { afterAll } from "vitest";
 import componentOverrides from "../src/rules/component-overrides.ts";
 import hitSlop from "../src/rules/hit-slop.ts";
 import originAwareScale from "../src/rules/origin-aware-scale.ts";
@@ -133,5 +136,24 @@ ruleTester.run("hit-slop (stylesheets)", hitSlop, {
     },
     // Only inside `@media`: not the base style.
     { filename, code: `<button className="relative size-4 touch-only-hitbox" />`, settings: hitArea, errors: [{ messageId: "missing" }] },
+  ],
+});
+
+const splitDir = mkdtempSync(path.join(os.tmpdir(), "systomic-keyframes-"));
+mkdirSync(path.join(splitDir, "src/styles"), { recursive: true });
+writeFileSync(path.join(splitDir, "package.json"), JSON.stringify({ name: "split-kf" }));
+writeFileSync(path.join(splitDir, "src/styles/panel.css"), `.panel { animation: grow 150ms ease-out; }\n`);
+writeFileSync(path.join(splitDir, "src/styles/keyframes.css"), `@keyframes grow { from { transform: scale(0.9); } to { transform: scale(1); } }\n`);
+afterAll(() => rmSync(splitDir, { recursive: true, force: true }));
+
+ruleTester.run("origin-aware-scale (keyframes in separate stylesheet)", originAwareScale, {
+  valid: [],
+  invalid: [
+    {
+      filename: path.join(splitDir, "src/page.tsx"),
+      code: `<div role="menu" className="panel" />`,
+      settings: { systomic: { stylesheets: ["src/styles/*.css"] } },
+      errors: [{ messageId: "missingOrigin" }],
+    },
   ],
 });

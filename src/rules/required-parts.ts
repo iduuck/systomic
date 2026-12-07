@@ -1,7 +1,7 @@
 import { defineRule, type ESTree } from "@oxlint/plugins";
 import { currentModule, resolveSettings } from "../utils/classes.ts";
 import { componentTagValues } from "../utils/components.ts";
-import { findDeclaration, type ParsedModule, type ResolveSettings } from "../utils/modules.ts";
+import { currentModuleEpoch, findDeclaration, type ParsedModule, type ResolveSettings, settingsKey } from "../utils/modules.ts";
 
 /**
  * A required part, or a list of alternatives (`["DialogContent", "DialogPopup"]`).
@@ -43,20 +43,31 @@ function propsSetOn(element: ESTree.JSXOpeningElement, out: Set<string>) {
 
 /** Visit every node below `node` (not `node` itself); return `false` from `visit` to skip a subtree. */
 function walk(node: ESTree.Node, visit: (child: ESTree.Node) => boolean | void) {
-  for (const key of Object.keys(node)) {
+  const record = node as AnyNode;
+  for (const key in record) {
     if (key === "parent" || key === "loc" || key === "range") continue;
-    const value = (node as AnyNode)[key];
-    const children = Array.isArray(value) ? value : [value];
-    for (const child of children) {
-      if (!child || typeof child !== "object" || typeof (child as AnyNode).type !== "string") continue;
-      if (visit(child as ESTree.Node) !== false) walk(child as ESTree.Node, visit);
+    const value = record[key];
+    if (!value || typeof value !== "object") continue;
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i++) {
+        const child = value[i];
+        if (child && typeof child === "object" && typeof (child as AnyNode).type === "string") {
+          if (visit(child as ESTree.Node) !== false) walk(child as ESTree.Node, visit);
+        }
+      }
+    } else if (typeof (value as AnyNode).type === "string") {
+      if (visit(value as ESTree.Node) !== false) walk(value as ESTree.Node, visit);
     }
   }
 }
 
+const importedNamesCache = new WeakMap<ESTree.Program, Map<string, string>>();
+
 /** Local name to imported name for named imports (`import { Item as AccordionItem }`). */
 function importedNames(program: ESTree.Program): Map<string, string> {
-  const names = new Map<string, string>();
+  let names = importedNamesCache.get(program);
+  if (names) return names;
+  names = new Map<string, string>();
   for (const statement of program.body) {
     if (statement.type !== "ImportDeclaration") continue;
     for (const specifier of statement.specifiers) {
@@ -65,8 +76,12 @@ function importedNames(program: ESTree.Program): Map<string, string> {
       names.set(specifier.local.name, imported);
     }
   }
+  importedNamesCache.set(program, names);
   return names;
 }
+
+const containsJsxCache = new WeakMap<ESTree.Node, boolean>();
+const renderedByCache = new WeakMap<ESTree.Node, Map<string, Set<string>>>();
 
 /** `Accordion.Item` as written, with the root identifier mapped to its imported name. */
 function elementName(name: ESTree.JSXElementName, imports: Map<string, string>): { local: string; canonical: string } {
@@ -97,30 +112,53 @@ function unwrap(node: ESTree.Node): ESTree.Node {
 }
 
 function containsJsx(node: ESTree.Node): boolean {
-  if (node.type === "JSXElement" || node.type === "JSXFragment") return true;
+  const cached = containsJsxCache.get(node);
+  if (cached !== undefined) return cached;
+  if (node.type === "JSXElement" || node.type === "JSXFragment") {
+    containsJsxCache.set(node, true);
+    return true;
+  }
   let found = false;
   walk(node, (child) => {
     if (child.type === "JSXElement" || child.type === "JSXFragment") found = true;
     return !found;
   });
+  containsJsxCache.set(node, found);
   return found;
 }
 
 /** Props and parameters without a visible value: `{items}` may be elements passed in, `{label}` usually isn't. */
 const mayHoldElements = (name: string): boolean => /^(children|content|slots?|items|parts|body|panels?|sections?)$/i.test(name);
 
-/** `const x = ...` initializer of `name` in `program`, or inside the enclosing function bodies. */
-function initializerOf(program: ESTree.Program, name: string, root: ESTree.Node): ESTree.Node | null {
-  let init: ESTree.Node | null = null;
+const initializersCache = new WeakMap<ESTree.Program, Map<string, { start: number; end: number; init: ESTree.Node }[]>>();
+
+function initializersOf(program: ESTree.Program): Map<string, { start: number; end: number; init: ESTree.Node }[]> {
+  let map = initializersCache.get(program);
+  if (map) return map;
+  map = new Map();
   walk(program as unknown as ESTree.Node, (child) => {
-    if (init) return false;
-    if (child === root) return false;
-    if (child.type === "VariableDeclarator" && child.id.type === "Identifier" && child.id.name === name && child.init) {
-      init = child.init as ESTree.Node;
-      return false;
+    if (child.type === "VariableDeclarator" && child.id.type === "Identifier" && child.init) {
+      let list = map!.get(child.id.name);
+      if (!list) {
+        list = [];
+        map!.set(child.id.name, list);
+      }
+      list.push({ start: child.start, end: child.end, init: child.init as ESTree.Node });
     }
   });
-  return init;
+  initializersCache.set(program, map);
+  return map;
+}
+
+/** `const x = ...` initializer of `name` in `program`, outside `root`. */
+function initializerOf(program: ESTree.Program, name: string, root: ESTree.Node): ESTree.Node | null {
+  const list = initializersOf(program).get(name);
+  if (!list) return null;
+  for (const entry of list) {
+    if (entry.start >= root.start && entry.end <= root.end) continue;
+    return entry.init;
+  }
+  return null;
 }
 
 export default defineRule({
@@ -160,20 +198,47 @@ export default defineRule({
     const annotated = new Map<string, Part[] | null>();
 
     function requiredParts(name: ESTree.JSXElementName): Part[] | null {
-      const { local, canonical } = elementName(name, imports);
-      const fromOptions = configured[canonical] ?? configured[local];
-      if (fromOptions) return fromOptions;
-      // `@systomic-parts` on the component's declaration (local, imported or from a package).
-      if (name.type !== "JSXIdentifier" || !/^[A-Z]/.test(local)) return null;
-      if (!annotated.has(local)) {
-        const tag = componentTagValues(current(), local, TAG, settings);
-        annotated.set(local, tag ? tag.values.map((value) => (value.includes("|") ? value.split("|") : value)) : null);
+      if (name.type === "JSXIdentifier") {
+        const local = name.name;
+        const isComponent = local.charCodeAt(0) >= 65 && local.charCodeAt(0) <= 90;
+        const canonical = imports.get(local) ?? local;
+        const fromOptions = configured[canonical] ?? configured[local];
+        if (fromOptions) return fromOptions;
+        if (!isComponent) return null;
+        if (!annotated.has(local)) {
+          const tag = componentTagValues(current(), local, TAG, settings);
+          annotated.set(local, tag ? tag.values.map((value) => (value.includes("|") ? value.split("|") : value)) : null);
+        }
+        return annotated.get(local) ?? null;
       }
-      return annotated.get(local) ?? null;
+      const { local, canonical } = elementName(name, imports);
+      return configured[canonical] ?? configured[local] ?? null;
     }
+
+    const sKey = settingsKey(settings);
 
     /** Names of JSX elements a component declared in `found.module` renders (mapped through that module's imports). */
     function renderedBy(componentModule: ParsedModule, node: ESTree.Node, depth: number, out: Set<string>, seen: Set<ESTree.Node>) {
+      if (depth === 1) {
+        const cacheKey = `${currentModuleEpoch()}\0${sKey}`;
+        let bySettings = renderedByCache.get(node);
+        let cached = bySettings?.get(cacheKey);
+        if (!cached) {
+          cached = new Set<string>();
+          renderedByUncached(componentModule, node, 1, cached, new Set());
+          if (!bySettings) {
+            bySettings = new Map();
+            renderedByCache.set(node, bySettings);
+          }
+          bySettings.set(cacheKey, cached);
+        }
+        for (const name of cached) out.add(name);
+        return;
+      }
+      renderedByUncached(componentModule, node, depth, out, seen);
+    }
+
+    function renderedByUncached(componentModule: ParsedModule, node: ESTree.Node, depth: number, out: Set<string>, seen: Set<ESTree.Node>) {
       if (seen.has(node)) return;
       seen.add(node);
       const moduleImports = importedNames(componentModule.program);
@@ -183,7 +248,7 @@ export default defineRule({
         out.add(local).add(canonical);
         if (depth < MAX_COMPONENT_DEPTH && child.openingElement.name.type === "JSXIdentifier" && /^[A-Z]/.test(local)) {
           const found = findDeclaration(componentModule, local, settings);
-          if (found) renderedBy(found.module, found.node, depth + 1, out, seen);
+          if (found) renderedByUncached(found.module, found.node, depth + 1, out, seen);
         }
       });
     }
@@ -196,37 +261,130 @@ export default defineRule({
       const names = new Set<string>();
       let opaque = false;
       const seen = new Set<ESTree.Node>();
-      walk(root, (child) => {
-        if (opaque) return false;
-        if (child.type === "JSXSpreadChild") opaque = true;
-        if (child.type === "JSXExpressionContainer") {
-          const expression = unwrap(child.expression as ESTree.Node);
-          if (expression.type === "JSXEmptyExpression") return;
-          if (expression.type === "Identifier") {
-            // A variable holding JSX, or a prop that usually carries elements (`children`, `items`, `content`).
-            const init = initializerOf(program, expression.name, root);
-            opaque = init ? containsJsx(init) : mayHoldElements(expression.name);
-          } else if (expression.type === "MemberExpression" && !expression.computed && expression.property.type === "Identifier" && expression.property.name === "children") {
+
+      const visitNode = (node: ESTree.Node | null | undefined, inAttr: boolean): void => {
+        if (!node || opaque) return;
+        switch (node.type) {
+          case "JSXElement": {
+            const name = node.openingElement.name;
+            const { local, canonical } = elementName(name, imports);
+            names.add(local).add(canonical);
+            propsSetOn(node.openingElement, props);
+            if (name.type === "JSXIdentifier" && local.charCodeAt(0) >= 65 && local.charCodeAt(0) <= 90) {
+              const found = findDeclaration(current(), local, settings);
+              if (found) renderedBy(found.module, found.node, 1, names, seen);
+            }
+            for (const attr of node.openingElement.attributes) {
+              if (attr.type === "JSXAttribute" && attr.value?.type === "JSXExpressionContainer") {
+                visitNode(attr.value.expression as ESTree.Node, true);
+              }
+            }
+            for (const child of node.children) visitNode(child as ESTree.Node, false);
+            return;
+          }
+          case "JSXFragment":
+            for (const child of node.children) visitNode(child as ESTree.Node, false);
+            return;
+          case "JSXText":
+          case "Literal":
+          case "Identifier":
+          case "ThisExpression":
+            return;
+          case "JSXSpreadChild":
             opaque = true;
-          } else if (expression.type === "CallExpression") {
-            const callee = unwrap(expression.callee as ESTree.Node);
-            const calleeName =
-              callee.type === "Identifier" ? callee.name : callee.type === "MemberExpression" && callee.property.type === "Identifier" ? callee.property.name : "";
-            if (calleeName.startsWith("render")) opaque = true;
+            return;
+          case "JSXExpressionContainer": {
+            const expression = unwrap(node.expression as ESTree.Node);
+            if (expression.type === "JSXEmptyExpression") return;
+            if (!inAttr) {
+              if (expression.type === "Identifier") {
+                const init = initializerOf(program, expression.name, root);
+                opaque = init ? containsJsx(init) : mayHoldElements(expression.name);
+                return;
+              }
+              if (expression.type === "MemberExpression" && !expression.computed && expression.property.type === "Identifier" && expression.property.name === "children") {
+                opaque = true;
+                return;
+              }
+              if (expression.type === "CallExpression") {
+                const callee = unwrap(expression.callee as ESTree.Node);
+                const calleeName =
+                  callee.type === "Identifier" ? callee.name : callee.type === "MemberExpression" && callee.property.type === "Identifier" ? callee.property.name : "";
+                if (calleeName.startsWith("render")) {
+                  opaque = true;
+                  return;
+                }
+              }
+            }
+            visitNode(expression, false);
+            return;
           }
+          case "ParenthesizedExpression":
+          case "TSAsExpression":
+          case "TSSatisfiesExpression":
+          case "TSTypeAssertion":
+          case "TSNonNullExpression":
+            visitNode(node.expression as ESTree.Node, inAttr);
+            return;
+          case "ConditionalExpression":
+            visitNode(node.consequent as ESTree.Node, inAttr);
+            visitNode(node.alternate as ESTree.Node, inAttr);
+            return;
+          case "LogicalExpression":
+            visitNode(node.left as ESTree.Node, inAttr);
+            visitNode(node.right as ESTree.Node, inAttr);
+            return;
+          case "ArrayExpression":
+            for (const el of node.elements) if (el) visitNode(el as ESTree.Node, inAttr);
+            return;
+          case "CallExpression":
+            visitNode(node.callee as ESTree.Node, inAttr);
+            for (const arg of node.arguments) visitNode(arg as ESTree.Node, inAttr);
+            return;
+          case "MemberExpression":
+            visitNode(node.object as ESTree.Node, inAttr);
+            if (node.computed) visitNode(node.property as ESTree.Node, inAttr);
+            return;
+          case "ChainExpression":
+            visitNode(node.expression as ESTree.Node, inAttr);
+            return;
+          case "ArrowFunctionExpression":
+          case "FunctionExpression":
+            visitNode(node.body as ESTree.Node, inAttr);
+            return;
+          case "BlockStatement":
+            for (const stmt of node.body) visitNode(stmt as ESTree.Node, inAttr);
+            return;
+          case "ReturnStatement":
+            visitNode(node.argument as ESTree.Node | null, inAttr);
+            return;
+          case "IfStatement":
+            visitNode(node.consequent as ESTree.Node, inAttr);
+            visitNode(node.alternate as ESTree.Node | null, inAttr);
+            return;
+          case "SwitchStatement":
+            for (const c of node.cases) for (const stmt of c.consequent) visitNode(stmt as ESTree.Node, inAttr);
+            return;
+          case "VariableDeclaration":
+            for (const d of node.declarations) visitNode(d.init as ESTree.Node | null, inAttr);
+            return;
+          case "ObjectExpression":
+            for (const p of node.properties) {
+              if (p.type === "Property") visitNode(p.value as ESTree.Node, inAttr);
+              else visitNode(p.argument as ESTree.Node, inAttr);
+            }
+            return;
+          default:
+            return;
         }
-        if (child.type === "JSXElement") {
-          const name = child.openingElement.name;
-          const { local, canonical } = elementName(name, imports);
-          names.add(local).add(canonical);
-          propsSetOn(child.openingElement, props);
-          // Components rendered inside may render the parts themselves (`<FaqItem>` to `<AccordionItem>`).
-          if (name.type === "JSXIdentifier" && /^[A-Z]/.test(local)) {
-            const found = findDeclaration(current(), local, settings);
-            if (found) renderedBy(found.module, found.node, 1, names, seen);
-          }
+      };
+
+      for (const attr of root.openingElement.attributes) {
+        if (attr.type === "JSXAttribute" && attr.value?.type === "JSXExpressionContainer") {
+          visitNode(attr.value.expression as ESTree.Node, true);
         }
-      });
+      }
+      for (const child of root.children) visitNode(child as ESTree.Node, false);
       return opaque ? null : names;
     }
 

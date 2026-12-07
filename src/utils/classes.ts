@@ -1,4 +1,4 @@
-import type { Context, ESTree, Fixer, Node, Scope } from "@oxlint/plugins";
+import type { Context, ESTree, Fixer } from "@oxlint/plugins";
 import { type Found, findImported, findLocal, type ParsedModule, type ResolveSettings } from "./modules.ts";
 
 /** JSX attributes whose value is a class string. */
@@ -39,41 +39,59 @@ export interface ClassToken {
   negative: boolean;
 }
 
+const splitClassesCache = new Map<string, ClassToken[]>();
+const SPLIT_CACHE_LIMIT = 4096;
+
 /** Split a class string into classes with their offsets. */
 export function splitClasses(value: string): ClassToken[] {
+  const cached = splitClassesCache.get(value);
+  if (cached) return cached;
   const tokens: ClassToken[] = [];
-  for (const match of value.matchAll(/\S+/g)) {
-    tokens.push(parseClass(match[0], match.index));
+  const len = value.length;
+  let i = 0;
+  while (i < len) {
+    while (i < len && value.charCodeAt(i) <= 32) i++;
+    if (i >= len) break;
+    const start = i;
+    while (i < len && value.charCodeAt(i) > 32) i++;
+    tokens.push(parseClass(value.slice(start, i), start));
   }
+  if (splitClassesCache.size >= SPLIT_CACHE_LIMIT) splitClassesCache.clear();
+  splitClassesCache.set(value, tokens);
   return tokens;
 }
 
 /** Parse one class into variants and utility. Colons inside `[...]` or `(...)` don't split. */
 export function parseClass(raw: string, offset = 0): ClassToken {
   const segments: string[] = [];
-  let depth = 0;
-  let current = "";
-  for (const char of raw) {
-    if (char === "[" || char === "(") depth++;
-    else if (char === "]" || char === ")") depth = Math.max(0, depth - 1);
-    if (char === ":" && depth === 0) {
-      segments.push(current);
-      current = "";
-    } else {
-      current += char;
+  let utility: string;
+  if (raw.indexOf(":") === -1) {
+    utility = raw;
+  } else {
+    let depth = 0;
+    let segStart = 0;
+    const len = raw.length;
+    for (let i = 0; i < len; i++) {
+      const code = raw.charCodeAt(i);
+      if (code === 91 || code === 40) depth++; // '[' or '('
+      else if (code === 93 || code === 41) depth = depth > 0 ? depth - 1 : 0; // ']' or ')'
+      else if (code === 58 && depth === 0) { // ':'
+        segments.push(raw.slice(segStart, i));
+        segStart = i + 1;
+      }
     }
+    utility = segStart === 0 ? raw : raw.slice(segStart);
   }
-  let utility = current;
   let important = false;
-  if (utility.startsWith("!")) {
+  if (utility.charCodeAt(0) === 33) { // '!'
     important = true;
     utility = utility.slice(1);
-  } else if (utility.endsWith("!")) {
+  } else if (utility.charCodeAt(utility.length - 1) === 33) {
     important = true;
     utility = utility.slice(0, -1);
   }
   let negative = false;
-  if (utility.startsWith("-")) {
+  if (utility.charCodeAt(0) === 45) { // '-'
     negative = true;
     utility = utility.slice(1);
   }
@@ -105,27 +123,31 @@ function calleeName(node: ESTree.CallExpression): string | null {
 function literalFor(
   text: string,
   node: ESTree.StringLiteral | ESTree.TemplateElement,
-  walk: Walk,
+  walk: Walk | null,
 ): ClassLiteral {
-  const raw = text.slice(node.start, node.end);
   let value: string;
   let valueStart: number | null = null;
   if (node.type === "Literal") {
     value = node.value;
-    if (raw.slice(1, -1) === value) valueStart = node.start + 1;
+    if (node.end - node.start === value.length + 2) {
+      valueStart = node.start + 1;
+    } else {
+      const raw = text.slice(node.start, node.end);
+      if (raw.slice(1, -1) === value) valueStart = node.start + 1;
+    }
   } else {
     const rawValue = node.value.raw;
     value = node.value.cooked ?? rawValue;
     // Depending on the AST flavour, a template element's range may include the delimiters.
     if (node.value.cooked === rawValue) {
-      if (raw === rawValue) valueStart = node.start;
-      else if (raw.slice(1, 1 + rawValue.length) === rawValue) valueStart = node.start + 1;
+      if (node.end - node.start === rawValue.length) valueStart = node.start;
+      else if (text.slice(node.start + 1, node.start + 1 + rawValue.length) === rawValue) valueStart = node.start + 1;
     }
   }
-  if (walk.module) {
+  if (walk?.module) {
     return { node, value, valueStart: null, via: walk.via ?? undefined, foreign: { file: walk.module.file } };
   }
-  return { node, value, valueStart, via: walk.via ?? undefined };
+  return { node, value, valueStart, via: walk?.via ?? undefined };
 }
 
 /** State while collecting class strings, possibly through references into other files. */
@@ -146,19 +168,24 @@ interface Walk {
 }
 
 const MAX_DEPTH = 8;
-const currentModules = new Map<string, ParsedModule>();
+const currentModules = new WeakMap<ESTree.Program, ParsedModule>();
 
-/** The linted file as a `ParsedModule`, for module-level lookups. */
+/** The linted file as a `ParsedModule`, scoped to one lint pass (AST identity). */
 export function currentModule(context: Context): ParsedModule {
-  const cached = currentModules.get(context.filename);
-  if (cached && cached.text === context.sourceCode.text) return cached;
+  const { sourceCode } = context;
+  const program = sourceCode.ast as unknown as ESTree.Program;
+  const cached = currentModules.get(program);
+  if (cached) return cached;
+  let comments: ParsedModule["comments"] | undefined;
   const module: ParsedModule = {
     file: context.filename,
-    text: context.sourceCode.text,
-    program: context.sourceCode.ast as unknown as ESTree.Program,
-    comments: context.sourceCode.getAllComments(),
+    text: sourceCode.text,
+    program,
+    get comments() {
+      return (comments ??= sourceCode.getAllComments());
+    },
   };
-  currentModules.set(context.filename, module);
+  currentModules.set(program, module);
   return module;
 }
 
@@ -180,35 +207,108 @@ function targetOfFound(found: Found, current: ParsedModule): Target | null {
   return null;
 }
 
-/** Resolve an identifier to what initializes it (const declarations, functions, imports). */
+/** Check whether a binding pattern declares `name`. */
+function patternHasName(pattern: ESTree.Node | null | undefined, name: string): boolean {
+  if (!pattern) return false;
+  switch (pattern.type) {
+    case "Identifier":
+      return pattern.name === name;
+    case "AssignmentPattern":
+      return patternHasName(pattern.left as ESTree.Node, name);
+    case "RestElement":
+      return patternHasName(pattern.argument as ESTree.Node, name);
+    case "ObjectPattern":
+      for (const prop of pattern.properties) {
+        if (prop.type === "RestElement") {
+          if (patternHasName(prop.argument as ESTree.Node, name)) return true;
+        } else if (patternHasName(prop.value as ESTree.Node, name)) {
+          return true;
+        }
+      }
+      return false;
+    case "ArrayPattern":
+      for (const el of pattern.elements) {
+        if (el && patternHasName(el as ESTree.Node, name)) return true;
+      }
+      return false;
+    default:
+      return false;
+  }
+}
+
+/** Resolve an identifier to what initializes it (const declarations, functions, imports) without building ScopeManager. */
 function resolveName(walk: Walk, identifier: ESTree.IdentifierReference): Target | null {
   const { context } = walk;
   const current = currentModule(context);
+  const name = identifier.name;
   if (walk.module) {
     // Other files: module-level declarations and their imports.
-    const found = findLocal(walk.module, identifier.name) ?? (walk.sameFileOnly ? null : findImported(walk.module, identifier.name, resolveSettings(context)));
+    const found = findLocal(walk.module, name) ?? (walk.sameFileOnly ? null : findImported(walk.module, name, resolveSettings(context)));
     return found ? targetOfFound(found, current) : null;
   }
-  let scope: Scope | null = context.sourceCode.getScope(identifier as unknown as Parameters<Context["sourceCode"]["getScope"]>[0]);
-  while (scope) {
-    const variable = scope.set.get(identifier.name);
-    if (variable) {
-      const def = variable.defs[0];
-      if (!def) return null;
-      if (def.type === "Variable") {
-        const declarator = def.node as unknown as ESTree.VariableDeclarator;
-        const declaration = def.parent as unknown as ESTree.VariableDeclaration | null;
-        if (declarator.id.type !== "Identifier" || declaration?.kind !== "const" || !declarator.init) return null;
-        return { node: declarator.init, module: null };
+  // Walk enclosing lexical scopes via parent pointers (avoids constructing ESLint's full ScopeManager).
+  const findInStatements = (statements: ESTree.Statement[]): Target | null | undefined => {
+    for (const stmt of statements) {
+      if (stmt.type === "VariableDeclaration") {
+        for (const declarator of stmt.declarations) {
+          if (declarator.id.type === "Identifier" && declarator.id.name === name) {
+            return stmt.kind === "const" && declarator.init ? { node: declarator.init, module: null } : null;
+          }
+          if (declarator.id.type !== "Identifier" && patternHasName(declarator.id as ESTree.Node, name)) return null;
+        }
+      } else if (stmt.type === "FunctionDeclaration" && stmt.id?.name === name) {
+        return { node: stmt, module: null };
+      } else if (stmt.type === "ClassDeclaration" && stmt.id?.name === name) {
+        return null;
       }
-      if (def.type === "FunctionName") return { node: def.node as unknown as ESTree.Node, module: null };
-      if (def.type === "ImportBinding" && !walk.sameFileOnly) {
-        const found = findImported(current, identifier.name, resolveSettings(context));
-        return found ? targetOfFound(found, current) : null;
-      }
-      return null;
     }
-    scope = scope.upper;
+    return undefined;
+  };
+  let cursor = (identifier as ESTree.Node).parent as ESTree.Node | undefined;
+  while (cursor) {
+    if (cursor.type === "BlockStatement") {
+      const hit = findInStatements(cursor.body);
+      if (hit !== undefined) return hit;
+    } else if (cursor.type === "SwitchStatement") {
+      for (const switchCase of cursor.cases) {
+        const hit = findInStatements(switchCase.consequent);
+        if (hit !== undefined) return hit;
+      }
+    } else if (
+      cursor.type === "FunctionDeclaration" ||
+      cursor.type === "FunctionExpression" ||
+      cursor.type === "ArrowFunctionExpression"
+    ) {
+      for (const param of cursor.params) {
+        if (patternHasName(param as ESTree.Node, name)) return null;
+      }
+      if (cursor.type === "FunctionExpression" && cursor.id?.name === name) return null;
+    } else if (cursor.type === "CatchClause" && cursor.param && patternHasName(cursor.param as ESTree.Node, name)) {
+      return null;
+    } else if (cursor.type === "ForStatement" || cursor.type === "ForInStatement" || cursor.type === "ForOfStatement") {
+      const init = cursor.type === "ForStatement" ? cursor.init : cursor.left;
+      if (init?.type === "VariableDeclaration") {
+        for (const declarator of init.declarations) {
+          if (patternHasName(declarator.id as ESTree.Node, name)) return null;
+        }
+      }
+    }
+    cursor = cursor.parent as ESTree.Node | undefined;
+  }
+  // Module top-level declaration or import.
+  const local = findLocal(current, name);
+  if (local) {
+    if (local.node.type === "VariableDeclarator") {
+      const parent = (local.node as ESTree.Node).parent as ESTree.VariableDeclaration | undefined;
+      if (parent && parent.kind !== "const") return null;
+      return local.node.init ? { node: local.node.init, module: null } : null;
+    }
+    if (local.node.type === "FunctionDeclaration") return { node: local.node, module: null };
+    return null;
+  }
+  if (!walk.sameFileOnly) {
+    const imported = findImported(current, name, resolveSettings(context));
+    return imported ? targetOfFound(imported, current) : null;
   }
   return null;
 }
@@ -353,6 +453,9 @@ function attributeName(node: ESTree.JSXAttribute): string {
   return node.name.type === "JSXIdentifier" ? node.name.name : `${node.name.namespace.name}:${node.name.name.name}`;
 }
 
+const attrLiteralsCache = new WeakMap<ESTree.JSXAttribute, Map<string, ClassLiteral[]>>();
+const plainLiteralCache = new WeakMap<ESTree.JSXAttribute, ClassLiteral[]>();
+
 /** Class strings of one JSX attribute, following references into variables, cva/tv and other files. */
 export function classLiteralsOfAttribute(
   context: Context,
@@ -362,11 +465,27 @@ export function classLiteralsOfAttribute(
 ): ClassLiteral[] {
   const value = node.value;
   if (!value) return [];
-  if (value.type === "Literal") return collectClassLiterals(context, value as ESTree.StringLiteral, callees, options);
-  if (value.type === "JSXExpressionContainer" && value.expression.type !== "JSXEmptyExpression") {
-    return collectClassLiterals(context, value.expression, callees, options);
+  if (value.type === "Literal") {
+    if (typeof value.value !== "string") return [];
+    let cached = plainLiteralCache.get(node);
+    if (!cached) {
+      cached = [literalFor(context.sourceCode.text, value as ESTree.StringLiteral, null)];
+      plainLiteralCache.set(node, cached);
+    }
+    return cached;
   }
-  return [];
+  if (value.type !== "JSXExpressionContainer" || value.expression.type === "JSXEmptyExpression") return [];
+  const key = `${callees === DEFAULT_CALLEES ? "" : callees.join(",")}\0${options.resolve ?? true}\0${options.sameFileOnly ?? false}`;
+  let byKey = attrLiteralsCache.get(node);
+  const cached = byKey?.get(key);
+  if (cached) return cached;
+  const result = collectClassLiterals(context, value.expression, callees, options);
+  if (!byKey) {
+    byKey = new Map();
+    attrLiteralsCache.set(node, byKey);
+  }
+  byKey.set(key, result);
+  return result;
 }
 
 /**
@@ -401,13 +520,14 @@ export function classVisitor(
     CallExpression(node: ESTree.CallExpression) {
       const name = calleeName(node);
       if (!name || !callees.includes(name)) return;
-      const ancestors = context.sourceCode.getAncestors(node as Node) as unknown as ESTree.Node[];
-      const insideHandled = ancestors.some(
-        (ancestor) =>
+      for (let ancestor = node.parent as ESTree.Node | undefined; ancestor; ancestor = ancestor.parent as ESTree.Node | undefined) {
+        if (
           (ancestor.type === "JSXAttribute" && attributes.includes(attributeName(ancestor))) ||
-          (ancestor.type === "CallExpression" && callees.includes(calleeName(ancestor) ?? "")),
-      );
-      if (insideHandled) return;
+          (ancestor.type === "CallExpression" && callees.includes(calleeName(ancestor) ?? ""))
+        ) {
+          return;
+        }
+      }
       for (const arg of node.arguments) {
         for (const literal of collectClassLiterals(context, arg as ESTree.Expression, callees, collect)) emit(literal, node);
       }

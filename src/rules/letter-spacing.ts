@@ -92,6 +92,8 @@ function quoteReplacement(node: ESTree.Node, text: string, targetEm: number): st
   return null;
 }
 
+const DEFAULT_TRACKING_SCALE = buildTrackingScale(undefined, DEFAULT_BASE_FONT_SIZE);
+
 export default defineRule({
   meta: {
     type: "problem",
@@ -128,6 +130,10 @@ export default defineRule({
   create(context) {
     const options = (context.options[0] ?? {}) as Options;
     if (fileMatches(context, options.ignore)) return {};
+    const fileText = context.sourceCode.text;
+    if (!fileText.includes("tracking-") && !fileText.includes("letter-spacing") && !fileText.includes("letterSpacing")) {
+      return {};
+    }
 
     const baseFontSize = options.baseFontSize ?? DEFAULT_BASE_FONT_SIZE;
     const minEm = parseBound(options.min ?? DEFAULT_MIN, baseFontSize);
@@ -136,7 +142,7 @@ export default defineRule({
 
     const minLabel = formatPercent(minEm);
     const maxLabel = formatPercent(maxEm);
-    const scale = buildTrackingScale(options.trackings, baseFontSize);
+    const scale = !options.trackings && baseFontSize === DEFAULT_BASE_FONT_SIZE ? DEFAULT_TRACKING_SCALE : buildTrackingScale(options.trackings, baseFontSize);
     const fontSizes = options.fontSizes ?? {};
 
     function reportParsed(
@@ -175,15 +181,15 @@ export default defineRule({
     }
 
     const classes = classVisitor(context, options, (literal) => {
+      if (!literal.value.includes("tracking-") && !literal.value.includes("letter-spacing")) return;
       const tokens = splitClasses(literal.value);
       const fontSizePx = fontSizeFromTokens(tokens, fontSizes);
       const parseOpts = { fontSizePx, rootFontSize: baseFontSize };
 
       for (const token of tokens) {
-        const loc = { loc: classLoc(context, literal, token) };
         const tracking = trackingClass(token, scale, parseOpts);
         if (tracking) {
-          reportParsed(token.raw, tracking, loc, (boundEm) => {
+          reportParsed(token.raw, tracking, { loc: classLoc(context, literal, token) }, (boundEm) => {
             const replacement = formatClass({ ...token, negative: false, utility: trackingUtilityFor(boundEm, scale) });
             const fix = replaceClassFix(literal, token, replacement);
             return fix ? { replacement, fix } : undefined;
@@ -194,7 +200,7 @@ export default defineRule({
         if (rawProp !== null) {
           const parsed = parseLetterSpacing(rawProp, parseOpts);
           if (!parsed) continue;
-          reportParsed(token.raw, parsed, loc, (boundEm) => {
+          reportParsed(token.raw, parsed, { loc: classLoc(context, literal, token) }, (boundEm) => {
             const replacement = formatClass({ ...token, negative: false, utility: `[letter-spacing:${formatCssEm(boundEm)}]` });
             const fix = replaceClassFix(literal, token, replacement);
             return fix ? { replacement, fix } : undefined;

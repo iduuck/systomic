@@ -59,6 +59,7 @@ export default defineRule({
     const styles = new StyleResolver(context.sourceCode.ast as unknown as ESTree.Program);
 
     const classes = classVisitor(context, options, (literal, owner) => {
+      if (!literal.value.includes("focus")) return;
       if (owner.type === "JSXAttribute") {
         const element = elementName(owner);
         if (element && ignore.includes(element)) return;

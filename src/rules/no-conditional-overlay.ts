@@ -12,6 +12,7 @@ interface Options {
 }
 
 const DEFAULT_OPEN_STATE = "(^is|^show|open|visible|shown|^selected|^active|^editing)";
+const DEFAULT_OPEN_STATE_REGEX = new RegExp(DEFAULT_OPEN_STATE, "i");
 
 /** Identifiers read in an expression. */
 function identifiers(node: ESTree.Node | null | undefined, out: string[] = []): string[] {
@@ -86,8 +87,9 @@ export default defineRule({
     ],
   },
   create(context) {
+    if (!context.sourceCode.text.includes("<")) return {};
     const options = (context.options[0] ?? {}) as Options;
-    const openState = new RegExp(options.openStatePattern ?? DEFAULT_OPEN_STATE, "i");
+    const openState = options.openStatePattern ? new RegExp(options.openStatePattern, "i") : DEFAULT_OPEN_STATE_REGEX;
     const resolver = overlayResolver(context, options);
     const { current, extra, fallbackPattern, isOverlayElement, selfTriggered, settings } = resolver;
 

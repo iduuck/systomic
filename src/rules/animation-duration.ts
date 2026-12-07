@@ -133,7 +133,12 @@ export default defineRule({
   create(context) {
     const options = (context.options[0] ?? {}) as Options;
     if (fileMatches(context, options.ignore)) return {};
+    const fileText = context.sourceCode.text;
+    if (!fileText.includes("duration") && !fileText.includes("Duration") && !fileText.includes("transition") && !fileText.includes("animation")) {
+      return {};
+    }
     const limits = { ...DEFAULT_LIMITS, ...options.limits };
+    const minLimit = Math.min(...Object.values(limits));
     const configured = options.components ?? {};
     const styleAttributes = options.styleAttributes ?? DEFAULT_STYLE_ATTRIBUTES;
     const program = context.sourceCode.ast as unknown as ESTree.Program;
@@ -323,13 +328,16 @@ export default defineRule({
     }
 
     const classes = classVisitor(context, options, (literal) => {
+      if (!literal.value.includes("duration-")) return;
       const tokens = splitClasses(literal.value);
       if (tokens.some((token) => LOOPING_CLASS.test(token.utility))) return;
-      const press = tokens.some((token) => token.variants.includes("active"));
+      let press: boolean | undefined;
       for (const token of tokens) {
         const ms = tailwindDuration(token.utility);
-        if (ms === null) continue;
+        if (ms === null || ms <= minLimit) continue;
+        press ??= tokens.some((t) => t.variants.includes("active"));
         const category = categoryOf(literal.via ?? literal.node, press);
+        if (ms <= limits[category]) continue;
         const replacement = formatClass({ ...token, utility: `duration-${limits[category]}` });
         const fix = replaceClassFix(literal, token, replacement);
         report(token.raw, ms, category, { loc: classLoc(context, literal, token) }, fix ? { replacement: `\`${replacement}\``, fix } : undefined);
@@ -475,7 +483,7 @@ export default defineRule({
       Property(node: ESTree.ObjectProperty) {
         const key = propertyKey(node);
         if (!key) return;
-        const property = toCamelCase(key);
+        const property = key.includes("-") ? toCamelCase(key) : key;
         if (!DURATION_PROPERTIES.test(property)) return;
         if (!styles.inStyleContext(context, node, styleAttributes)) return;
         const ancestors = context.sourceCode.getAncestors(node as Node) as unknown as ESTree.Node[];

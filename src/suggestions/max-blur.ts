@@ -71,15 +71,15 @@ export default defineRule({
     }
 
     const classes = classVisitor(context, options, (literal) => {
+      if (!literal.value.includes("blur")) return;
       for (const token of splitClasses(literal.value)) {
-        const loc = { loc: classLoc(context, literal, token) };
         const blur = blurClass(token.utility, scale);
         if (blur) {
           if (blur.px === null || blur.px <= limits[blur.kind]) continue;
           const step = largestStepWithin(limits[blur.kind], scale);
           const replacement = formatClass({ ...token, utility: `${blur.prefix}-${step ?? `[${limits[blur.kind]}px]`}` });
           const fix = replaceClassFix(literal, token, replacement);
-          report(token.raw, blur.px, blur.kind, loc, fix ? { replacement, fix } : undefined);
+          report(token.raw, blur.px, blur.kind, { loc: classLoc(context, literal, token) }, fix ? { replacement, fix } : undefined);
           continue;
         }
         // Arbitrary properties: `[backdrop-filter:blur(40px)_saturate(1.8)]`.
@@ -87,7 +87,7 @@ export default defineRule({
         const kind = property ? blurKindOfProperty(property[1] as string) : null;
         if (!property || !kind) continue;
         for (const found of blursInValue((property[2] as string).replace(/_/g, " "))) {
-          if (found.px > limits[kind]) report(token.raw, found.px, kind, loc);
+          if (found.px > limits[kind]) report(token.raw, found.px, kind, { loc: classLoc(context, literal, token) });
         }
       }
     });

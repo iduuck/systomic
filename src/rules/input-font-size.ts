@@ -108,7 +108,7 @@ export default defineRule({
     const callees = options.callees ?? DEFAULT_CALLEES;
     const styleAttributes = options.styleAttributes ?? DEFAULT_STYLE_ATTRIBUTES;
     const styles = new StyleResolver(context.sourceCode.ast as unknown as ESTree.Program);
-    const css = new CssLookup(context);
+    const css = CssLookup.for(context);
 
     /** What kind of text field an element is, or `null`. */
     function fieldKind(opening: ESTree.JSXOpeningElement): { label: string; host: boolean } | null {

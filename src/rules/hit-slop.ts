@@ -126,7 +126,7 @@ export default defineRule({
     const callees = options.callees ?? DEFAULT_CALLEES;
     const styleAttributes = options.styleAttributes ?? DEFAULT_STYLE_ATTRIBUTES;
     const styles = new StyleResolver(context.sourceCode.ast as unknown as ESTree.Program);
-    const css = new CssLookup(context);
+    const css = CssLookup.for(context);
 
     /**
      * Hit areas from stylesheets: `@utility touch-hitbox { &::after { … } }`, `.tap-target::after`. Sizes stay with Stylelint.

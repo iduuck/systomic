@@ -62,6 +62,37 @@ export interface Sheet {
 const CSS_MODULE = /\.module\.(css|scss)$/;
 const STYLESHEET = /\.(css|scss)$/;
 const sheetCache = new Map<string, { mtimeMs: number; sheet: Sheet | null }>();
+const globCache = new Map<string, { files: string[]; checkedAt: number }>();
+const GLOB_TTL_MS = 500;
+const classPatternCache = new Map<string, RegExp>();
+
+const EMPTY_ELEMENT_CSS: ElementCss = Object.freeze({
+  declarations: [],
+  applied: [],
+  appliedFrom: [],
+  selectors: [],
+  keyframes: [],
+  moduleClasses: [],
+});
+
+function classPattern(name: string): RegExp {
+  let pattern = classPatternCache.get(name);
+  if (!pattern) {
+    pattern = new RegExp(`\\.${escapeRegExp(cssEscape(name))}(?![\\w-]|\\\\)`);
+    classPatternCache.set(name, pattern);
+  }
+  return pattern;
+}
+
+function resolveGlob(root: string, pattern: string): string[] {
+  const key = `${root}\0${pattern}`;
+  const now = Date.now();
+  const cached = globCache.get(key);
+  if (cached && now - cached.checkedAt < GLOB_TTL_MS) return cached.files;
+  const files = globSync(pattern, { cwd: root }).map((match) => path.resolve(root, match));
+  globCache.set(key, { files, checkedAt: now });
+  return files;
+}
 
 /** Tailwind v4 `@utility touch-hitbox { … }` as the class it defines (`.touch-hitbox`); `null` for functional utilities (`tab-*`). */
 export function utilitySelector(atRule: AtRule): string | null {
@@ -238,7 +269,9 @@ export interface ElementCss {
   moduleClasses: { name: string; node: ESTree.Node }[];
 }
 
-/** Per-file lookup. Create once per linted file. */
+const lookupByModule = new WeakMap<object, Map<string, CssLookup>>();
+
+/** Per-file lookup. Create once per linted file (or share via `CssLookup.for(context)`). */
 export class CssLookup {
   /** Local import name to CSS module file. */
   private readonly modules = new Map<string, string>();
@@ -247,41 +280,122 @@ export class CssLookup {
   /** Stylesheet to cascade rank: `settings.systomic.stylesheets` (app-wide, loaded first), then imports in source order. */
   private readonly ranks = new Map<string, number>();
   private readonly context: Context;
+  private loaded = false;
+  private _hasDataSide = false;
+  private readonly sheets = new Map<string, Sheet | null>();
+  /** Class name to global sheets that define a rule mentioning it. */
+  private readonly globalByClass = new Map<string, Sheet[]>();
+
+  /** Shared per-file `CssLookup`, reused across rules linting the same file. */
+  static for(context: Context): CssLookup {
+    const module = currentModule(context);
+    const stylesheets = (resolveSettings(context) as { stylesheets?: string[] }).stylesheets;
+    const key = stylesheets && stylesheets.length > 0 ? stylesheets.join("\0") : "";
+    let byKey = lookupByModule.get(module);
+    let lookup = byKey?.get(key);
+    if (!lookup) {
+      lookup = new CssLookup(context);
+      if (!byKey) {
+        byKey = new Map();
+        lookupByModule.set(module, byKey);
+      }
+      byKey.set(key, lookup);
+    }
+    return lookup;
+  }
 
   constructor(context: Context) {
     this.context = context;
     const module = currentModule(context);
     const settings = resolveSettings(context);
-    const imported: string[] = [];
+    const imported = new Set<string>();
+    const moduleFiles = new Set<string>();
+    const globalSet = new Set<string>();
     for (const statement of module.program.body) {
       if (statement.type !== "ImportDeclaration") continue;
       const source = statement.source.value;
       if (!STYLESHEET.test(source)) continue;
       const file = resolveImport(context.filename, source, settings);
       if (!file) continue;
-      imported.push(file);
+      imported.add(file);
       const local = statement.specifiers.find((specifier) => specifier.type !== "ImportSpecifier")?.local.name;
-      if (CSS_MODULE.test(source) && local) this.modules.set(local, file);
-      else this.globals.push(file);
+      if (CSS_MODULE.test(source) && local) {
+        this.modules.set(local, file);
+        moduleFiles.add(file);
+      } else if (!globalSet.has(file)) {
+        globalSet.add(file);
+        this.globals.push(file);
+      }
     }
     const stylesheets = (settings as { stylesheets?: string[] }).stylesheets ?? [];
     if (stylesheets.length > 0) {
       const root = packageRoot(path.dirname(context.filename));
       for (const pattern of stylesheets) {
-        for (const match of globSync(pattern, { cwd: root })) {
+        for (const file of resolveGlob(root, pattern)) {
           // Read each stylesheet once, even when it's both imported and configured.
-          const file = path.resolve(root, match);
-          if (!this.globals.includes(file) && ![...this.modules.values()].includes(file)) this.globals.push(file);
+          if (!globalSet.has(file) && !moduleFiles.has(file)) {
+            globalSet.add(file);
+            this.globals.push(file);
+          }
         }
       }
     }
-    for (const file of [...this.globals.filter((file) => !imported.includes(file)), ...imported]) {
+    for (const file of this.globals) {
+      if (!imported.has(file) && !this.ranks.has(file)) this.ranks.set(file, this.ranks.size);
+    }
+    for (const file of imported) {
       if (!this.ranks.has(file)) this.ranks.set(file, this.ranks.size);
     }
   }
 
   get isEmpty(): boolean {
     return this.modules.size === 0 && this.globals.length === 0;
+  }
+
+  /** Whether any stylesheet for this file mentions `data-side` (in a selector or `@apply`). */
+  get hasDataSide(): boolean {
+    if (this.isEmpty) return false;
+    this.ensureLoaded();
+    return this._hasDataSide;
+  }
+
+  private scanDataSide(sheet: Sheet) {
+    if (this._hasDataSide) return;
+    for (const rule of sheet.rules) {
+      if (rule.selector.includes("data-side") || rule.applied.some((u) => u.includes("side"))) {
+        this._hasDataSide = true;
+        return;
+      }
+    }
+  }
+
+  private ensureLoaded() {
+    if (this.loaded) return;
+    this.loaded = true;
+    for (const file of this.modules.values()) {
+      if (!this.sheets.has(file)) {
+        const sheet = loadSheet(file);
+        this.sheets.set(file, sheet);
+        if (sheet) this.scanDataSide(sheet);
+      }
+    }
+    for (const file of this.globals) {
+      let sheet = this.sheets.get(file);
+      if (sheet === undefined) {
+        sheet = loadSheet(file);
+        this.sheets.set(file, sheet);
+      }
+      if (!sheet) continue;
+      this.scanDataSide(sheet);
+      for (const name of sheet.byClass.keys()) {
+        let list = this.globalByClass.get(name);
+        if (!list) {
+          list = [];
+          this.globalByClass.set(name, list);
+        }
+        list.push(sheet);
+      }
+    }
   }
 
   /** CSS-module classes referenced in an expression: `styles.menu`, `styles["menu"]`, inside `cn()` etc. */
@@ -331,43 +445,60 @@ export class CssLookup {
 
   /** Stylesheet facts for an element, from its class attributes. */
   ofElement(opening: ESTree.JSXOpeningElement, classAttributes: string[], callees: string[]): ElementCss {
-    const result: ElementCss = { declarations: [], applied: [], appliedFrom: [], selectors: [], keyframes: [], moduleClasses: [] };
-    if (this.isEmpty) return result;
-    const lookups: { file: string; name: string; fromModule: boolean }[] = [];
+    if (this.isEmpty || opening.attributes.length === 0) return EMPTY_ELEMENT_CSS;
+    this.ensureLoaded();
+    const hasModules = this.modules.size > 0;
+    const hasGlobals = this.globalByClass.size > 0;
+    if (!hasModules && !hasGlobals) return EMPTY_ELEMENT_CSS;
+
+    const lookups: { sheet: Sheet; name: string; fromModule: boolean }[] = [];
+    let moduleClasses: { name: string; node: ESTree.Node }[] | null = null;
 
     for (const attribute of opening.attributes) {
       if (attribute.type !== "JSXAttribute" || attribute.name.type !== "JSXIdentifier") continue;
       if (!classAttributes.includes(attribute.name.name)) continue;
-      if (attribute.value?.type === "JSXExpressionContainer") {
+      if (hasModules && attribute.value?.type === "JSXExpressionContainer") {
         for (const ref of this.moduleRefs(attribute.value.expression as ESTree.Node)) {
-          lookups.push({ file: ref.file, name: ref.name, fromModule: true });
-          result.moduleClasses.push({ name: ref.name, node: ref.node });
+          const sheet = this.sheets.get(ref.file);
+          if (sheet) lookups.push({ sheet, name: ref.name, fromModule: true });
+          (moduleClasses ??= []).push({ name: ref.name, node: ref.node });
         }
       }
-      if (this.globals.length > 0) {
+      if (hasGlobals) {
         for (const literal of classLiteralsOfAttribute(this.context, attribute, callees)) {
           for (const token of splitClasses(literal.value)) {
-            for (const file of this.globals) lookups.push({ file, name: token.raw, fromModule: false });
+            const matchingSheets = this.globalByClass.get(token.raw);
+            if (!matchingSheets) continue;
+            for (const sheet of matchingSheets) lookups.push({ sheet, name: token.raw, fromModule: false });
           }
         }
       }
     }
 
+    if (lookups.length === 0 && !moduleClasses) return EMPTY_ELEMENT_CSS;
+
+    const result: ElementCss = {
+      declarations: [],
+      applied: [],
+      appliedFrom: [],
+      selectors: [],
+      keyframes: [],
+      moduleClasses: moduleClasses ?? [],
+    };
     const animationNames = new Set<string>();
-    const sheets = new Set<Sheet>();
     /** Cascade order: the stylesheet's rank, then the source position within it. */
     const order = (file: string, offset: number) => (this.ranks.get(file) ?? this.ranks.size) * 2 ** 32 + offset;
-    for (const { file, name, fromModule } of lookups) {
-      const sheet = loadSheet(file);
-      if (!sheet) continue;
-      sheets.add(sheet);
-      const pattern = new RegExp(`\\.${escapeRegExp(cssEscape(name))}(?![\\w-]|\\\\)`);
-      for (const rule of sheet.byClass.get(name) ?? []) {
+    for (const { sheet, name, fromModule } of lookups) {
+      const rules = sheet.byClass.get(name);
+      if (!rules) continue;
+      const pattern = classPattern(name);
+      const exact = `.${cssEscape(name)}`;
+      for (const rule of rules) {
         const parts = rule.selector.split(",").filter((part) => pattern.test(part));
         if (parts.length === 0) continue;
         // A state: anything after the class (pseudo, attribute, other class) or an ancestor in the selector.
-        const conditional = rule.conditional || parts.every((part) => part.trim() !== `.${cssEscape(name)}`);
-        result.selectors.push(...parts.map((part) => part.trim()));
+        const conditional = rule.conditional || parts.every((part) => part.trim() !== exact);
+        for (const part of parts) result.selectors.push(part.trim());
         for (const declaration of rule.declarations) {
           result.declarations.push({
             ...declaration,
@@ -388,8 +519,15 @@ export class CssLookup {
         }
       }
     }
-    for (const sheet of sheets) {
-      for (const name of animationNames) result.keyframes.push(...(sheet.keyframes.get(name) ?? []));
+    if (animationNames.size > 0) {
+      // Keyframes may live in a different stylesheet from the rule referencing them.
+      for (const sheet of this.sheets.values()) {
+        if (!sheet) continue;
+        for (const name of animationNames) {
+          const kf = sheet.keyframes.get(name);
+          if (kf) result.keyframes.push(...kf);
+        }
+      }
     }
     return result;
   }

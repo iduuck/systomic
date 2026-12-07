@@ -207,11 +207,17 @@ export default defineRule({
     ],
   },
   create(context) {
+    if (!context.sourceCode.text.includes("<")) return {};
     const options = (context.options[0] ?? {}) as Options;
     const resolver = overlayResolver(context, options);
     const components = new Set(options.components ?? []);
     const ignored = new Set([...(options.ignoreComponents ?? []), ...resolver.ignored]);
     const findings = new WeakMap<ESTree.Node, Finding | null>();
+    const kindCache = new Map<string, Kind>();
+    const derivationsCache = new WeakMap<ESTree.Node, Map<string, ESTree.Node>>();
+    const stateCache = new WeakMap<ESTree.Node, Map<string, string>>();
+    const helpersCache = new WeakMap<ESTree.Node, Map<string, ESTree.Node>>();
+    const awaitsCache = new WeakMap<ESTree.Node, number[]>();
 
     type Kind = "container" | "ignored" | null;
 
@@ -220,12 +226,18 @@ export default defineRule({
       const path = pathOf(element.openingElement.name);
       if (!path) return null;
       const name = path.join(".");
-      if (ignored.has(name)) return "ignored";
-      if (components.has(name) || DISCLOSURE.test(name)) return "container";
-      const canonical = resolver.canonicalName(resolver.current(), path);
-      if (canonical !== null && ignored.has(canonical)) return "ignored";
-      if (canonical !== null && DISCLOSURE.test(canonical)) return "container";
-      return resolver.isOverlay(resolver.current(), path, 0) ? "container" : null;
+      if (kindCache.has(name)) return kindCache.get(name)!;
+      let result: Kind;
+      if (ignored.has(name)) result = "ignored";
+      else if (components.has(name) || DISCLOSURE.test(name)) result = "container";
+      else {
+        const canonical = resolver.canonicalName(resolver.current(), path);
+        if (canonical !== null && ignored.has(canonical)) result = "ignored";
+        else if (canonical !== null && DISCLOSURE.test(canonical)) result = "container";
+        else result = resolver.isOverlay(resolver.current(), path, 0) ? "container" : null;
+      }
+      kindCache.set(name, result);
+      return result;
     }
 
     /** What a conditional is about: the condition and the branches it renders or hides. */
@@ -282,6 +294,7 @@ export default defineRule({
         }
       }
       if (!container) return null;
+      if (opens.length === 0 && handlers.length === 0) return null;
       const containerName = jsxName(container.openingElement.name);
       // In the root next to the popup (`{controlled ? null : <Dialog.Trigger />}`): it doesn't animate out.
       if (!PART_NAME.test(containerName) && hasPart(container)) return null;
@@ -314,7 +327,11 @@ export default defineRule({
           if (setter) openSetters.add(setter);
         }
       }
-      const helpers = helpersIn(component);
+      let helpers = helpersCache.get(component);
+      if (!helpers) {
+        helpers = helpersIn(component);
+        helpersCache.set(component, helpers);
+      }
       const handlerFns = new Set<ESTree.Node>();
       for (const attribute of handlers) {
         const value = unwrap(attributeExpression(attribute));
@@ -344,18 +361,22 @@ export default defineRule({
 
     /** `const` values of a component computed right away (`const item = items.find(…)`, `useMemo`), by name. */
     function derivationsIn(fn: ESTree.Node): Map<string, ESTree.Node> {
-      const out = new Map<string, ESTree.Node>();
+      let out = derivationsCache.get(fn);
+      if (out) return out;
+      out = new Map<string, ESTree.Node>();
       const body = (fn as ESTree.Function).body as ESTree.Node | null;
-      if (body?.type !== "BlockStatement") return out;
-      walk(body, (child) => {
-        if (isFunction(child)) return false;
-        if (child.type !== "VariableDeclarator" || child.id.type !== "Identifier") return;
-        const init = unwrap(child.init as ESTree.Node | null);
-        if (!init || isFunction(init)) return;
-        // `useState`, `usePrevious`, `useDeferredValue` … hold their own value.
-        if (init.type === "CallExpression" && /^use[A-Z]/.test(calleeName(init)) && !DERIVING_HOOK.test(calleeName(init))) return;
-        out.set(child.id.name, init);
-      });
+      if (body?.type === "BlockStatement") {
+        walk(body, (child) => {
+          if (isFunction(child) || child.type === "ReturnStatement" || child.type === "JSXElement" || child.type === "JSXFragment" || child.type === "ExpressionStatement") return false;
+          if (child.type !== "VariableDeclarator" || child.id.type !== "Identifier") return;
+          const init = unwrap(child.init as ESTree.Node | null);
+          if (!init || isFunction(init)) return;
+          // `useState`, `usePrevious`, `useDeferredValue` … hold their own value.
+          if (init.type === "CallExpression" && /^use[A-Z]/.test(calleeName(init)) && !DERIVING_HOOK.test(calleeName(init))) return;
+          out!.set(child.id.name, init);
+        });
+      }
+      derivationsCache.set(fn, out);
       return out;
     }
 
@@ -386,17 +407,21 @@ export default defineRule({
 
     /** `useState` values of a component, each to its setter (`selected` to `setSelected`). */
     function stateIn(fn: ESTree.Node): Map<string, string> {
-      const out = new Map<string, string>();
+      let out = stateCache.get(fn);
+      if (out) return out;
+      out = new Map<string, string>();
       const body = (fn as ESTree.Function).body as ESTree.Node | null;
-      if (body?.type !== "BlockStatement") return out;
-      walk(body, (child) => {
-        if (isFunction(child)) return false;
-        if (child.type !== "VariableDeclarator" || child.id.type !== "ArrayPattern") return;
-        const init = unwrap(child.init as ESTree.Node | null);
-        if (init?.type !== "CallExpression" || !/^use(State|Reducer)$/.test(calleeName(init))) return;
-        const [value, setter] = child.id.elements;
-        if (value?.type === "Identifier" && setter?.type === "Identifier") out.set(value.name, setter.name);
-      });
+      if (body?.type === "BlockStatement") {
+        walk(body, (child) => {
+          if (isFunction(child) || child.type === "ReturnStatement" || child.type === "JSXElement" || child.type === "JSXFragment" || child.type === "ExpressionStatement") return false;
+          if (child.type !== "VariableDeclarator" || child.id.type !== "ArrayPattern") return;
+          const init = unwrap(child.init as ESTree.Node | null);
+          if (init?.type !== "CallExpression" || !/^use(State|Reducer)$/.test(calleeName(init))) return;
+          const [value, setter] = child.id.elements;
+          if (value?.type === "Identifier" && setter?.type === "Identifier") out!.set(value.name, setter.name);
+        });
+      }
+      stateCache.set(fn, out);
       return out;
     }
 
@@ -431,11 +456,19 @@ export default defineRule({
       while (fn && fn !== top && !(isFunction(fn) && fn !== node)) fn = fn.parent as ESTree.Node | undefined;
       const scope = fn ?? top;
       if (scope === node) return `${scope.start}:0`;
+      let ends = awaitsCache.get(scope);
+      if (!ends) {
+        ends = [];
+        walk(scope, (child) => {
+          if (isFunction(child)) return false;
+          if (child.type === "AwaitExpression") ends!.push(child.end);
+        });
+        awaitsCache.set(scope, ends);
+      }
       let awaits = 0;
-      walk(scope, (child) => {
-        if (isFunction(child)) return false;
-        if (child.type === "AwaitExpression" && child.end <= node.start) awaits++;
-      });
+      for (let i = 0; i < ends.length; i++) {
+        if (ends[i]! <= node.start) awaits++;
+      }
       return `${scope.start}:${awaits}`;
     }
 

@@ -29,6 +29,7 @@ interface Options {
  */
 const DEFAULT_OVERLAY_PATTERN =
   "^(Popover|DropdownMenu|Dropdown|Menu|ContextMenu|Menubar|Select|Combobox|Autocomplete|Tooltip|HoverCard|PreviewCard|NavigationMenu)\\.?(Content|SubContent|Popup|Positioner|Viewport|Panel)$";
+const DEFAULT_OVERLAY_REGEX = new RegExp(DEFAULT_OVERLAY_PATTERN);
 const DEFAULT_ROLES = ["menu", "listbox", "tooltip"];
 
 const MOTION_PROPS = new Set(["initial", "animate", "exit", "whileHover", "whileTap", "whileFocus", "whileInView", "whileDrag"]);
@@ -149,7 +150,7 @@ export default defineRule({
   },
   create(context) {
     const options = (context.options[0] ?? {}) as Options;
-    const overlayPattern = new RegExp(options.overlayPattern ?? DEFAULT_OVERLAY_PATTERN);
+    const overlayPattern = options.overlayPattern ? new RegExp(options.overlayPattern) : DEFAULT_OVERLAY_REGEX;
     const overlays = new Set(options.overlays ?? []);
     const roles = options.roles ?? DEFAULT_ROLES;
     const requireVariable = options.requireVariable ?? false;
@@ -158,7 +159,7 @@ export default defineRule({
     const styleAttributes = options.styleAttributes ?? DEFAULT_STYLE_ATTRIBUTES;
     const program = context.sourceCode.ast as unknown as ESTree.Program;
     const styles = new StyleResolver(program);
-    const css = new CssLookup(context);
+    const css = CssLookup.for(context);
     const cssCache = new Map<ESTree.JSXOpeningElement, ElementCss>();
     const cssOf = (opening: ESTree.JSXOpeningElement): ElementCss => {
       let result = cssCache.get(opening);
@@ -192,13 +193,16 @@ export default defineRule({
       const role = expressionOf(attribute(opening, "role"));
       if (role && staticStyleValue(role) !== null && roles.includes(staticStyleValue(role) as string)) return true;
       if (
-        classLiterals(opening).some((literal) =>
-          splitClasses(literal.value).some((token) => token.variants.some((variant) => SIDE_VARIANT.test(variant))),
+        classLiterals(opening).some(
+          (literal) =>
+            literal.value.includes("side") &&
+            splitClasses(literal.value).some((token) => token.variants.some((variant) => SIDE_VARIANT.test(variant))),
         )
       ) {
         return true;
       }
       // Stylesheets: `.menu[data-side="bottom"]`, or `@apply data-[side=bottom]:…`.
+      if (!css.hasDataSide) return false;
       const sheet = cssOf(opening);
       return (
         sheet.selectors.some((selector) => /\[data-side/.test(selector)) ||
