@@ -30,12 +30,17 @@ export const CATEGORY_LABELS: Record<DurationCategory, string> = {
   modal: "Modals, drawers and sheets",
 };
 
+/** Words that name a dropdown list; `popover` names a dropdown that may hold anything. */
+const LIST_WORDS = ["dropdown", "menu", "menubar", "select", "combobox", "listbox", "autocomplete", "command"];
+const LIST_PART = /(^|-)(item|trigger|label|group|separator|icon)(-|$)/;
+const LIST_NAME = new RegExp(`(^|-)(${LIST_WORDS.join("|")})(-|$)`);
+
 /** Checked in this order against kebab-cased names (`DropdownMenuContent` to `dropdown-menu-content`). */
 const NAME_PATTERNS: [DurationCategory, RegExp][] = [
   ["toast", /(^|-)(toast|toaster|snackbar|sonner)(-|$)/],
   ["tooltip", /(^|-)(tooltip|hover-card|hovercard|preview-card)(-|$)/],
   ["modal", /(^|-)(dialog|modal|drawer|sheet|lightbox)(-|$)/],
-  ["dropdown", /(^|-)(dropdown|menu|menubar|select|combobox|popover|listbox|autocomplete|command)(-|$)/],
+  ["dropdown", new RegExp(`(^|-)(${[...LIST_WORDS, "popover"].join("|")})(-|$)`)],
 ];
 
 /** `DropdownMenu.Content` to `dropdown-menu-content`; `.toast > .title` to `toast-title`. */
@@ -59,6 +64,54 @@ export function categoryOfName(name: string): DurationCategory | null {
   const kebab = kebabName(name);
   for (const [category, pattern] of NAME_PATTERNS) if (pattern.test(kebab)) return category;
   return null;
+}
+
+/**
+ * Whether a dropdown name only says "popover" (`PopoverContent`, `.popover .list`), not a list (`PopoverMenu`). A popover
+ * can hold anything, text or a form, so rules about lists need items inside it before it counts.
+ */
+export function isPopoverOnly(name: string): boolean {
+  const kebab = kebabName(name);
+  // `MenuItemPopover`: the list word names an item it belongs to, not a list.
+  if (!/(^|-)popover(-|$)/.test(kebab)) return false;
+  if (!LIST_NAME.test(kebab)) return true;
+  // `menu-item-popover` belongs to an item; `popover-menu-item` is an item in a popover.
+  const part = kebab.search(LIST_PART);
+  return part !== -1 && kebab.lastIndexOf("popover") > part;
+}
+
+/** Parts of a list that may hold a popover of their own (`MenuItemHelp`, `.menu-item`), not the list itself. */
+export function isListPart(name: string): boolean {
+  // `FormItem`, `InputGroup`, `<label>` aren't parts of a list; `MenuItem`, `.select-trigger` are.
+  const kebab = kebabName(name);
+  return LIST_PART.test(kebab) && LIST_NAME.test(kebab);
+}
+
+/** One name around a scrolling element, innermost first: its kind, and whether it names a part of a list (`.menu-item`). */
+export interface DropdownLink {
+  kind: "list" | "popover" | "other" | null;
+  part: boolean;
+}
+
+/**
+ * Whether a scrolling element is a dropdown list, from the names around it, innermost first. The nearest kind decides,
+ * but a popover can hold anything: inside a list (`function ComboboxContent()`, `.menu { .popover {…} }`) it is that
+ * list; a list part between them (`<Menu.Item>`, `.menu-item`), or one in its own name (`MenuItemPopover`), ends the
+ * search, since the popover then belongs to that item. `"popover"`: a popover outside any list, which needs items to count.
+ */
+export function resolveDropdownKind(links: Iterable<DropdownLink>): "list" | "popover" | null {
+  let popover = false;
+  for (const { kind, part } of links) {
+    if (kind === "popover") {
+      if (part) return "popover";
+      popover = true;
+      continue;
+    }
+    if (popover && part) return "popover";
+    if (kind === "list") return "list";
+    if (kind === "other") return popover ? "popover" : null;
+  }
+  return popover ? "popover" : null;
 }
 
 export function categoryOfRole(role: string): DurationCategory | null {

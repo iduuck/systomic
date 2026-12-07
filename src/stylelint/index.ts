@@ -11,6 +11,9 @@ import {
   type AnimationCascade,
   animationCascade,
   categoryOfName,
+  isListPart,
+  resolveDropdownKind,
+  isPopoverOnly,
   durationsOf,
   kebabName,
   formatMs,
@@ -399,8 +402,13 @@ const dropdownScrollPadding: Rule = (primary) => (root, result) => {
   if (!validateOptions(result, DROPDOWN_SCROLL_PADDING, { actual: primary })) return;
   root.walkRules((rule) => {
     const selectors = [rule.selector, ...selectorsOf(rule)];
-    const category = selectors.map((selector) => categoryOfName(kebabName(selector))).find((found) => found !== null);
-    if (category !== "dropdown") return;
+    // CSS doesn't show whether a popover lists items, so only a list counts (`.menu { .popover {…} }`), not a popover alone.
+    const links = selectors.map((selector) => {
+      const category = categoryOfName(kebabName(selector));
+      const kind = category === null ? null : category !== "dropdown" ? "other" : isPopoverOnly(selector) ? "popover" : "list";
+      return { kind, part: isListPart(selector) } as const;
+    });
+    if (resolveDropdownKind(links) !== "list") return;
     let scrolls = false;
     let scrollPadding = false;
     let padding: { found: string; replacement: string } | null = null;
