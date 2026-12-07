@@ -464,14 +464,17 @@ interface BenchReport {
 }
 
 function runOxlint(dir: string, threads?: number) {
-  const args = ["--debug=timings", "--silent", "-c", path.join(dir, ".oxlintrc.json"), path.join(dir, "src")];
+  // Force `-f default` so `--debug=timings` prints the timing table even when `GITHUB_ACTIONS=true`.
+  const args = ["-f", "default", "--debug=timings", "--silent", "-c", path.join(dir, ".oxlintrc.json"), path.join(dir, "src")];
   if (threads) args.push(`--threads=${threads}`);
   const start = performance.now();
   let output = "";
+  let exitStatus = 0;
   try {
     output = execFileSync(oxlintBin, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   } catch (err: any) {
-    output = (err.stdout ?? "") + "\n" + (err.stderr ?? "");
+    exitStatus = typeof err?.status === "number" ? err.status : 1;
+    output = `${err?.stdout ?? ""}\n${err?.stderr ?? ""}`;
   }
   const wallMs = performance.now() - start;
 
@@ -486,14 +489,18 @@ function runOxlint(dir: string, threads?: number) {
       });
     }
   }
-  const totalMatch = /JS plugin runtime:\s*\n\s*Total:\s*([\d.]+)ms\s*\n\s*Rule callbacks:\s*([\d.]+)ms\s*\n\s*Shared overhead:\s*([\d.]+)ms/.exec(output);
+  const toMs = (value: string, unit: string) => (unit === "s" ? Number(value) * 1000 : Number(value));
+  const totalMatch = /JS plugin runtime:\s*\n\s*Total:\s*([\d.]+)(ms|s)\s*\n\s*Rule callbacks:\s*([\d.]+)(ms|s)\s*\n\s*Shared overhead:\s*([\d.]+)(ms|s)/.exec(output);
   const finishedMatch = /Finished in ([\d.]+)(ms|s) on (\d+) files/.exec(output);
+  if (timings.length === 0 || !totalMatch || !finishedMatch) {
+    throw new Error(`oxlint benchmark run failed (exit ${exitStatus}) without timing records:\n${output.trim()}`);
+  }
   return {
     wallMs,
-    files: finishedMatch ? Number(finishedMatch[3]) : 0,
-    jsTotalMs: totalMatch ? Number(totalMatch[1]) : 0,
-    ruleCallbacksMs: totalMatch ? Number(totalMatch[2]) : 0,
-    sharedOverheadMs: totalMatch ? Number(totalMatch[3]) : 0,
+    files: Number(finishedMatch[3]),
+    jsTotalMs: toMs(totalMatch[1]!, totalMatch[2]!),
+    ruleCallbacksMs: toMs(totalMatch[3]!, totalMatch[4]!),
+    sharedOverheadMs: toMs(totalMatch[5]!, totalMatch[6]!),
     timings,
   };
 }

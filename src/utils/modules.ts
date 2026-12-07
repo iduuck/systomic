@@ -36,7 +36,15 @@ export interface ResolveSettings {
 
 const moduleCache = new Map<string, { mtimeMs: number; checkedAt: number; module: ParsedModule | null }>();
 const STAT_TTL_MS = 200;
+const RESOLVE_TTL_MS = 500;
 const PARSEABLE_FILE = /\.(m|c)?[jt]sx?$/;
+
+/** Bumped whenever a cached module is reloaded after changing on disk, invalidating cross-file derived caches. */
+let moduleEpoch = 0;
+
+export function currentModuleEpoch(): number {
+  return moduleEpoch;
+}
 
 export function loadModule(file: string): ParsedModule | null {
   if (!PARSEABLE_FILE.test(file)) return null;
@@ -47,6 +55,10 @@ export function loadModule(file: string): ParsedModule | null {
   try {
     mtimeMs = statSync(file).mtimeMs;
   } catch {
+    if (cached) {
+      moduleCache.delete(file);
+      moduleEpoch++;
+    }
     return null;
   }
   if (cached && cached.mtimeMs === mtimeMs) {
@@ -61,19 +73,21 @@ export function loadModule(file: string): ParsedModule | null {
   } catch {
     module = null;
   }
+  if (cached) moduleEpoch++;
   moduleCache.set(file, { mtimeMs, checkedAt: now, module });
   return module;
 }
 
 const rootCache = new Map<string, string>();
-const extensionCache = new Map<string, string | null>();
-const resolveImportCache = new Map<string, string | null>();
+const extensionCache = new Map<string, { value: string | null; checkedAt: number }>();
+const resolveImportCache = new Map<string, { value: string | null; checkedAt: number }>();
 const settingsKeyCache = new WeakMap<ResolveSettings, string>();
 
 export function settingsKey(settings: ResolveSettings): string {
   let key = settingsKeyCache.get(settings);
   if (key !== undefined) return key;
-  const alias = settings.alias ? Object.entries(settings.alias).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)) : null;
+  // Preserve alias order: resolveImport matches prefixes in insertion order.
+  const alias = settings.alias ? Object.entries(settings.alias) : null;
   const packages = settings.packages ?? null;
   const conditions = settings.conditions ?? null;
   key = JSON.stringify([alias, packages, conditions]);
@@ -107,7 +121,9 @@ export function packageRoot(dir: string): string {
 }
 
 function withExtension(base: string): string | null {
-  if (extensionCache.has(base)) return extensionCache.get(base) ?? null;
+  const now = Date.now();
+  const hit = extensionCache.get(base);
+  if (hit && now - hit.checkedAt < RESOLVE_TTL_MS) return hit.value;
   const stem = base.replace(JS_EXTENSION, "");
   const candidates = [
     ...(stem !== base ? TS_SIBLINGS.map((ext) => stem + ext) : []),
@@ -126,40 +142,44 @@ function withExtension(base: string): string | null {
       // try next
     }
   }
-  extensionCache.set(base, found);
+  extensionCache.set(base, { value: found, checkedAt: now });
   return found;
 }
 
 /** Resolve a relative, aliased or package import to a file. */
 export function resolveImport(fromFile: string, specifier: string, settings: ResolveSettings): string | null {
   const dir = path.dirname(fromFile);
+  const now = Date.now();
   if (specifier.startsWith("./") || specifier.startsWith("../")) {
     const key = `rel\0${dir}\0${specifier}`;
-    if (resolveImportCache.has(key)) return resolveImportCache.get(key) ?? null;
+    const hit = resolveImportCache.get(key);
+    if (hit && now - hit.checkedAt < RESOLVE_TTL_MS) return hit.value;
     const resolved = withExtension(path.resolve(dir, specifier));
-    resolveImportCache.set(key, resolved);
+    resolveImportCache.set(key, { value: resolved, checkedAt: now });
     return resolved;
   }
-  const root = packageRoot(dir);
-  const key = `pkg\0${root}\0${specifier}\0${settingsKey(settings)}`;
-  if (resolveImportCache.has(key)) return resolveImportCache.get(key) ?? null;
-  let resolved: string | null = null;
   const alias = settings.alias ?? { "@/": "src/" };
-  let matchedAlias = false;
   for (const [prefix, target] of Object.entries(alias)) {
     if (specifier.startsWith(prefix)) {
-      resolved = withExtension(path.resolve(root, target, specifier.slice(prefix.length)));
-      matchedAlias = true;
-      break;
+      const root = packageRoot(dir);
+      const key = `alias\0${root}\0${specifier}\0${settingsKey(settings)}`;
+      const hit = resolveImportCache.get(key);
+      if (hit && now - hit.checkedAt < RESOLVE_TTL_MS) return hit.value;
+      const resolved = withExtension(path.resolve(root, target, specifier.slice(prefix.length)));
+      resolveImportCache.set(key, { value: resolved, checkedAt: now });
+      return resolved;
     }
   }
-  if (!matchedAlias) {
-    const parsed = splitSpecifier(specifier);
-    if (parsed && followsPackage(parsed.name, settings.packages)) {
-      resolved = resolvePackage(fromFile, specifier, withExtension, settings.conditions);
-    }
+  // Include importing directory so nested node_modules under the same package root resolve independently.
+  const key = `pkg\0${dir}\0${specifier}\0${settingsKey(settings)}`;
+  const hit = resolveImportCache.get(key);
+  if (hit && now - hit.checkedAt < RESOLVE_TTL_MS) return hit.value;
+  let resolved: string | null = null;
+  const parsed = splitSpecifier(specifier);
+  if (parsed && followsPackage(parsed.name, settings.packages)) {
+    resolved = resolvePackage(fromFile, specifier, withExtension, settings.conditions);
   }
-  resolveImportCache.set(key, resolved);
+  resolveImportCache.set(key, { value: resolved, checkedAt: now });
   return resolved;
 }
 
@@ -312,7 +332,7 @@ export function findExport(
   let cacheKey = "";
   let modCache: Map<string, Found | null> | undefined;
   if (canCache) {
-    cacheKey = `${name}\0${settingsKey(settings)}`;
+    cacheKey = `${moduleEpoch}\0${name}\0${settingsKey(settings)}`;
     modCache = exportResultCache.get(module);
     if (modCache?.has(cacheKey)) return modCache.get(cacheKey) ?? null;
   }

@@ -62,7 +62,8 @@ export interface Sheet {
 const CSS_MODULE = /\.module\.(css|scss)$/;
 const STYLESHEET = /\.(css|scss)$/;
 const sheetCache = new Map<string, { mtimeMs: number; sheet: Sheet | null }>();
-const globCache = new Map<string, string[]>();
+const globCache = new Map<string, { files: string[]; checkedAt: number }>();
+const GLOB_TTL_MS = 500;
 const classPatternCache = new Map<string, RegExp>();
 
 const EMPTY_ELEMENT_CSS: ElementCss = Object.freeze({
@@ -85,12 +86,12 @@ function classPattern(name: string): RegExp {
 
 function resolveGlob(root: string, pattern: string): string[] {
   const key = `${root}\0${pattern}`;
-  let matches = globCache.get(key);
-  if (!matches) {
-    matches = globSync(pattern, { cwd: root }).map((match) => path.resolve(root, match));
-    globCache.set(key, matches);
-  }
-  return matches;
+  const now = Date.now();
+  const cached = globCache.get(key);
+  if (cached && now - cached.checkedAt < GLOB_TTL_MS) return cached.files;
+  const files = globSync(pattern, { cwd: root }).map((match) => path.resolve(root, match));
+  globCache.set(key, { files, checkedAt: now });
+  return files;
 }
 
 /** Tailwind v4 `@utility touch-hitbox { … }` as the class it defines (`.touch-hitbox`); `null` for functional utilities (`tab-*`). */
@@ -485,11 +486,9 @@ export class CssLookup {
       moduleClasses: moduleClasses ?? [],
     };
     const animationNames = new Set<string>();
-    const sheets = new Set<Sheet>();
     /** Cascade order: the stylesheet's rank, then the source position within it. */
     const order = (file: string, offset: number) => (this.ranks.get(file) ?? this.ranks.size) * 2 ** 32 + offset;
     for (const { sheet, name, fromModule } of lookups) {
-      sheets.add(sheet);
       const rules = sheet.byClass.get(name);
       if (!rules) continue;
       const pattern = classPattern(name);
@@ -521,7 +520,9 @@ export class CssLookup {
       }
     }
     if (animationNames.size > 0) {
-      for (const sheet of sheets) {
+      // Keyframes may live in a different stylesheet from the rule referencing them.
+      for (const sheet of this.sheets.values()) {
+        if (!sheet) continue;
         for (const name of animationNames) {
           const kf = sheet.keyframes.get(name);
           if (kf) result.keyframes.push(...kf);

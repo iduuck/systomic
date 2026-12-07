@@ -31,6 +31,13 @@ ruleTester.run("focus-visible (references)", focusVisible, {
       output: `const v = cva("focus-visible:ring-2");\n<><b className={v()} /><i className={v()} /></>`,
       errors: 1,
     },
+    {
+      // Local declaration inside a switch case shadows outer bindings and still resolves.
+      filename,
+      code: `const ring = "p-2";\nfunction C({ kind }: { kind: string }) { switch (kind) { case "button": const ring = "focus:ring-2"; return <button className={ring} />; default: return null; } }`,
+      output: `const ring = "p-2";\nfunction C({ kind }: { kind: string }) { switch (kind) { case "button": const ring = "focus-visible:ring-2"; return <button className={ring} />; default: return null; } }`,
+      errors: 1,
+    },
   ],
 });
 

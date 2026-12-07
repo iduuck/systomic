@@ -1,7 +1,7 @@
 import type { Context, ESTree } from "@oxlint/plugins";
 import { currentModule, resolveSettings } from "./classes.ts";
 import { componentHasTag } from "./components.ts";
-import { findDeclaration, type ParsedModule, type ResolveSettings, settingsKey } from "./modules.ts";
+import { currentModuleEpoch, findDeclaration, type ParsedModule, type ResolveSettings, settingsKey } from "./modules.ts";
 
 /**
  * Which elements are overlays (dialogs, sheets, popovers, menus …), decided by where they come from:
@@ -532,7 +532,7 @@ export function overlayResolver(context: Context, options: OverlayOptions = {}):
     if (extra.has(name) || userPattern?.test(name)) return true;
     const [root, ...members] = path as [string, ...string[]];
     if (!/^[A-Z]/.test(root) && members.length === 0) return false;
-    const key = `${configKey}\0${name}\0${depth}`;
+    const key = `${currentModuleEpoch()}\0${configKey}\0${name}\0${depth}`;
     let modCache = sharedOverlayCache.get(from);
     const cached = modCache?.get(key);
     if (cached !== undefined) return cached;

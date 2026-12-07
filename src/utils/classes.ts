@@ -168,23 +168,24 @@ interface Walk {
 }
 
 const MAX_DEPTH = 8;
-const currentModules = new Map<string, ParsedModule>();
+const currentModules = new WeakMap<ESTree.Program, ParsedModule>();
 
-/** The linted file as a `ParsedModule`, for module-level lookups. */
+/** The linted file as a `ParsedModule`, scoped to one lint pass (AST identity). */
 export function currentModule(context: Context): ParsedModule {
-  const cached = currentModules.get(context.filename);
-  if (cached && cached.text === context.sourceCode.text) return cached;
-  let comments: ParsedModule["comments"] | undefined;
   const { sourceCode } = context;
+  const program = sourceCode.ast as unknown as ESTree.Program;
+  const cached = currentModules.get(program);
+  if (cached) return cached;
+  let comments: ParsedModule["comments"] | undefined;
   const module: ParsedModule = {
     file: context.filename,
     text: sourceCode.text,
-    program: sourceCode.ast as unknown as ESTree.Program,
+    program,
     get comments() {
       return (comments ??= sourceCode.getAllComments());
     },
   };
-  currentModules.set(context.filename, module);
+  currentModules.set(program, module);
   return module;
 }
 
@@ -246,22 +247,32 @@ function resolveName(walk: Walk, identifier: ESTree.IdentifierReference): Target
     return found ? targetOfFound(found, current) : null;
   }
   // Walk enclosing lexical scopes via parent pointers (avoids constructing ESLint's full ScopeManager).
+  const findInStatements = (statements: ESTree.Statement[]): Target | null | undefined => {
+    for (const stmt of statements) {
+      if (stmt.type === "VariableDeclaration") {
+        for (const declarator of stmt.declarations) {
+          if (declarator.id.type === "Identifier" && declarator.id.name === name) {
+            return stmt.kind === "const" && declarator.init ? { node: declarator.init, module: null } : null;
+          }
+          if (declarator.id.type !== "Identifier" && patternHasName(declarator.id as ESTree.Node, name)) return null;
+        }
+      } else if (stmt.type === "FunctionDeclaration" && stmt.id?.name === name) {
+        return { node: stmt, module: null };
+      } else if (stmt.type === "ClassDeclaration" && stmt.id?.name === name) {
+        return null;
+      }
+    }
+    return undefined;
+  };
   let cursor = (identifier as ESTree.Node).parent as ESTree.Node | undefined;
   while (cursor) {
     if (cursor.type === "BlockStatement") {
-      for (const stmt of cursor.body) {
-        if (stmt.type === "VariableDeclaration") {
-          for (const declarator of stmt.declarations) {
-            if (declarator.id.type === "Identifier" && declarator.id.name === name) {
-              return stmt.kind === "const" && declarator.init ? { node: declarator.init, module: null } : null;
-            }
-            if (declarator.id.type !== "Identifier" && patternHasName(declarator.id as ESTree.Node, name)) return null;
-          }
-        } else if (stmt.type === "FunctionDeclaration" && stmt.id?.name === name) {
-          return { node: stmt, module: null };
-        } else if (stmt.type === "ClassDeclaration" && stmt.id?.name === name) {
-          return null;
-        }
+      const hit = findInStatements(cursor.body);
+      if (hit !== undefined) return hit;
+    } else if (cursor.type === "SwitchStatement") {
+      for (const switchCase of cursor.cases) {
+        const hit = findInStatements(switchCase.consequent);
+        if (hit !== undefined) return hit;
       }
     } else if (
       cursor.type === "FunctionDeclaration" ||

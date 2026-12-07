@@ -1,7 +1,7 @@
 import { defineRule, type ESTree } from "@oxlint/plugins";
 import { currentModule, resolveSettings } from "../utils/classes.ts";
 import { componentTagValues } from "../utils/components.ts";
-import { findDeclaration, type ParsedModule, type ResolveSettings, settingsKey } from "../utils/modules.ts";
+import { currentModuleEpoch, findDeclaration, type ParsedModule, type ResolveSettings, settingsKey } from "../utils/modules.ts";
 
 /**
  * A required part, or a list of alternatives (`["DialogContent", "DialogPopup"]`).
@@ -220,8 +220,9 @@ export default defineRule({
     /** Names of JSX elements a component declared in `found.module` renders (mapped through that module's imports). */
     function renderedBy(componentModule: ParsedModule, node: ESTree.Node, depth: number, out: Set<string>, seen: Set<ESTree.Node>) {
       if (depth === 1) {
+        const cacheKey = `${currentModuleEpoch()}\0${sKey}`;
         let bySettings = renderedByCache.get(node);
-        let cached = bySettings?.get(sKey);
+        let cached = bySettings?.get(cacheKey);
         if (!cached) {
           cached = new Set<string>();
           renderedByUncached(componentModule, node, 1, cached, new Set());
@@ -229,7 +230,7 @@ export default defineRule({
             bySettings = new Map();
             renderedByCache.set(node, bySettings);
           }
-          bySettings.set(sKey, cached);
+          bySettings.set(cacheKey, cached);
         }
         for (const name of cached) out.add(name);
         return;
@@ -337,7 +338,15 @@ export default defineRule({
             for (const el of node.elements) if (el) visitNode(el as ESTree.Node, inAttr);
             return;
           case "CallExpression":
+            visitNode(node.callee as ESTree.Node, inAttr);
             for (const arg of node.arguments) visitNode(arg as ESTree.Node, inAttr);
+            return;
+          case "MemberExpression":
+            visitNode(node.object as ESTree.Node, inAttr);
+            if (node.computed) visitNode(node.property as ESTree.Node, inAttr);
+            return;
+          case "ChainExpression":
+            visitNode(node.expression as ESTree.Node, inAttr);
             return;
           case "ArrowFunctionExpression":
           case "FunctionExpression":

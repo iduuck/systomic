@@ -60,6 +60,8 @@ ruleTester.run("required-parts", rule, {
     // Lowercase parts on their own are elements, not props.
     { options: [{ parts: { Form: ["label", "input"] } }], code: `<Form><label>Name</label><input /></Form>` },
     { options: [{ parts: { Fieldset: [["legend", "label"]] } }], code: `<Fieldset><legend>Name</legend></Fieldset>` },
+    // Parts inside the callee expression of a call (e.g. an inline array mapped over).
+    { options, code: `<Dialog>{[<DialogContent key="content" />].map((part) => part)}</Dialog>` },
   ],
   invalid: [
     {
