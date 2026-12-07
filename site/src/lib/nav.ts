@@ -18,6 +18,8 @@ export const nav: NavSection[] = [
       { title: "Introduction", href: "/" },
       { title: "Installation", href: "/installation" },
       { title: "Configuration", href: "/configuration" },
+      { title: "API reference", href: "/api" },
+      { title: "CLI usage", href: "/cli" },
     ],
   },
   {

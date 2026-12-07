@@ -1,4 +1,5 @@
 ---
+import { canonicalPath } from "../lib/paths";
 import "../styles/global.css";
 import Sidebar from "../components/Sidebar.astro";
 import Search from "../components/Search.astro";
@@ -17,7 +18,7 @@ interface Props {
 
 const { title, description = "Oxlint rules that turn your design system into fixed rules.", wide = false } =
   Astro.props;
-const current = Astro.url.pathname.replace(/\/$/, "") || "/";
+const current = canonicalPath(Astro.url.pathname);
 ---
 
 <!doctype html>

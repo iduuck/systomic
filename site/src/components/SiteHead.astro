@@ -1,5 +1,7 @@
 ---
+import { canonicalPath } from "../lib/paths";
 // Shared <head> contents for every page layout.
+import { structuredData, PRODUCT_TERM } from "../lib/identity";
 import { markdownHref } from "../lib/markdown";
 // Same file global.css loads via allo-font, so Vite gives both one hashed URL.
 import alloFont from "allo-font/fonts/webfonts/AlloVariable.woff2?url";
@@ -10,9 +12,9 @@ interface Props {
 }
 
 const { title, description } = Astro.props;
-const current = Astro.url.pathname.replace(/\/$/, "") || "/";
+const current = canonicalPath(Astro.url.pathname);
 const markdownUrl = markdownHref(current);
-const pageTitle = current === "/" ? "systomic" : `${title} · systomic`;
+const pageTitle = current === "/" ? "systomic · Design system lint rules for Oxlint and Stylelint" : `${title} · systomic`;
 // Social previews need absolute URLs; the site URL comes from astro.config (site).
 const pageUrl = new URL(current, Astro.site).href;
 const ogImage = new URL("/og.png", Astro.site).href;
@@ -37,7 +39,13 @@ const ogImage = new URL("/og.png", Astro.site).href;
 <meta property="og:image:height" content="630" />
 <meta property="og:image:alt" content="oxlint src/ reports three systomic findings, then none: Ship it with systom(ic)." />
 <meta name="twitter:card" content="summary_large_image" />
-<link rel="alternate" type="text/markdown" href={markdownUrl} title="Markdown" />
+{current !== "/404" && <link rel="alternate" type="text/markdown" href={markdownUrl} title="Markdown" />}
+<link rel="describedby" href="/llms.txt" type="text/plain" />
+{current === "/404" && <meta name="robots" content="noindex" />}
+{current === "/" && <>
+  <meta name="keywords" content={`${PRODUCT_TERM}, Oxlint plugin, Stylelint plugin`} />
+  <script type="application/ld+json" set:html={JSON.stringify(structuredData).replace(/</g, "\\u003c")} />
+</>}
 <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />
 <meta name="theme-color" content="#fafafb" media="(prefers-color-scheme: light)" />
 <meta name="theme-color" content="#111114" media="(prefers-color-scheme: dark)" />
