@@ -4,6 +4,7 @@ name: Release
 # - pending changesets in .changeset/: open or update the "Version Packages" PR (bumps package.json, writes CHANGELOG.md);
 # - no pending changesets (e.g. that PR was just merged): run `pnpm release`, which publishes the version to npm if it
 #   isn't there yet, then the action pushes the `v<version>` tag and creates the GitHub release.
+# The prerelease job publishes an alpha of the next version for every push with pending changesets (scripts/prerelease.ts).
 on:
   push:
     branches: [main]
@@ -35,3 +36,17 @@ jobs:
           publish-script: pnpm release
           commit-message: "chore: release"
           pr-title: "chore: release"
+
+  prerelease:
+    name: Prerelease
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm release:alpha
