@@ -86,18 +86,27 @@ function stylexSheets(program: ESTree.Program, imports: StylexImports): Map<stri
   return sheets;
 }
 
+const EMPTY_SHEETS = new Map<string, ESTree.ObjectExpression>();
+const programStylexCache = new WeakMap<ESTree.Program, { imports: StylexImports; sheets: Map<string, ESTree.ObjectExpression>; usesStylex: boolean }>();
+
 /** Per-file lookup of style objects. Create once per file. */
 export class StyleResolver {
   readonly imports: StylexImports;
+  readonly usesStylex: boolean;
   private readonly sheets: Map<string, ESTree.ObjectExpression>;
 
   constructor(program: ESTree.Program) {
-    this.imports = stylexImports(program);
-    this.sheets = stylexSheets(program, this.imports);
-  }
-
-  get usesStylex(): boolean {
-    return this.imports.namespaces.size + this.imports.create.size + this.imports.props.size > 0;
+    let cached = programStylexCache.get(program);
+    if (!cached) {
+      const imports = stylexImports(program);
+      const usesStylex = imports.namespaces.size + imports.create.size + imports.props.size > 0;
+      const sheets = usesStylex ? stylexSheets(program, imports) : EMPTY_SHEETS;
+      cached = { imports, sheets, usesStylex };
+      programStylexCache.set(program, cached);
+    }
+    this.imports = cached.imports;
+    this.sheets = cached.sheets;
+    this.usesStylex = cached.usesStylex;
   }
 
   /**

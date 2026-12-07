@@ -1,6 +1,6 @@
 import type { Policy } from "./annotations.ts";
 import { commentAbove, policyAbove } from "./annotations.ts";
-import { findDeclaration, type ParsedModule, type ResolveSettings } from "./modules.ts";
+import { findDeclaration, type ParsedModule, type ResolveSettings, settingsKey } from "./modules.ts";
 
 export interface ResolvedPolicy {
   policy: Policy;
@@ -8,26 +8,60 @@ export interface ResolvedPolicy {
   file: string;
 }
 
+const policyCache = new WeakMap<ParsedModule, Map<string, ResolvedPolicy | null>>();
+const tagBoolCache = new WeakMap<ParsedModule, Map<string, boolean>>();
+const tagValuesCache = new WeakMap<ParsedModule, Map<string, { values: string[]; file: string } | null>>();
+const tagHasRegexCache = new Map<string, RegExp>();
+const tagValuesRegexCache = new Map<string, RegExp>();
+
 /** `@systomic-allow` policy of a component used in `current`, declared locally or imported. */
 export function policyOfComponent(current: ParsedModule, local: string, settings: ResolveSettings): ResolvedPolicy | null {
+  const key = `${local}\0${settingsKey(settings)}`;
+  let cache = policyCache.get(current);
+  if (cache?.has(key)) return cache.get(key) ?? null;
+  let result: ResolvedPolicy | null = null;
   const found = findDeclaration(current, local, settings);
-  if (!found) return null;
-  for (const anchor of found.anchors) {
-    const policy = policyAbove(found.module.text, found.module.comments, anchor);
-    if (policy) return { policy, file: found.module.file };
+  if (found) {
+    for (const anchor of found.anchors) {
+      const policy = policyAbove(found.module.text, found.module.comments, anchor);
+      if (policy) {
+        result = { policy, file: found.module.file };
+        break;
+      }
+    }
   }
-  return null;
+  if (!cache) {
+    cache = new Map();
+    policyCache.set(current, cache);
+  }
+  cache.set(key, result);
+  return result;
 }
 
 /** Whether a component used in `current` carries a tag like `@systomic-overlay` in the comment above its declaration. */
 export function componentHasTag(current: ParsedModule, local: string, tag: string, settings: ResolveSettings): boolean {
+  const key = `${local}\0${tag}\0${settingsKey(settings)}`;
+  let cache = tagBoolCache.get(current);
+  if (cache?.has(key)) return cache.get(key)!;
+  let result = false;
   const found = findDeclaration(current, local, settings);
-  if (!found) return false;
-  const pattern = new RegExp(`${tag.replace(/[-]/g, "\\-")}(?![\\w-])`);
-  return found.anchors.some((anchor) => {
-    const comment = commentAbove(found.module.text, found.module.comments, anchor);
-    return comment !== null && pattern.test(comment);
-  });
+  if (found) {
+    let pattern = tagHasRegexCache.get(tag);
+    if (!pattern) {
+      pattern = new RegExp(`${tag.replace(/[-]/g, "\\-")}(?![\\w-])`);
+      tagHasRegexCache.set(tag, pattern);
+    }
+    result = found.anchors.some((anchor) => {
+      const comment = commentAbove(found.module.text, found.module.comments, anchor);
+      return comment !== null && pattern!.test(comment);
+    });
+  }
+  if (!cache) {
+    cache = new Map();
+    tagBoolCache.set(current, cache);
+  }
+  cache.set(key, result);
+  return result;
 }
 
 /**
@@ -40,20 +74,37 @@ export function componentTagValues(
   tag: string,
   settings: ResolveSettings,
 ): { values: string[]; file: string } | null {
+  const key = `${local}\0${tag}\0${settingsKey(settings)}`;
+  let cache = tagValuesCache.get(current);
+  if (cache?.has(key)) return cache.get(key) ?? null;
+  let result: { values: string[]; file: string } | null = null;
   const found = findDeclaration(current, local, settings);
-  if (!found) return null;
-  const pattern = new RegExp(`${tag.replace(/[-]/g, "\\-")}(?![\\w-])([^\\n]*)`, "g");
-  for (const anchor of found.anchors) {
-    const comment = commentAbove(found.module.text, found.module.comments, anchor);
-    if (comment === null) continue;
-    const values = [...comment.matchAll(pattern)].flatMap((match) =>
-      (match[1] ?? "")
-        .replace(/\*\/.*$/, "")
-        .replace(/^\s*\*?/, "")
-        .split(/[\s,]+/)
-        .filter(Boolean),
-    );
-    if (values.length > 0) return { values, file: found.module.file };
+  if (found) {
+    let pattern = tagValuesRegexCache.get(tag);
+    if (!pattern) {
+      pattern = new RegExp(`${tag.replace(/[-]/g, "\\-")}(?![\\w-])([^\\n]*)`, "g");
+      tagValuesRegexCache.set(tag, pattern);
+    }
+    for (const anchor of found.anchors) {
+      const comment = commentAbove(found.module.text, found.module.comments, anchor);
+      if (comment === null) continue;
+      const values = [...comment.matchAll(pattern)].flatMap((match) =>
+        (match[1] ?? "")
+          .replace(/\*\/.*$/, "")
+          .replace(/^\s*\*?/, "")
+          .split(/[\s,]+/)
+          .filter(Boolean),
+      );
+      if (values.length > 0) {
+        result = { values, file: found.module.file };
+        break;
+      }
+    }
   }
-  return null;
+  if (!cache) {
+    cache = new Map();
+    tagValuesCache.set(current, cache);
+  }
+  cache.set(key, result);
+  return result;
 }

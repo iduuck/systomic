@@ -2,10 +2,10 @@ import path from "node:path";
 import { defineRule, type ESTree } from "@oxlint/plugins";
 import { allowsAll, describePolicy, forbidsProp, policyMatcher, type PropPolicy } from "../utils/annotations.ts";
 import { classMatcher, styleMatcher } from "../utils/class-groups.ts";
-import { classLoc, classLiteralsOfAttribute, DEFAULT_ATTRIBUTES, DEFAULT_CALLEES, splitClasses } from "../utils/classes.ts";
+import { classLoc, classLiteralsOfAttribute, currentModule, DEFAULT_ATTRIBUTES, DEFAULT_CALLEES, resolveSettings, splitClasses } from "../utils/classes.ts";
 import { policyOfComponent } from "../utils/components.ts";
 import { CssLookup } from "../utils/css.ts";
-import type { ParsedModule, ResolveSettings } from "../utils/modules.ts";
+import type { ParsedModule } from "../utils/modules.ts";
 import { DEFAULT_STYLE_ATTRIBUTES, isStylexProps, StyleResolver, styleEntries } from "../utils/styles.ts";
 
 interface Options {
@@ -63,20 +63,12 @@ export default defineRule({
     const callees = options.callees ?? DEFAULT_CALLEES;
     const styleAttributes = options.styleAttributes ?? DEFAULT_STYLE_ATTRIBUTES;
     const styles = new StyleResolver(context.sourceCode.ast as unknown as ESTree.Program);
-    const css = new CssLookup(context);
-    const settings = ((context.settings as Record<string, unknown>).systomic ?? {}) as ResolveSettings;
+    const css = CssLookup.for(context);
+    const settings = resolveSettings(context);
     const cwd = context.cwd;
 
     let current: ParsedModule | null = null;
-    const getCurrent = (): ParsedModule => {
-      current ??= {
-        file: context.filename,
-        text: context.sourceCode.text,
-        program: context.sourceCode.ast as unknown as ESTree.Program,
-        comments: context.sourceCode.getAllComments(),
-      };
-      return current;
-    };
+    const getCurrent = (): ParsedModule => (current ??= currentModule(context));
 
     /**
      * Report style declarations the policy doesn't allow. Inline objects are reported on the declaration,
