@@ -4,23 +4,23 @@ name: Release
 # - pending changesets in .changeset/: open or update the "Version Packages" PR (bumps package.json, writes CHANGELOG.md);
 # - no pending changesets (e.g. that PR was just merged): run `pnpm release`, which publishes the version to npm if it
 #   isn't there yet, then the action pushes the `v<version>` tag and creates the GitHub release.
-# The prerelease job publishes an alpha of the next version for every push with pending changesets (scripts/prerelease.ts).
+# The prerelease job publishes an alpha of the next version whenever a push with pending changesets changes the
+# published plugin itself (scripts/prerelease.ts). Rapid merges cancel any in-progress prerelease so only the latest
+# build runs; kept in this workflow so npm trusted publishing (OIDC) stays bound to release.yml.
 on:
   push:
     branches: [main]
 
-concurrency:
-  group: release
-  cancel-in-progress: false
-
-permissions:
-  contents: write # version commit, tags, GitHub releases
-  pull-requests: write # the "Version Packages" PR
-  id-token: write # npm trusted publishing (OIDC), no npm token stored in the repo
-
 jobs:
   release:
     name: Release
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write # version commit, tags, GitHub releases
+      pull-requests: write # the "Version Packages" PR
+      id-token: write # npm trusted publishing (OIDC), no npm token stored in the repo
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -37,9 +37,65 @@ jobs:
           commit-message: "chore: release"
           pr-title: "chore: release"
 
+  prerelease-check:
+    name: Check plugin changes
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: check
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          pending=$(find .changeset -maxdepth 1 -name '*.md' ! -name 'README.md')
+          if [ -z "$pending" ]; then
+            echo "No pending changesets, skipping prerelease."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Files that feed into the published dist/ package (see scripts/build.ts).
+          paths=(
+            src
+            configs
+            package.json
+            pnpm-lock.yaml
+            tsconfig.json
+            tsconfig.build.json
+            scripts/build.ts
+          )
+
+          if [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            changed="initial"
+          else
+            changed=$(git diff --name-only "$BEFORE" "$AFTER" -- "${paths[@]}")
+          fi
+
+          if [ -n "$changed" ]; then
+            echo "Plugin files changed:"
+            echo "$changed"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No plugin files changed, skipping prerelease."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
   prerelease:
     name: Prerelease
-    needs: release
+    needs: prerelease-check
+    if: needs.prerelease-check.outputs.run == 'true'
+    concurrency:
+      group: prerelease
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing (OIDC)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
