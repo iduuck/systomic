@@ -44,8 +44,12 @@ export const rules: Rule[] = [
     lede: "A component says which props, classes and styles a call site may pass. Everything else stays the component's business, so a Button looks like a Button everywhere.",
     related: ["required-parts", "no-hardcoded-values"],
     demo: {
-      before: '<Button className="h-[52px] bg-red-500 rounded-none">',
-      after: '<Button tone="danger" className="mt-4">',
+      before: `<Button className="h-[52px] bg-red-500">
+  Delete
+</Button>`,
+      after: `<Button tone="danger" className="mt-4">
+  Delete
+</Button>`,
     },
   },
   {
@@ -60,8 +64,13 @@ export const rules: Rule[] = [
     lede: "An Accordion without its panel or a Dialog without its title rarely throws. It renders, silently broken or inaccessible. Declare the parts once and every call site is checked.",
     related: ["component-overrides", "no-conditional-overlay"],
     demo: {
-      before: "<AccordionItem><AccordionTrigger /></AccordionItem>",
-      after: "<AccordionItem><AccordionTrigger /><AccordionPanel /></AccordionItem>",
+      before: `<AccordionItem>
+  <AccordionTrigger />
+</AccordionItem>`,
+      after: `<AccordionItem>
+  <AccordionTrigger />
+  <AccordionPanel />
+</AccordionItem>`,
     },
   },
   {
@@ -76,8 +85,11 @@ export const rules: Rule[] = [
     lede: "An overlay that is unmounted on close can't animate out, and focus doesn't return to the button that opened it. Keep it mounted and pass the condition to `open`.",
     related: ["no-conditional-exit-content", "required-parts", "animation-duration"],
     demo: {
-      before: "{open && <ConfirmDialog />}",
-      after: "<ConfirmDialog open={open} onOpenChange={setOpen} />",
+      before: `{open && <ConfirmDialog />}`,
+      after: `<ConfirmDialog
+  open={open}
+  onOpenChange={setOpen}
+/>`,
     },
   },
   {
@@ -92,8 +104,21 @@ export const rules: Rule[] = [
     lede: "When the item a dialog shows is cleared the moment it closes, its content is gone in the first frame and an empty box animates out. Clear it once the exit animation has finished.",
     related: ["no-conditional-overlay", "animation-duration"],
     demo: {
-      before: "{selected && <Details item={selected} />} // cleared on close",
-      after: "onOpenChangeComplete={(open) => !open && setSelected(null)}",
+      before: `<Dialog
+  open={item !== null}
+  onOpenChange={() => setItem(null)}
+>
+  {item && <Details item={item} />}
+</Dialog>`,
+      after: `<Dialog
+  open={open}
+  onOpenChange={setOpen}
+  onOpenChangeComplete={(open) =>
+    !open && setItem(null)
+  }
+>
+  {item && <Details item={item} />}
+</Dialog>`,
     },
   },
   {
@@ -108,8 +133,12 @@ export const rules: Rule[] = [
     lede: "When a component renders nothing while it loads, the content pops in afterwards and pushes everything below it. A skeleton with the final size keeps the layout still.",
     related: ["no-conditional-overlay", "required-parts"],
     demo: {
-      before: "{data && <span>{data.name}</span>}",
-      after: "{data ? <span>{data.name}</span> : <Skeleton />}",
+      before: `{data && <span>{data.name}</span>}`,
+      after: `{data ? (
+  <span>{data.name}</span>
+) : (
+  <Skeleton />
+)}`,
     },
   },
   {
@@ -124,8 +153,8 @@ export const rules: Rule[] = [
     lede: "A 180ms dropdown feels more responsive than a 400ms one, even when nothing else changes. Each kind of element gets a ceiling: press feedback, tooltips, menus, toasts and modals.",
     related: ["origin-aware-scale", "animated-icon-swap"],
     demo: {
-      before: 'className="duration-[400ms]"',
-      after: 'className="duration-200"',
+      before: `<Menu className="duration-[400ms]" />`,
+      after: `<Menu className="duration-200" />`,
     },
   },
   {
@@ -140,8 +169,13 @@ export const rules: Rule[] = [
     lede: "A menu that scales in should grow out of the button that opened it. Without a transform origin it grows from its own center, detached from where you clicked.",
     related: ["animation-duration", "no-conditional-overlay"],
     demo: {
-      before: 'className="transition-transform data-[state=closed]:scale-95 data-[state=open]:scale-100"',
-      after: 'className="origin-(--radix-…-transform-origin) transition-transform data-[state=closed]:scale-95 data-[state=open]:scale-100"',
+      before: `<Menu.Popup
+  className="data-[ending-style]:scale-95"
+/>`,
+      after: `<Menu.Popup
+  className="origin-(--transform-origin)
+    data-[ending-style]:scale-95"
+/>`,
     },
   },
   {
@@ -156,8 +190,14 @@ export const rules: Rule[] = [
     lede: "When a copy button turns into a checkmark, a short crossfade tells you something happened. A hard cut reads as a glitch, or isn't noticed at all.",
     related: ["animated-text-swap", "animation-duration", "origin-aware-scale"],
     demo: {
-      before: "{copied ? <CheckIcon /> : <CopyIcon />}",
-      after: "<AnimatePresence mode=\"popLayout\">…</AnimatePresence>",
+      before: `{copied ? <CheckIcon /> : <CopyIcon />}`,
+      after: `<AnimatePresence mode="popLayout">
+  {copied ? (
+    <CheckIcon key="check" />
+  ) : (
+    <CopyIcon key="copy" />
+  )}
+</AnimatePresence>`,
     },
   },
   {
@@ -172,8 +212,10 @@ export const rules: Rule[] = [
     lede: "When Copy turns into Copied, the button snaps to its new width and everything next to it shifts. Morphing the text lets the box follow the letters instead.",
     related: ["animated-icon-swap", "animation-duration"],
     demo: {
-      before: '{copied ? "Copied" : "Copy"}',
-      after: '<TextMorph>{copied ? "Copied" : "Copy"}</TextMorph>',
+      before: `{copied ? "Copied" : "Copy"}`,
+      after: `<TextMorph>
+  {copied ? "Copied" : "Copy"}
+</TextMorph>`,
     },
   },
   {
@@ -188,8 +230,13 @@ export const rules: Rule[] = [
     lede: "Close a drawer while it is still opening and a keyframe animation snaps it back to its first frame. A transition starts from where the drawer is right now, so it simply turns around.",
     related: ["animation-duration", "no-conditional-overlay"],
     demo: {
-      before: 'className="data-[state=closed]:animate-out"',
-      after: 'className="transition-transform data-[state=closed]:translate-y-full"',
+      before: `<Sheet
+  className="data-[state=closed]:animate-out"
+/>`,
+      after: `<Sheet
+  className="transition-transform
+    data-[state=closed]:translate-y-full"
+/>`,
     },
   },
   {
@@ -204,8 +251,8 @@ export const rules: Rule[] = [
     lede: "`:focus` draws the ring on every click, so it ends up removed or toned down. `:focus-visible` shows it only to keyboard users, who actually need it.",
     related: ["hit-slop", "input-font-size"],
     demo: {
-      before: 'className="focus:ring-2"',
-      after: 'className="focus-visible:ring-2"',
+      before: `<button className="focus:ring-2" />`,
+      after: `<button className="focus-visible:ring-2" />`,
     },
   },
   {
@@ -220,8 +267,13 @@ export const rules: Rule[] = [
     lede: "A 16px button looks precise, but a 16px target is easy to miss. Keep its visible size and give it a 24px hit area with a pseudo-element.",
     related: ["focus-visible", "interactive-cursor"],
     demo: {
-      before: 'className="size-4 rounded-full"',
-      after: 'className="relative size-4 rounded-full after:absolute after:-inset-1"',
+      before: `<button
+  className="size-4 rounded-full"
+/>`,
+      after: `<button
+  className="relative size-4 rounded-full
+    after:absolute after:-inset-1"
+/>`,
     },
   },
   {
@@ -236,8 +288,12 @@ export const rules: Rule[] = [
     lede: "Some products show the hand on everything you can click, others keep the arrow like native buttons. Either works; a mix of both doesn't. Pick one and every clickable element follows it.",
     related: ["hit-slop", "interactive-select-none"],
     demo: {
-      before: 'className="px-3 py-1.5"',
-      after: 'className="px-3 py-1.5 cursor-pointer"',
+      before: `<button
+  className="px-3 py-1.5"
+/>`,
+      after: `<button
+  className="px-3 py-1.5 cursor-pointer"
+/>`,
     },
   },
   {
@@ -252,8 +308,12 @@ export const rules: Rule[] = [
     lede: "Double-click a button or drag across a tab and its label turns blue, like text in a document. Native controls never do that. `select-none` keeps it a control.",
     related: ["interactive-cursor", "hit-slop"],
     demo: {
-      before: 'className="px-3 py-1.5"',
-      after: 'className="px-3 py-1.5 select-none"',
+      before: `<button
+  className="px-3 py-1.5"
+/>`,
+      after: `<button
+  className="px-3 py-1.5 select-none"
+/>`,
     },
   },
   {
@@ -268,8 +328,12 @@ export const rules: Rule[] = [
     lede: "A rounded element inside a padded, rounded parent looks right when both corners share a center: the inner radius is the outer radius minus the padding.",
     related: ["no-hardcoded-values", "dropdown-scroll-padding"],
     demo: {
-      before: 'rounded-3xl p-2 › className="rounded-3xl"',
-      after: 'rounded-3xl p-2 › className="rounded-2xl"',
+      before: `<div className="rounded-3xl p-2">
+  <div className="rounded-3xl" />
+</div>`,
+      after: `<div className="rounded-3xl p-2">
+  <div className="rounded-2xl" />
+</div>`,
     },
   },
   {
@@ -284,8 +348,13 @@ export const rules: Rule[] = [
     lede: "When the keyboard moves to an item outside a scrolling list, the browser scrolls it flush against the edge and ignores the padding. Scroll padding keeps the gap.",
     related: ["concentric-radius", "origin-aware-scale"],
     demo: {
-      before: 'className="max-h-48 overflow-y-auto p-2"',
-      after: 'className="max-h-48 overflow-y-auto p-2 scroll-py-2"',
+      before: `<Listbox
+  className="max-h-48 overflow-y-auto p-2"
+/>`,
+      after: `<Listbox
+  className="max-h-48 overflow-y-auto p-2
+    scroll-py-2"
+/>`,
     },
   },
   {
@@ -300,8 +369,13 @@ export const rules: Rule[] = [
     lede: "Lengths and colors come from the scale and the tokens. One-off values drift: 13px here, 11px there, a gray that is almost the border color.",
     related: ["concentric-radius", "tabular-nums"],
     demo: {
-      before: 'className="p-[13px] gap-[11px] bg-[#f4f4f6]"',
-      after: 'className="p-3 gap-3 bg-muted"',
+      before: `<div
+  className="p-[13px] gap-[11px]
+    bg-[#f4f4f6]"
+/>`,
+      after: `<div
+  className="p-3 gap-3 bg-muted"
+/>`,
     },
   },
   {
@@ -316,8 +390,10 @@ export const rules: Rule[] = [
     lede: "Proportional digits have different widths, so a changing number shakes everything next to it. Tabular figures keep every digit the same width.",
     related: ["no-hardcoded-values", "animation-duration"],
     demo: {
-      before: "<span>{total}</span>",
-      after: '<span className="tabular-nums">{total}</span>',
+      before: `<span>{total}</span>`,
+      after: `<span className="tabular-nums">
+  {total}
+</span>`,
     },
   },
   {
@@ -332,8 +408,8 @@ export const rules: Rule[] = [
     lede: "iOS Safari zooms the whole page in when a text field under 16px gets focus, and doesn't zoom back out. Keep fields at 16px on phones.",
     related: ["prefer-dvh", "focus-visible"],
     demo: {
-      before: 'className="text-sm"',
-      after: 'className="text-base md:text-sm"',
+      before: `<input className="text-sm" />`,
+      after: `<input className="text-base md:text-sm" />`,
     },
   },
   {
@@ -348,8 +424,12 @@ export const rules: Rule[] = [
     lede: "Positive tracking on uppercase eyebrows and labels drifts from the type system, and values tighter than -2% crowd glyphs. Keep letter spacing inside one range across em, rem, px and Tailwind classes.",
     related: ["tabular-nums", "no-hardcoded-values"],
     demo: {
-      before: 'className="text-xs uppercase tracking-wider"',
-      after: 'className="text-xs tracking-normal"',
+      before: `<p className="uppercase tracking-wider">
+  Settings
+</p>`,
+      after: `<p className="tracking-normal">
+  Settings
+</p>`,
     },
   },
   {
@@ -364,8 +444,8 @@ export const rules: Rule[] = [
     lede: "Blur gets expensive as the radius grows, most of all in Safari, over large areas and while animating. Past 20px it barely looks different, so keep it there.",
     related: ["prefer-dvh", "animation-duration"],
     demo: {
-      before: 'className="backdrop-blur-2xl"',
-      after: 'className="backdrop-blur-lg"',
+      before: `<div className="backdrop-blur-2xl" />`,
+      after: `<div className="backdrop-blur-lg" />`,
     },
   },
   {
@@ -380,8 +460,8 @@ export const rules: Rule[] = [
     lede: "`100vh` is the viewport with the browser toolbars hidden. While they show, a full-height screen is taller than what you see, and its bottom is cut off.",
     related: ["input-font-size", "max-blur"],
     demo: {
-      before: 'className="h-screen"',
-      after: 'className="h-dvh"',
+      before: `<main className="h-screen" />`,
+      after: `<main className="h-dvh" />`,
     },
   },
   {
@@ -396,8 +476,9 @@ export const rules: Rule[] = [
     lede: "`Date` parses date-only strings as UTC, counts months from zero and mixes up moments with calendar dates. Temporal keeps them apart.",
     related: ["prefer-temporal-over-libraries"],
     demo: {
-      before: 'new Date("2026-12-02")',
-      after: 'Temporal.PlainDate.from("2026-12-02")',
+      before: `const date = new Date("2026-12-02");`,
+      after: `const date =
+  Temporal.PlainDate.from("2026-12-02");`,
     },
   },
   {
@@ -412,8 +493,10 @@ export const rules: Rule[] = [
     lede: "Temporal covers parsing, time zones, date math and formatting. The library you import for that is code your users download for nothing.",
     related: ["prefer-temporal"],
     demo: {
-      before: 'import { addDays, format } from "date-fns"',
-      after: "date.add({ days: 7 }).toLocaleString()",
+      before: `import { addDays, format } from "date-fns";
+
+format(addDays(date, 7), "PP");`,
+      after: `date.add({ days: 7 }).toLocaleString();`,
     },
   },
 ];
