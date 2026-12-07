@@ -1,0 +1,68 @@
+name: Benchmark
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "scripts/bench.ts"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/benchmark.yml"
+
+concurrency:
+  group: bench-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  benchmark:
+    name: Rule performance benchmark
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Checkout base branch for baseline
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .bench-base
+
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Run baseline benchmark (base)
+        run: node scripts/bench.ts --plugin .bench-base/src/index.ts --runs 3 --json /tmp/bench-base.json
+
+      - name: Run PR benchmark (head) and compare
+        run: node scripts/bench.ts --runs 3 --compare /tmp/bench-base.json --markdown /tmp/bench-comment.md
+
+      - name: Comment benchmark results on PR
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("node:fs");
+            const body = fs.readFileSync("/tmp/bench-comment.md", "utf8");
+            const marker = "<!-- systomic-bench -->";
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number,
+              per_page: 100,
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }

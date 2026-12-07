@@ -1,17 +1,35 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 /**
  * Generates a realistic multi-file React/TypeScript app fixture (pages, UI components behind
  * barrel files, CSS modules, global stylesheets, simulated node_modules packages, and pure TS
  * modules) and runs `oxlint --debug=timings` with all systomic rules enabled.
+ *
+ * Flags:
+ *   --plugin <path>     Path to plugin entry (default: src/index.ts)
+ *   --runs <n>          Number of single-thread runs for median (default: 3)
+ *   --json <path>       Write JSON benchmark report
+ *   --compare <path>    Compare against a baseline JSON report
+ *   --markdown <path>   Write Markdown report (for GitHub PR comments)
  */
 
 const root = path.resolve(import.meta.dirname, "..");
 const oxlintBin = path.join(root, "node_modules", ".bin", "oxlint");
-const pluginPath = path.join(root, "src", "index.ts");
+
+function argValue(flag: string): string | undefined {
+  const idx = process.argv.indexOf(flag);
+  return idx !== -1 ? process.argv[idx + 1] : undefined;
+}
+
+const pluginPath = path.resolve(root, argValue("--plugin") ?? "src/index.ts");
+const runs = Math.max(1, Number(argValue("--runs") ?? "3"));
+const jsonOut = argValue("--json");
+const comparePath = argValue("--compare");
+const markdownOut = argValue("--markdown");
 
 function write(dir: string, rel: string, content: string) {
   const full = path.join(dir, rel);
@@ -19,7 +37,12 @@ function write(dir: string, rel: string, content: string) {
   writeFileSync(full, content);
 }
 
-function buildFixture(dir: string) {
+async function discoverRules(entryPath: string): Promise<string[]> {
+  const mod = (await import(pathToFileURL(entryPath).href)) as { default?: { rules?: Record<string, unknown> } };
+  return Object.keys(mod.default?.rules ?? {}).sort();
+}
+
+function buildFixture(dir: string, ruleNames: string[]) {
   write(
     dir,
     "package.json",
@@ -166,7 +189,7 @@ function buildFixture(dir: string) {
     ].join("\n"),
   );
 
-  // 25 UI components behind a barrel file (src/components/ui/index.ts)
+  // UI components behind a barrel file (src/components/ui/index.ts)
   const uiExports: string[] = [];
   write(
     dir,
@@ -310,7 +333,7 @@ function buildFixture(dir: string) {
         `  return (`,
         `    <div className={cn("min-h-dvh p-6 space-y-6 app-surface-${i % 60}", ${hasCssModule ? "styles.panel" : '""'})}>`,
         `      <header className="flex items-center justify-between gap-4">`,
-        `        <h1 className="text-xl font-semibold text-gray-900">Feature ${i}</h1>`,
+        `        <h1 className="text-xl font-semibold tracking-normal text-gray-900">Feature ${i}</h1>`,
         `        <div className="flex items-center gap-2">`,
         `          <input`,
         `            type="search"`,
@@ -329,7 +352,7 @@ function buildFixture(dir: string) {
         `                Options`,
         `              </button>`,
         `            </PopoverTrigger>`,
-        `            <PopoverContent className="w-64 scroll-py-2">`,
+        `            <PopoverContent className="w-64 max-h-60 overflow-y-auto py-2 scroll-py-2">`,
         `              <div className="space-y-1">`,
         `                {showDetails && <p className="text-sm text-gray-600">Details enabled</p>}`,
         `                <button type="button" className="w-full text-left px-2 py-2 rounded cursor-pointer select-none focus-visible:ring-2">Action</button>`,
@@ -395,7 +418,9 @@ function buildFixture(dir: string) {
     );
   }
 
-  // Oxlint config with all 23 systomic rules + global stylesheets
+  const rules: Record<string, string> = {};
+  for (const name of ruleNames) rules[`systomic/${name}`] = "warn";
+
   write(
     dir,
     ".oxlintrc.json",
@@ -407,31 +432,7 @@ function buildFixture(dir: string) {
             stylesheets: ["src/styles/*.css"],
           },
         },
-        rules: {
-          "systomic/animated-icon-swap": "warn",
-          "systomic/animated-text-swap": "warn",
-          "systomic/animation-duration": "warn",
-          "systomic/component-overrides": "error",
-          "systomic/concentric-radius": "warn",
-          "systomic/dropdown-scroll-padding": "warn",
-          "systomic/enforce-skeleton": "warn",
-          "systomic/focus-visible": "error",
-          "systomic/hit-slop": "warn",
-          "systomic/input-font-size": "warn",
-          "systomic/interactive-cursor": "warn",
-          "systomic/interactive-select-none": "warn",
-          "systomic/max-blur": "warn",
-          "systomic/no-conditional-exit-content": "warn",
-          "systomic/no-conditional-overlay": "error",
-          "systomic/no-hardcoded-values": "warn",
-          "systomic/origin-aware-scale": "error",
-          "systomic/prefer-dvh": "warn",
-          "systomic/prefer-temporal": "warn",
-          "systomic/prefer-temporal-over-libraries": "warn",
-          "systomic/prefer-transition": "warn",
-          "systomic/required-parts": "error",
-          "systomic/tabular-nums": "warn",
-        },
+        rules,
       },
       null,
       2,
@@ -442,8 +443,24 @@ function buildFixture(dir: string) {
 interface RuleTiming {
   rule: string;
   ms: number;
-  relative: string;
   calls: number;
+}
+
+interface BenchReport {
+  files: number;
+  ruleCount: number;
+  runs: number;
+  singleThread: {
+    wallMs: number;
+    jsTotalMs: number;
+    ruleCallbacksMs: number;
+    sharedOverheadMs: number;
+  };
+  multiThread: {
+    wallMs: number;
+    jsTotalMs: number;
+  };
+  rules: Record<string, { ms: number; calls: number }>;
 }
 
 function runOxlint(dir: string, threads?: number) {
@@ -465,7 +482,6 @@ function runOxlint(dir: string, threads?: number) {
       timings.push({
         rule: m[1]!,
         ms: Number(m[2]),
-        relative: m[3]!,
         calls: Number(m[4]),
       });
     }
@@ -474,7 +490,7 @@ function runOxlint(dir: string, threads?: number) {
   const finishedMatch = /Finished in ([\d.]+)(ms|s) on (\d+) files/.exec(output);
   return {
     wallMs,
-    finished: finishedMatch ? `${finishedMatch[1]}${finishedMatch[2]} on ${finishedMatch[3]} files` : "?",
+    files: finishedMatch ? Number(finishedMatch[3]) : 0,
     jsTotalMs: totalMatch ? Number(totalMatch[1]) : 0,
     ruleCallbacksMs: totalMatch ? Number(totalMatch[2]) : 0,
     sharedOverheadMs: totalMatch ? Number(totalMatch[3]) : 0,
@@ -482,12 +498,87 @@ function runOxlint(dir: string, threads?: number) {
   };
 }
 
+function median(nums: number[]): number {
+  const sorted = [...nums].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] ?? 0;
+}
+
+function formatDelta(current: number, base: number): string {
+  const diff = current - base;
+  const pct = base > 0 ? (diff / base) * 100 : 0;
+  const sign = diff > 0 ? "+" : "";
+  const icon = pct <= -5 ? "🟢" : pct >= 10 && diff >= 1 ? "🔴" : "⚪";
+  return `${icon} ${sign}${diff.toFixed(2)} ms (${sign}${pct.toFixed(1)}%)`;
+}
+
+function buildMarkdown(current: BenchReport, baseline: BenchReport | null): string {
+  const lines: string[] = [
+    "<!-- systomic-bench -->",
+    `### ⚡ Systomic Rule Performance Benchmark`,
+    "",
+    `_${current.files} files · ${current.ruleCount} rules · median of ${current.runs} single-thread runs_`,
+    "",
+  ];
+
+  if (baseline) {
+    lines.push(
+      "| Metric | Baseline (`base`) | PR (`head`) | Diff |",
+      "|---|---:|---:|---:|",
+      `| **Rule callbacks** | ${baseline.singleThread.ruleCallbacksMs.toFixed(1)} ms | ${current.singleThread.ruleCallbacksMs.toFixed(1)} ms | ${formatDelta(current.singleThread.ruleCallbacksMs, baseline.singleThread.ruleCallbacksMs)} |`,
+      `| **JS plugin total** | ${baseline.singleThread.jsTotalMs.toFixed(1)} ms | ${current.singleThread.jsTotalMs.toFixed(1)} ms | ${formatDelta(current.singleThread.jsTotalMs, baseline.singleThread.jsTotalMs)} |`,
+      `| Wall time (1 thread) | ${baseline.singleThread.wallMs.toFixed(1)} ms | ${current.singleThread.wallMs.toFixed(1)} ms | ${formatDelta(current.singleThread.wallMs, baseline.singleThread.wallMs)} |`,
+      `| Wall time (multi-thread) | ${baseline.multiThread.wallMs.toFixed(1)} ms | ${current.multiThread.wallMs.toFixed(1)} ms | ${formatDelta(current.multiThread.wallMs, baseline.multiThread.wallMs)} |`,
+      "",
+      "<details>",
+      "<summary>Per-rule breakdown</summary>",
+      "",
+      "| Rule | Baseline | PR | Diff | Calls |",
+      "|---|---:|---:|---:|---:|",
+    );
+    const allRules = new Set([...Object.keys(current.rules), ...Object.keys(baseline.rules)]);
+    const sorted = [...allRules].sort((a, b) => (current.rules[b]?.ms ?? 0) - (current.rules[a]?.ms ?? 0));
+    for (const rule of sorted) {
+      const cur = current.rules[rule];
+      const base = baseline.rules[rule];
+      if (cur && base) {
+        lines.push(`| \`${rule}\` | ${base.ms.toFixed(2)} ms | ${cur.ms.toFixed(2)} ms | ${formatDelta(cur.ms, base.ms)} | ${cur.calls} |`);
+      } else if (cur) {
+        lines.push(`| \`${rule}\` | — | ${cur.ms.toFixed(2)} ms | 🆕 new | ${cur.calls} |`);
+      } else if (base) {
+        lines.push(`| \`${rule}\` | ${base.ms.toFixed(2)} ms | — | removed | — |`);
+      }
+    }
+    lines.push("", "</details>");
+  } else {
+    lines.push(
+      "| Metric | Median |",
+      "|---|---:|",
+      `| **Rule callbacks** | ${current.singleThread.ruleCallbacksMs.toFixed(1)} ms |`,
+      `| **JS plugin total** | ${current.singleThread.jsTotalMs.toFixed(1)} ms |`,
+      `| Wall time (1 thread) | ${current.singleThread.wallMs.toFixed(1)} ms |`,
+      `| Wall time (multi-thread) | ${current.multiThread.wallMs.toFixed(1)} ms |`,
+      "",
+      "<details>",
+      "<summary>Per-rule breakdown</summary>",
+      "",
+      "| Rule | Median | Calls |",
+      "|---|---:|---:|",
+    );
+    const sorted = Object.entries(current.rules).sort((a, b) => b[1].ms - a[1].ms);
+    for (const [rule, data] of sorted) {
+      lines.push(`| \`${rule}\` | ${data.ms.toFixed(2)} ms | ${data.calls} |`);
+    }
+    lines.push("", "</details>");
+  }
+
+  return lines.join("\n") + "\n";
+}
+
+const ruleNames = await discoverRules(pluginPath);
 const tmpDir = mkdtempSync(path.join(os.tmpdir(), "systomic-bench-"));
 try {
-  buildFixture(tmpDir);
+  buildFixture(tmpDir, ruleNames);
 
-  // Warmup + 3 measured runs (threads=1 for deterministic per-rule CPU timings, plus default threads for wall time)
-  const runs = 3;
   const singleRuns = [];
   for (let i = 0; i < runs; i++) singleRuns.push(runOxlint(tmpDir, 1));
   const multiRun = runOxlint(tmpDir);
@@ -503,26 +594,52 @@ try {
     }
   }
 
-  const median = (nums: number[]) => {
-    const sorted = [...nums].sort((a, b) => a - b);
-    return sorted[Math.floor(sorted.length / 2)] ?? 0;
-  };
-
   const rows = [...byRule.entries()]
     .map(([rule, vals]) => ({ rule, ms: median(vals), calls: callsByRule.get(rule) ?? 0 }))
     .sort((a, b) => b.ms - a.ms);
 
-  const sumRuleMs = rows.reduce((a, b) => a + b.ms, 0);
+  const rulesRecord: Record<string, { ms: number; calls: number }> = {};
+  for (const row of rows) rulesRecord[row.rule] = { ms: Number(row.ms.toFixed(2)), calls: row.calls };
 
-  console.log(`\n=== Systomic Rule Performance Benchmark (168 files, 23 rules) ===`);
+  const report: BenchReport = {
+    files: singleRuns[0]?.files ?? multiRun.files,
+    ruleCount: ruleNames.length,
+    runs,
+    singleThread: {
+      wallMs: Number(median(singleRuns.map((r) => r.wallMs)).toFixed(1)),
+      jsTotalMs: Number(median(singleRuns.map((r) => r.jsTotalMs)).toFixed(1)),
+      ruleCallbacksMs: Number(median(singleRuns.map((r) => r.ruleCallbacksMs)).toFixed(1)),
+      sharedOverheadMs: Number(median(singleRuns.map((r) => r.sharedOverheadMs)).toFixed(1)),
+    },
+    multiThread: {
+      wallMs: Number(multiRun.wallMs.toFixed(1)),
+      jsTotalMs: Number(multiRun.jsTotalMs.toFixed(1)),
+    },
+    rules: rulesRecord,
+  };
+
+  if (jsonOut) {
+    mkdirSync(path.dirname(path.resolve(jsonOut)), { recursive: true });
+    writeFileSync(jsonOut, JSON.stringify(report, null, 2) + "\n");
+  }
+
+  const baseline = comparePath ? (JSON.parse(readFileSync(comparePath, "utf8")) as BenchReport) : null;
+
+  if (markdownOut) {
+    mkdirSync(path.dirname(path.resolve(markdownOut)), { recursive: true });
+    writeFileSync(markdownOut, buildMarkdown(report, baseline));
+  }
+
+  const sumRuleMs = rows.reduce((a, b) => a + b.ms, 0);
+  console.log(`\n=== Systomic Rule Performance Benchmark (${report.files} files, ${report.ruleCount} rules) ===`);
   console.log(`Single-thread median (${runs} runs):`);
-  console.log(`  Wall time:       ${median(singleRuns.map((r) => r.wallMs)).toFixed(1)} ms`);
-  console.log(`  JS plugin total: ${median(singleRuns.map((r) => r.jsTotalMs)).toFixed(1)} ms`);
-  console.log(`  Rule callbacks:  ${median(singleRuns.map((r) => r.ruleCallbacksMs)).toFixed(1)} ms`);
-  console.log(`  Shared overhead: ${median(singleRuns.map((r) => r.sharedOverheadMs)).toFixed(1)} ms`);
-  console.log(`Multi-thread (${multiRun.finished}):`);
-  console.log(`  Wall time:       ${multiRun.wallMs.toFixed(1)} ms`);
-  console.log(`  JS plugin total: ${multiRun.jsTotalMs.toFixed(1)} ms\n`);
+  console.log(`  Wall time:       ${report.singleThread.wallMs.toFixed(1)} ms`);
+  console.log(`  JS plugin total: ${report.singleThread.jsTotalMs.toFixed(1)} ms`);
+  console.log(`  Rule callbacks:  ${report.singleThread.ruleCallbacksMs.toFixed(1)} ms`);
+  console.log(`  Shared overhead: ${report.singleThread.sharedOverheadMs.toFixed(1)} ms`);
+  console.log(`Multi-thread (${report.files} files):`);
+  console.log(`  Wall time:       ${report.multiThread.wallMs.toFixed(1)} ms`);
+  console.log(`  JS plugin total: ${report.multiThread.jsTotalMs.toFixed(1)} ms\n`);
 
   console.log(`${"Rule".padEnd(42)} ${"Median (ms)".padStart(12)} ${"Share".padStart(8)} ${"Calls".padStart(8)}`);
   console.log("-".repeat(74));

@@ -130,10 +130,15 @@ const holdsOnContent = (variants: string[]) =>
 /** The child nodes of an AST node, for walking it. */
 function childNodes(node: Record<string, unknown>): unknown[] {
   const out: unknown[] = [];
-  for (const [key, value] of Object.entries(node)) {
+  for (const key in node) {
     if (key === "parent" || key === "loc" || key === "range") continue;
-    if (Array.isArray(value)) out.push(...value);
-    else if (value && typeof value === "object") out.push(value);
+    const value = node[key];
+    if (!value || typeof value !== "object") continue;
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i++) out.push(value[i]);
+    } else {
+      out.push(value);
+    }
   }
   return out;
 }
@@ -187,6 +192,7 @@ export default defineRule({
     ],
   },
   create(context) {
+    if (!context.sourceCode.text.includes("<")) return {};
     const options = (context.options[0] ?? {}) as Options;
     const attributes = options.attributes ?? DEFAULT_ATTRIBUTES;
     const callees = options.callees ?? DEFAULT_CALLEES;
@@ -221,8 +227,7 @@ export default defineRule({
       const isListPartName = (name: string) => !extra.has(name) && isListPart(name);
       function* links(): Generator<DropdownLink> {
         yield { kind: kindOfElement(node.openingElement), part: isListPartName(jsxName(node.openingElement.name)) };
-        const ancestors = (context.sourceCode.getAncestors(node as never) as unknown as ESTree.Node[]).toReversed();
-        for (const ancestor of ancestors) {
+        for (let ancestor = node.parent as ESTree.Node | undefined; ancestor; ancestor = ancestor.parent as ESTree.Node | undefined) {
           if (ancestor.type === "JSXElement") {
             const name = jsxName(ancestor.openingElement.name);
             // `<li role="menuitem">` is a list part too.
@@ -423,23 +428,40 @@ export default defineRule({
      * (`inputClassName`, `listClassName`) style other parts; viewport ones belong to a scroll area's viewport.
      */
     const isPartClassAttribute = (attribute: string) => /^.+ClassName$/.test(attribute);
+    const partAttributes = attributes.filter(isPartClassAttribute);
     const classAttributes = attributes
       .filter((attribute) => !isPartClassAttribute(attribute))
       .sort((a, b) => Number(!/^(className|class)$/.test(a)) - Number(!/^(className|class)$/.test(b)));
     const viewportAttributes = [...new Set([...attributes.filter((attribute) => /viewport/i.test(attribute)), "viewportClassName"])];
     const ownClassAttribute = (element: ESTree.JSXOpeningElement) => firstAttribute(element, classAttributes);
-    const ownTokens = (element: ESTree.JSXOpeningElement) => classAttributes.flatMap((name) => classTokensOf(attributeNamed(element, [name])));
+    const ownTokens = (element: ESTree.JSXOpeningElement) => {
+      const out: ClassToken[] = [];
+      for (const attr of element.attributes) {
+        if (attr.type === "JSXAttribute" && attr.name.type === "JSXIdentifier" && classAttributes.includes(attr.name.name)) {
+          out.push(...classTokensOf(attr));
+        }
+      }
+      return out;
+    };
 
     /** Classes of the element and its content; ones for siblings (`[&+div]:`, `[&~div]:`) style neither. */
     function classTokensOf(attribute: ESTree.JSXAttribute | null): ClassToken[] {
-      return (attribute ? [attribute] : [])
-        .flatMap((attribute) => classLiteralsOfAttribute(context, attribute, callees))
-        .flatMap((literal) => splitClasses(literal.value))
-        .filter((token) => !token.variants.some((variant) => /^\[&.*\]$/.test(variant) && /[+~]/.test(withoutGroups(variant.slice(2, -1)))));
+      if (!attribute) return [];
+      const out: ClassToken[] = [];
+      for (const literal of classLiteralsOfAttribute(context, attribute, callees)) {
+        for (const token of splitClasses(literal.value)) {
+          if (!token.variants.some((variant) => /^\[&.*\]$/.test(variant) && /[+~]/.test(withoutGroups(variant.slice(2, -1))))) {
+            out.push(token);
+          }
+        }
+      }
+      return out;
     }
 
     function styleEntriesOf(element: ESTree.JSXOpeningElement): StyleEntry[] {
-      return styles.objectsOfElement(element, styleAttributes).flatMap((object) => styleEntries(object));
+      const objects = styles.objectsOfElement(element, styleAttributes);
+      if (objects.length === 0) return [];
+      return objects.flatMap((object) => styleEntries(object));
     }
 
     const styleValue = (entry: StyleEntry) => entry.values.map((value) => staticStyleValue(value)).find((value) => value !== null) ?? null;
@@ -455,14 +477,27 @@ export default defineRule({
     }
 
     /** Overflow classes or styles, a scroll area (not its parts) or a list viewport (`Select.Viewport`): scrolls itself. */
-    function scrollsItself(element: ESTree.JSXOpeningElement): boolean {
-      const kebab = kebabName(jsxName(element.name));
+    function scrollsItself(element: ESTree.JSXOpeningElement, kebab = kebabName(jsxName(element.name))): boolean {
       if (SCROLL_AREA.test(kebab)) return !SCROLL_AREA_PART.test(kebab);
-      return (
-        isListViewport(kebab) ||
-        ownTokens(element).some((token) => childVariantIndex(token) === -1 && OVERFLOW_CLASS.test(token.utility)) ||
-        styleEntriesOf(element).some((entry) => (entry.name === "overflow" || entry.name === "overflowY") && /^(auto|scroll)\b/.test(styleValue(entry) ?? ""))
-      );
+      if (isListViewport(kebab)) return true;
+      for (const attr of element.attributes) {
+        if (attr.type === "JSXAttribute" && attr.name.type === "JSXIdentifier" && classAttributes.includes(attr.name.name)) {
+          for (const literal of classLiteralsOfAttribute(context, attr, callees)) {
+            if (!literal.value.includes("overflow")) continue;
+            for (const token of splitClasses(literal.value)) {
+              if (
+                childVariantIndex(token) === -1 &&
+                OVERFLOW_CLASS.test(token.utility) &&
+                !token.variants.some((variant) => /^\[&.*\]$/.test(variant) && /[+~]/.test(withoutGroups(variant.slice(2, -1))))
+              ) {
+                return true;
+              }
+            }
+          }
+        }
+      }
+      const entries = styleEntriesOf(element);
+      return entries.some((entry) => (entry.name === "overflow" || entry.name === "overflowY") && /^(auto|scroll)\b/.test(styleValue(entry) ?? ""));
     }
 
     /** Appends to a plain string class attribute (`className="…"`). */
@@ -495,9 +530,9 @@ export default defineRule({
 
         // The element's class attribute (`className`). Other configured ones (`listClassName`) style other parts of a
         // component: each is checked on its own. A scroll area's viewport takes its own (`viewportClassName`).
-        const classAttribute = ownClassAttribute(opening);
-        for (const part of attributes) {
-          const attribute = !isPartClassAttribute(part) || (wrapsViewport && /viewport/i.test(part)) ? null : attributeNamed(opening, [part]);
+        for (const part of partAttributes) {
+          if (wrapsViewport && /viewport/i.test(part)) continue;
+          const attribute = attributeNamed(opening, [part]);
           if (!attribute) continue;
           const partTokens = classTokensOf(attribute).filter((token) => childVariantIndex(token) === -1);
           if (!partTokens.some((token) => OVERFLOW_CLASS.test(token.utility)) || partTokens.some((token) => SCROLL_PADDING_CLASS.test(token.utility))) continue;
@@ -512,7 +547,8 @@ export default defineRule({
           });
         }
         // Most elements don't scroll: stop before resolving their classes again.
-        if (!scrollsItself(opening)) return;
+        if (!scrollsItself(opening, kebab)) return;
+        const classAttribute = ownClassAttribute(opening);
         const viewportAttribute = wrapsViewport ? firstAttribute(opening, viewportAttributes) : null;
         const tokens = ownTokens(opening);
         const viewportTokens = classTokensOf(viewportAttribute).filter((token) => childVariantIndex(token) === -1);
