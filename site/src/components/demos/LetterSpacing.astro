@@ -1,0 +1,57 @@
+---
+import BeforeAfter from "../BeforeAfter.astro";
+import { ruleById } from "../../lib/rules";
+
+const rule = ruleById.get("letter-spacing")!;
+---
+
+<BeforeAfter rule={rule}>
+  {
+    (["before", "after"] as const).map((slot) => (
+      <div slot={slot} class="ls-card">
+        <span class="ls-eyebrow" style={`--ls: ${slot === "before" ? "0.1em" : "0em"}`}>
+          {slot === "before" ? "CHANGELOG · +10%" : "Changelog · 0%"}
+        </span>
+        <strong class="ls-title" style={`--ls: ${slot === "before" ? "-0.05em" : "-0.02em"}`}>
+          Release notes
+        </strong>
+        <span class="ls-meta">
+          {slot === "before" ? "tracking-widest / tracking-tighter" : "tracking-normal / -0.02em"}
+        </span>
+      </div>
+    ))
+  }
+</BeforeAfter>
+
+<style>
+  .ls-card {
+    display: grid;
+    gap: 6px;
+    width: min(260px, 100%);
+    padding: 18px 20px;
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-card);
+  }
+
+  .ls-eyebrow {
+    font-size: var(--text-xs);
+    font-weight: var(--weight-strong);
+    color: var(--text-2);
+    letter-spacing: var(--ls);
+  }
+
+  .ls-title {
+    font-size: 20px;
+    line-height: 1.2;
+    font-weight: var(--weight-strong);
+    letter-spacing: var(--ls);
+  }
+
+  .ls-meta {
+    margin-top: 4px;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--text-2);
+  }
+</style>

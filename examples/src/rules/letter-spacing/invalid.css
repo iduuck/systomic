@@ -1,0 +1,9 @@
+.eyebrow {
+  /* expect-next-line: systomic/letter-spacing */
+  letter-spacing: 0.08em;
+}
+
+.tight {
+  /* expect-next-line: systomic/letter-spacing */
+  letter-spacing: -0.05em;
+}

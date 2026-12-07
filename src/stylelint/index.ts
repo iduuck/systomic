@@ -11,6 +11,9 @@ import {
   type AnimationCascade,
   animationCascade,
   categoryOfName,
+  isListPart,
+  resolveDropdownKind,
+  isPopoverOnly,
   durationsOf,
   kebabName,
   formatMs,
@@ -44,6 +47,22 @@ import {
   slopStep,
 } from "../utils/hit-slop.ts";
 import { cascadeRunsOnce, isKeyframeClass, isLoopModifier, namesKeyframes, stateInSelector, stateVariant } from "../utils/keyframes.ts";
+import {
+  DEFAULT_BASE_FONT_SIZE,
+  DEFAULT_MAX,
+  DEFAULT_MIN,
+  arbitraryLetterSpacing,
+  buildTrackingScale,
+  checkLetterSpacingRange,
+  fontSizeFromCssValue,
+  fontSizeFromTokens,
+  formatCssEm,
+  formatPercent,
+  parseBound,
+  parseLetterSpacing,
+  trackingClass,
+  trackingUtilityFor,
+} from "../utils/letter-spacing.ts";
 
 /**
  * Stylelint counterparts of the Oxlint rules, for `.css` / `.scss` files that Oxlint can't lint.
@@ -399,8 +418,13 @@ const dropdownScrollPadding: Rule = (primary) => (root, result) => {
   if (!validateOptions(result, DROPDOWN_SCROLL_PADDING, { actual: primary })) return;
   root.walkRules((rule) => {
     const selectors = [rule.selector, ...selectorsOf(rule)];
-    const category = selectors.map((selector) => categoryOfName(kebabName(selector))).find((found) => found !== null);
-    if (category !== "dropdown") return;
+    // CSS doesn't show whether a popover lists items, so only a list counts (`.menu { .popover {…} }`), not a popover alone.
+    const links = selectors.map((selector) => {
+      const category = categoryOfName(kebabName(selector));
+      const kind = category === null ? null : category !== "dropdown" ? "other" : isPopoverOnly(selector) ? "popover" : "list";
+      return { kind, part: isListPart(selector) } as const;
+    });
+    if (resolveDropdownKind(links) !== "list") return;
     let scrolls = false;
     let scrollPadding = false;
     let padding: { found: string; replacement: string } | null = null;
@@ -938,6 +962,151 @@ preferTransition.ruleName = PREFER_TRANSITION;
 preferTransition.messages = transitionMessages;
 preferTransition.meta = { url: "https://github.com/iduuck/systomic/blob/main/docs/rules/prefer-transition.md" };
 
+// ---------------------------------------------------------------------------------------------
+// systomic/letter-spacing
+
+const LETTER_SPACING = "systomic/letter-spacing";
+
+const letterSpacingMessages = ruleMessages(LETTER_SPACING, {
+  outOfRange: (found: string, value: string, direction: string, min: string, max: string) =>
+    `\`${found}\` sets letter spacing to ${value}, ${direction} the allowed ${min} to ${max} range.`,
+  outOfRangeSign: (found: string, sign: string, direction: string, min: string, max: string) =>
+    `\`${found}\` sets ${sign} letter spacing, ${direction} the allowed ${min} to ${max} range.`,
+});
+
+interface LetterSpacingOptions {
+  min?: string;
+  max?: string;
+  baseFontSize?: number;
+  trackings?: Record<string, string>;
+  fontSizes?: Record<string, number>;
+}
+
+const isNumber = (value: unknown) => typeof value === "number" && Number.isFinite(value);
+const isObject = (value: unknown) => typeof value === "object" && value !== null;
+
+/** Font size in px declared on the same CSS rule (from `font-size`, `font` or `@apply text-*`). */
+function ruleFontSizePx(parent: { nodes?: unknown[] } | undefined, customFontSizes: Record<string, number>): number | undefined {
+  let found: number | undefined;
+  for (const child of (parent?.nodes ?? []) as (Declaration | AtRule)[]) {
+    if (child.type === "decl") {
+      const px = fontSizeFromCssValue(child.prop, child.value);
+      if (px !== undefined) found = px;
+    } else if (child.type === "atrule" && child.name === "apply") {
+      const tokens = child.params.split(/\s+/).filter(Boolean).map((raw) => parseClass(raw));
+      const px = fontSizeFromTokens(tokens, customFontSizes);
+      if (px !== undefined) found = px;
+    }
+  }
+  return found;
+}
+
+const letterSpacing: Rule = (primary, secondary: LetterSpacingOptions = {}) => (root, result) => {
+  if (
+    !validateOptions(result, LETTER_SPACING, { actual: primary }, {
+      actual: secondary,
+      possible: {
+        min: [isString],
+        max: [isString],
+        baseFontSize: [isNumber],
+        trackings: [isObject],
+        fontSizes: [isObject],
+      },
+      optional: true,
+    })
+  ) {
+    return;
+  }
+  const baseFontSize = secondary?.baseFontSize ?? DEFAULT_BASE_FONT_SIZE;
+  const minEm = parseBound(secondary?.min ?? DEFAULT_MIN, baseFontSize);
+  const maxEm = parseBound(secondary?.max ?? DEFAULT_MAX, baseFontSize);
+  if (minEm === null || maxEm === null || minEm > maxEm) return;
+
+  const minLabel = formatPercent(minEm);
+  const maxLabel = formatPercent(maxEm);
+  const scale = buildTrackingScale(secondary?.trackings, baseFontSize);
+  const fontSizes = secondary?.fontSizes ?? {};
+
+  root.walkDecls(/^letter-spacing$/i, (decl) => {
+    const fontSizePx = ruleFontSizePx(decl.parent as { nodes?: unknown[] }, fontSizes);
+    const parsed = parseLetterSpacing(decl.value, { fontSizePx, rootFontSize: baseFontSize });
+    if (!parsed) return;
+    const violation = checkLetterSpacingRange(parsed, minEm, maxEm);
+    if (!violation) return;
+    const message =
+      parsed.kind === "exact"
+        ? letterSpacingMessages.outOfRange(`${decl.prop}: ${decl.value}`, formatPercent(parsed.em), violation.direction, minLabel, maxLabel)
+        : letterSpacingMessages.outOfRangeSign(`${decl.prop}: ${decl.value}`, parsed.sign === 1 ? "positive" : "negative", violation.direction, minLabel, maxLabel);
+    report({
+      ruleName: LETTER_SPACING,
+      result,
+      node: decl,
+      word: decl.value,
+      message,
+      fix: () => {
+        decl.value = formatCssEm(violation.boundEm);
+      },
+    });
+  });
+
+  root.walkAtRules("apply", (atRule) => {
+    const parts = atRule.params.split(/\s+/).filter(Boolean);
+    const tokens = parts.map((raw) => parseClass(raw));
+    const fontSizePx = fontSizeFromTokens(tokens, fontSizes) ?? ruleFontSizePx(atRule.parent as { nodes?: unknown[] }, fontSizes);
+    const parseOpts = { fontSizePx, rootFontSize: baseFontSize };
+
+    for (const token of tokens) {
+      const tracked = trackingClass(token, scale, parseOpts);
+      if (tracked) {
+        const violation = checkLetterSpacingRange(tracked, minEm, maxEm);
+        if (!violation) continue;
+        const replacement = formatClass({ ...token, negative: false, utility: trackingUtilityFor(violation.boundEm, scale) });
+        const message =
+          tracked.kind === "exact"
+            ? letterSpacingMessages.outOfRange(token.raw, formatPercent(tracked.em), violation.direction, minLabel, maxLabel)
+            : letterSpacingMessages.outOfRangeSign(token.raw, tracked.sign === 1 ? "positive" : "negative", violation.direction, minLabel, maxLabel);
+        report({
+          ruleName: LETTER_SPACING,
+          result,
+          node: atRule,
+          word: token.raw,
+          message,
+          fix: () => {
+            atRule.params = atRule.params.split(/\s+/).map((part) => (part === token.raw ? replacement : part)).join(" ");
+          },
+        });
+        continue;
+      }
+
+      const rawProp = arbitraryLetterSpacing(token.utility);
+      if (rawProp !== null) {
+        const parsed = parseLetterSpacing(rawProp, parseOpts);
+        if (!parsed) continue;
+        const violation = checkLetterSpacingRange(parsed, minEm, maxEm);
+        if (!violation) continue;
+        const replacement = formatClass({ ...token, negative: false, utility: `[letter-spacing:${formatCssEm(violation.boundEm)}]` });
+        const message =
+          parsed.kind === "exact"
+            ? letterSpacingMessages.outOfRange(token.raw, formatPercent(parsed.em), violation.direction, minLabel, maxLabel)
+            : letterSpacingMessages.outOfRangeSign(token.raw, parsed.sign === 1 ? "positive" : "negative", violation.direction, minLabel, maxLabel);
+        report({
+          ruleName: LETTER_SPACING,
+          result,
+          node: atRule,
+          word: token.raw,
+          message,
+          fix: () => {
+            atRule.params = atRule.params.split(/\s+/).map((part) => (part === token.raw ? replacement : part)).join(" ");
+          },
+        });
+      }
+    }
+  });
+};
+letterSpacing.ruleName = LETTER_SPACING;
+letterSpacing.messages = letterSpacingMessages;
+letterSpacing.meta = { url: "https://github.com/iduuck/systomic/blob/main/docs/rules/letter-spacing.md", fixable: true };
+
 export default [
   createPlugin(INPUT_FONT_SIZE, inputFontSize),
   createPlugin(FOCUS_VISIBLE, focusVisible),
@@ -947,6 +1116,7 @@ export default [
   createPlugin(DROPDOWN_SCROLL_PADDING, dropdownScrollPadding),
   createPlugin(CONCENTRIC_RADIUS, concentricRadius),
   createPlugin(HIT_SLOP, hitSlop),
+  createPlugin(LETTER_SPACING, letterSpacing),
   createPlugin(MAX_BLUR, maxBlur),
   createPlugin(PREFER_TRANSITION, preferTransition),
   createPlugin(INTERACTIVE_CURSOR, interactiveCursor),

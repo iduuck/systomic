@@ -57,6 +57,7 @@ Two presets:
 | [`input-font-size`](docs/rules/input-font-size.md) | warn | ✓ | Text fields below 16px on phones (iOS Safari zooms in on focus). |
 | [`interactive-cursor`](docs/rules/interactive-cursor.md) | warn | opt-in | Clickable elements without `cursor-pointer`, or with it, depending on the team's `cursor` choice. Autofix. |
 | [`interactive-select-none`](docs/rules/interactive-select-none.md) | warn | opt-in | Clickable elements without `select-none` (or `user-select: none`), so a double click selects their label. Autofix. |
+| [`letter-spacing`](docs/rules/letter-spacing.md) | warn | ✓ | Letter spacing outside the allowed range (default `-2%` to `0%`), across all CSS units and Tailwind `tracking-*` classes. |
 | [`no-conditional-exit-content`](docs/rules/no-conditional-exit-content.md) | warn | | Content in a dialog, popover or collapsible hidden by a value that is cleared as it closes (`{selected && …}` with `open={!!selected}`), so it disappears before the exit animation ends. |
 | [`no-hardcoded-values`](docs/rules/no-hardcoded-values.md) | warn | | Hardcoded lengths and colors (`p-[12px]`, `bg-[#fff]`, `padding: 12`). Autofix to the scale. |
 | [`prefer-temporal`](docs/rules/prefer-temporal.md) | warn | | `Date` instead of Temporal (`new Date()`, `Date.parse`, `: Date`, …), with the trap each pattern hides. |
