@@ -6,6 +6,12 @@
 
 # systomic
 
+[![npm version](https://img.shields.io/npm/v/systomic)](https://www.npmjs.com/package/systomic)
+[![npm downloads](https://img.shields.io/npm/dm/systomic)](https://www.npmjs.com/package/systomic)
+[![CI](https://img.shields.io/github/actions/workflow/status/iduuck/systomic/ci.yml?branch=main&label=CI)](https://github.com/iduuck/systomic/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-systomic.dev-blue)](https://systomic.dev)
+[![License: MIT](https://img.shields.io/github/license/iduuck/systomic)](https://github.com/iduuck/systomic/blob/main/LICENSE)
+
 Oxlint rules (JS plugin) that turn your design system into fixed rules.
 
 The plugin is called `systomic`, so every rule is `systomic/<rule>`, and settings live under `settings.systomic`.
