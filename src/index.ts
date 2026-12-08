@@ -15,6 +15,7 @@ import letterSpacing from "./rules/letter-spacing.ts";
 import maxBlur from "./suggestions/max-blur.ts";
 import noConditionalExitContent from "./rules/no-conditional-exit-content.ts";
 import noConditionalOverlay from "./rules/no-conditional-overlay.ts";
+import noNativeScrollbar from "./rules/no-native-scrollbar.ts";
 import noHardcodedValues from "./rules/no-hardcoded-values.ts";
 import originAwareScale from "./rules/origin-aware-scale.ts";
 import preferTemporal from "./rules/prefer-temporal.ts";
@@ -45,6 +46,7 @@ const plugin = definePlugin({
     "no-conditional-exit-content": noConditionalExitContent,
     "no-conditional-overlay": noConditionalOverlay,
     "no-hardcoded-values": noHardcodedValues,
+    "no-native-scrollbar": noNativeScrollbar,
     "origin-aware-scale": originAwareScale,
     "prefer-dvh": preferDvh,
     "prefer-temporal": preferTemporal,

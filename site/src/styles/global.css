@@ -358,6 +358,7 @@ pre {
   background: var(--surface);
   box-shadow: var(--shadow-snippet);
   overflow-x: auto;
+  scrollbar-width: thin;
 }
 
 .prose table {
@@ -717,6 +718,7 @@ diffs-container.code-file {
   overflow-wrap: anywhere;
   max-height: 420px;
   overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 /* "Open in" links below the prompt's box. */

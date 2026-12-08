@@ -67,6 +67,7 @@ Two presets:
 | [`letter-spacing`](docs/rules/letter-spacing.md) | warn | ✓ | Letter spacing outside the allowed range (default `-2%` to `0%`), across all CSS units and Tailwind `tracking-*` classes. |
 | [`no-conditional-exit-content`](docs/rules/no-conditional-exit-content.md) | warn | | Content in a dialog, popover or collapsible hidden by a value that is cleared as it closes (`{selected && …}` with `open={!!selected}`), so it disappears before the exit animation ends. |
 | [`no-hardcoded-values`](docs/rules/no-hardcoded-values.md) | warn | | Hardcoded lengths and colors (`p-[12px]`, `bg-[#fff]`, `padding: 12`). Autofix to the scale. |
+| [`no-native-scrollbar`](docs/rules/no-native-scrollbar.md) | warn | ✓ | Scrolling elements with the default scrollbar, which is wide and gray on Windows and Linux. Autofix to `scrollbar-thin`. |
 | [`prefer-temporal`](docs/rules/prefer-temporal.md) | warn | | `Date` instead of Temporal (`new Date()`, `Date.parse`, `: Date`, …), with the trap each pattern hides. |
 | [`prefer-temporal-over-libraries`](docs/rules/prefer-temporal-over-libraries.md) | warn | | Imports of date libraries (moment, dayjs, date-fns, luxon, …). |
 | [`tabular-nums`](docs/rules/tabular-nums.md) | warn | | Elements that only show a number, without tabular figures. |

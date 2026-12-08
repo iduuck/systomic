@@ -1,0 +1,5 @@
+/* expect-next-line: systomic/no-native-scrollbar */
+.activity-feed {
+  max-height: 20rem;
+  overflow-y: auto;
+}

@@ -177,7 +177,7 @@ describe("systomic/dropdown-scroll-padding (stylelint)", () => {
       ".menu { .menu-item .popover { overflow-y: auto; padding: 4px; } }",
       ".popover-menu-item { overflow-y: auto; padding: 4px; }",
     ].join("\n");
-    expect((await lint(code)).warnings).toEqual([
+    expect((await lint(code, { rules: { "systomic/no-native-scrollbar": null } })).warnings).toEqual([
       "1:systomic/dropdown-scroll-padding:warning",
       "3:systomic/dropdown-scroll-padding:warning",
       "4:systomic/dropdown-scroll-padding:warning",
@@ -525,5 +525,47 @@ describe("systomic/letter-spacing (stylelint)", () => {
       rules: { "systomic/letter-spacing": [true, { min: "-3%", max: "5%" }] },
     });
     expect(result.warnings).toEqual(["2:systomic/letter-spacing:error"]);
+  });
+});
+
+describe("systomic/no-native-scrollbar (stylelint)", () => {
+  it("reports scrolling rules without a styled scrollbar", async () => {
+    const code = [
+      ".list { max-height: 16rem; overflow-y: auto; }",
+      ".thin { overflow-y: auto; scrollbar-width: thin; }",
+      ".webkit { overflow: auto; }",
+      ".webkit::-webkit-scrollbar { width: 6px; }",
+      ".split { overflow-x: scroll; }",
+      ".split { scrollbar-width: none; }",
+      ".applied { @apply overflow-y-auto; }",
+      ".applied-ok { @apply overflow-y-auto scrollbar-thin; }",
+      ".hidden { overflow: hidden; }",
+      "html, body { overflow-y: auto; }",
+      ".scroll-area-viewport { overflow: scroll; }",
+      ".panel { .body { overflow: auto; } }",
+      ".nested { overflow: auto; &::-webkit-scrollbar { display: none; } }",
+      ".hidden-bar { @apply overflow-auto scrollbar-hidden; }",
+      ".colored { overflow: auto; scrollbar-color: red blue; }",
+      ".clip { overflow: clip; }",
+      "@media (pointer: coarse) { .sheet { overflow-y: auto; } }",
+      ".list-a, .list-b { overflow: auto; }",
+      ".list-a { scrollbar-width: thin; }",
+      "@utility scroll-panel { overflow-y: auto; scrollbar-width: thin; }",
+      "@utility scroll-plain { overflow-y: auto; }",
+    ].join("\n");
+    expect((await lint(code)).warnings).toEqual([
+      "1:systomic/no-native-scrollbar:warning",
+      "7:systomic/no-native-scrollbar:warning",
+      "12:systomic/no-native-scrollbar:warning",
+      "15:systomic/no-native-scrollbar:warning",
+      "17:systomic/no-native-scrollbar:warning",
+      "18:systomic/no-native-scrollbar:warning",
+      "21:systomic/no-native-scrollbar:warning",
+    ]);
+    // Only the selectors without a styled scrollbar are named.
+    expect((await lint(".a, .b { overflow: auto; }\n.a { scrollbar-width: thin; }")).messages[0]).toMatch(/^`\.b` scrolls/);
+    expect((await lint(".list { overflow-y: auto; }")).messages).toEqual([
+      "`.list` scrolls (`overflow-y: auto`) with the default scrollbar, which is wide and gray on Windows and Linux. Add `scrollbar-width: thin` or use a scroll area component. (systomic/no-native-scrollbar)",
+    ]);
   });
 });

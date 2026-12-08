@@ -403,6 +403,22 @@ export const rules: Rule[] = [
     },
   },
   {
+    id: "no-native-scrollbar",
+    title: "No native scrollbar",
+    group: "styling",
+    preset: "rule",
+    severity: "warn",
+    stylelint: true,
+    fix: "autofix",
+    summary: "Scrolling elements with the wide default scrollbar.",
+    lede: "On macOS the scrollbar is a thin overlay. On Windows and Linux it is a 15px gray bar next to every scrolling list and code block. `scrollbar-width: thin` narrows it everywhere.",
+    related: ["dropdown-scroll-padding", "no-hardcoded-values"],
+    demo: {
+      before: 'className="max-h-48 overflow-y-auto"',
+      after: 'className="max-h-48 overflow-y-auto scrollbar-thin"',
+    },
+  },
+  {
     id: "tabular-nums",
     title: "Tabular numbers",
     group: "styling",

@@ -19,6 +19,7 @@
     "systomic/letter-spacing": "warn",
     "systomic/no-conditional-exit-content": "warn",
     "systomic/no-hardcoded-values": "warn",
+    "systomic/no-native-scrollbar": "warn",
     "systomic/prefer-temporal": "warn",
     "systomic/prefer-temporal-over-libraries": "warn",
     "systomic/tabular-nums": "warn"
