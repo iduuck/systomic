@@ -81,6 +81,18 @@ export function Accordion(props: AccordionProps) {}
 export function Dialog(props: DialogProps) {}
 ```
 
+## `@systomic-inside`
+
+The parent a child component must be rendered inside. `|` lists alternatives, and lowercase alternatives can be satisfied by a prop on the element itself. Used by [`required-parent`](/rules/required-parent).
+
+```tsx
+/** @systomic-inside Field */
+export function FieldTitle(props: FieldTitleProps) {}
+
+/** @systomic-inside FieldLabel|aria-label|aria-labelledby */
+export function Checkbox(props: CheckboxProps) {}
+```
+
 ## `@systomic-overlay`
 
 Marks an app component as an overlay that must stay mounted and open through `open`. Components ending in `Dialog`, `Modal`, `Sheet`, `Drawer` or `Popover` are overlays without it. Used by [`no-conditional-overlay`](/rules/no-conditional-overlay) and [`no-conditional-exit-content`](/rules/no-conditional-exit-content).

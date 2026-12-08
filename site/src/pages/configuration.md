@@ -71,7 +71,7 @@ A list replaces the default, it doesn't extend it: `"callees": ["sx"]` alone sto
 | --- | --- |
 | `attributes`, `callees`, `styleAttributes` | `animation-duration`, `component-overrides`, `concentric-radius`, `dropdown-scroll-padding`, `hit-slop`, `input-font-size`, `interactive-cursor`, `interactive-select-none`, `no-hardcoded-values`, `origin-aware-scale`, `tabular-nums`, `prefer-dvh` |
 | `attributes`, `callees` only | `focus-visible`, `letter-spacing`, `max-blur` (these don't read style props by name) |
-| none | `animated-icon-swap`, `animated-text-swap`, `enforce-skeleton`, `no-conditional-exit-content`, `no-conditional-overlay`, `prefer-temporal`, `prefer-temporal-over-libraries`, `required-parts` (they don't read class strings) |
+| none | `animated-icon-swap`, `animated-text-swap`, `enforce-skeleton`, `no-conditional-exit-content`, `no-conditional-overlay`, `prefer-temporal`, `prefer-temporal-over-libraries`, `required-parent`, `required-parts` (they don't read class strings) |
 
 See [Styling](/styling) for how classes and styles are read.
 

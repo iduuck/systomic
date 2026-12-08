@@ -1,14 +1,26 @@
-// Docs site (site/) as a static Cloudflare Worker, deployed by Workers Builds.
+// Astro documents with agent content negotiation, deployed by Workers Builds.
 {
   "name": "systomic",
+  "main": "site/worker.ts",
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "./site/dist",
+    "binding": "ASSETS",
+    "run_worker_first": true,
     // Astro builds /annotations as annotations.html (trailingSlash: "never", format: "file").
-    "html_handling": "drop-trailing-slash"
+    "html_handling": "drop-trailing-slash",
+    "not_found_handling": "404-page"
   },
-  "routes": [{ "pattern": "systomic.dev", "custom_domain": true }],
+  "preview_urls": true,
+  "routes": [
+    {
+      "pattern": "systomic.dev",
+      "custom_domain": true,
+      "previews_enabled": true
+    }
+  ],
   // Worker Previews for non-production branches in Workers Builds. Nothing to override:
-  // assets and compatibility settings come from the top level, routes must stay out.
+  // assets and compatibility settings come from the top level, routes stay top-level
+  // with `previews_enabled` for `<preview-name>.systomic.dev` subdomains.
   "previews": {}
 }

@@ -26,8 +26,15 @@ export function splitSpecifier(specifier: string): { name: string; subpath: stri
   return { name: parts.slice(0, count).join("/"), subpath: rest ? `./${rest}` : "." };
 }
 
+const globCache = new Map<string, RegExp>();
+
 function globToRegExp(glob: string): RegExp {
-  return new RegExp(`^${glob.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`);
+  let re = globCache.get(glob);
+  if (!re) {
+    re = new RegExp(`^${glob.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`);
+    globCache.set(glob, re);
+  }
+  return re;
 }
 
 /** Whether `name` is in the `packages` allow-list (globs). No list means every package. */
@@ -36,14 +43,22 @@ export function followsPackage(name: string, packages: string[] | undefined): bo
 }
 
 const dirCache = new Map<string, string | null>();
+const pkgJsonCache = new Map<string, PackageJson | null>();
 
 /** Find `node_modules/<name>` from `fromDir` upwards. Symlinked workspace packages resolve to their real path. */
 function findPackageDir(fromDir: string, name: string): string | null {
   const key = `${fromDir}\0${name}`;
   if (dirCache.has(key)) return dirCache.get(key) ?? null;
+  const visited: string[] = [];
   let current = fromDir;
   let found: string | null = null;
   while (true) {
+    const stepKey = `${current}\0${name}`;
+    if (dirCache.has(stepKey)) {
+      found = dirCache.get(stepKey) ?? null;
+      break;
+    }
+    visited.push(stepKey);
     const candidate = path.join(current, "node_modules", name);
     try {
       if (statSync(path.join(candidate, "package.json")).isFile()) {
@@ -57,8 +72,20 @@ function findPackageDir(fromDir: string, name: string): string | null {
     if (parent === current) break;
     current = parent;
   }
-  dirCache.set(key, found);
+  for (const stepKey of visited) dirCache.set(stepKey, found);
   return found;
+}
+
+function readPackageJson(dir: string): PackageJson | null {
+  if (pkgJsonCache.has(dir)) return pkgJsonCache.get(dir) ?? null;
+  let pkg: PackageJson | null = null;
+  try {
+    pkg = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")) as PackageJson;
+  } catch {
+    pkg = null;
+  }
+  pkgJsonCache.set(dir, pkg);
+  return pkg;
 }
 
 /** Turns a path from `package.json` into an existing file, or `null`. */
@@ -128,12 +155,8 @@ export function resolvePackage(
   if (!parsed) return null;
   const dir = findPackageDir(path.dirname(fromFile), parsed.name);
   if (!dir) return null;
-  let pkg: PackageJson;
-  try {
-    pkg = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")) as PackageJson;
-  } catch {
-    return null;
-  }
+  const pkg = readPackageJson(dir);
+  if (!pkg) return null;
   const accept: Accept = (target) => toFile(path.resolve(dir, target));
   if (pkg.exports !== undefined) return resolveExports(pkg.exports, parsed.subpath, conditions, accept);
   if (parsed.subpath !== ".") return accept(parsed.subpath);

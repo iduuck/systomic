@@ -166,6 +166,7 @@ export default defineRule({
     }
 
     const classes = classVisitor(context, options, (literal) => {
+      if (!literal.value.includes("[")) return;
       for (const token of splitClasses(literal.value)) {
         const parsed = arbitrary(token.utility);
         if (!parsed || TOKEN_REFERENCE.test(parsed.value) || /url\(/.test(parsed.value)) continue;

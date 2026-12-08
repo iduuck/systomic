@@ -164,6 +164,7 @@ export function markdownPages(): { slug: string; body: () => string }[] {
     { slug: "installation", body: () => guidePage("installation.md") },
     { slug: "configuration", body: () => guidePage("configuration.md") },
     { slug: "annotations", body: () => guidePage("annotations.md") },
+    ...["api", "cli", "about", "contact", "privacy"].map((slug) => ({ slug, body: () => guidePage(`${slug}.md`) })),
     {
       slug: "styling",
       body: () =>
@@ -193,5 +194,5 @@ export function llmsTxt() {
     .map((item) => `- [${item.title}](${markdownHref(item.href)})`)
     .join("\n");
   const rules = orderedRules.map((r) => `- [${r.title}](/rules/${r.id}.md): ${r.summary.replace(/`/g, "")}`).join("\n");
-  return `# systomic\n\n> ${INTRO}\n\nEvery page is also available as Markdown: append \`.md\` to its URL (\`/index.md\` for the home page).\n\n## Docs\n\n${guides}\n\n## Rules\n\n${rules}\n`;
+  return `# systomic\n\n> ${INTRO}\n\nEvery page is also available as Markdown: append \`.md\` to its URL (\`/index.md\` for the home page).\n\n### When to use systomic\n\nUse systomic when a coding task needs to enforce design system contracts: allowed component props and classes, required component parts, overlay composition, motion duration, keyboard focus, touch targets, or spacing and color tokens. It checks UI code locally using Oxlint and, optionally, CSS/SCSS using Stylelint. It is not a hosted API or MCP server.\n\n### How an agent should call it\n\nRead the installation and configuration guides, inspect the project’s existing linter setup, and use its package manager. Install systomic and Oxlint as development dependencies, extend the recommended preset, then run \`pnpm oxlint\` (or the project’s existing lint script). For CSS/SCSS, add Stylelint and extend \`systomic/configs/stylelint.mjs\`. Read each relevant rule before changing code; apply supported fixes, review the diff, and rerun lint. Use warnings during rollout when required by the project.\n\n## Docs\n\n${guides}\n\n## Rules\n\n${rules}\n\n## Project\n\n- [About](/about.md): Project scope and source.\n- [Contact](/contact.md): Official support channels.\n- [Privacy](/privacy.md): Site storage and external services.\n- [GitHub](https://github.com/iduuck/systomic): Source, issues, and releases.\n`;
 }

@@ -71,6 +71,10 @@ export default defineRule({
     if (fileMatches(context, options.ignore)) return {};
     const allowDateNow = options.allowDateNow ?? true;
     const { sourceCode } = context;
+    const fileText = sourceCode.text;
+    const hasDate = fileText.includes("Date");
+    const checkTemporal = Boolean(options.source) && fileText.includes("Temporal");
+    if (!hasDate && !checkTemporal) return {};
     type ScopeNode = Parameters<typeof sourceCode.getScope>[0];
     /**
      * Not declared anywhere in this file (no import, class, variable or parameter of that name).
@@ -140,27 +144,31 @@ export default defineRule({
       );
     }
 
-    return {
-      NewExpression(node: ESTree.NewExpression) {
+    const visitors: Record<string, (node: never) => void> = {};
+    if (hasDate) {
+      visitors.NewExpression = (node: ESTree.NewExpression) => {
         if (isGlobalDate(node.callee as ESTree.Node)) checkConstruction(node);
-      },
-      CallExpression(node: ESTree.CallExpression) {
+      };
+      visitors.CallExpression = (node: ESTree.CallExpression) => {
         const callee = node.callee as ESTree.Node;
-        if (isGlobalDate(callee)) {
-          context.report({ messageId: "call", node });
+        if (callee.type === "Identifier") {
+          if (isGlobalDate(callee)) context.report({ messageId: "call", node });
           return;
         }
         if (callee.type !== "MemberExpression" || callee.computed || callee.property.type !== "Identifier") return;
-        if (!isGlobalDate(callee.object)) return;
         const method = callee.property.name;
-        if (method === "now" && !allowDateNow) context.report({ messageId: "dateNow", node });
-        if (method === "parse") context.report({ messageId: "dateParse", node });
-        if (method === "UTC") context.report({ messageId: "dateUtc", node });
-      },
-      BinaryExpression(node: ESTree.BinaryExpression) {
+        if (method === "now") {
+          if (!allowDateNow && isGlobalDate(callee.object)) context.report({ messageId: "dateNow", node });
+        } else if (method === "parse") {
+          if (isGlobalDate(callee.object)) context.report({ messageId: "dateParse", node });
+        } else if (method === "UTC") {
+          if (isGlobalDate(callee.object)) context.report({ messageId: "dateUtc", node });
+        }
+      };
+      visitors.BinaryExpression = (node: ESTree.BinaryExpression) => {
         if (node.operator === "instanceof" && isGlobalDate(node.right)) context.report({ messageId: "instanceOf", node });
-      },
-      TSTypeReference(node: ESTree.TSTypeReference) {
+      };
+      visitors.TSTypeReference = (node: ESTree.TSTypeReference) => {
         if (node.typeName.type === "Identifier" && node.typeName.name === "Date") {
           // A type named `Date` declared or imported in this file is not the global one.
           const local = program.body.some(
@@ -171,11 +179,13 @@ export default defineRule({
           );
           if (!local) context.report({ messageId: "type", node });
         }
-      },
-      Identifier(node: ESTree.IdentifierReference) {
-        if (!options.source || temporalImported || node.name !== "Temporal") return;
+      };
+    }
+    if (checkTemporal && !temporalImported) {
+      const source = options.source as string;
+      visitors.Identifier = (node: ESTree.IdentifierReference) => {
+        if (node.name !== "Temporal") return;
         if (!isGlobal(node)) return;
-        const source = options.source;
         context.report({
           messageId: "importTemporal",
           node,
@@ -186,7 +196,8 @@ export default defineRule({
             : (fixer: Fixer) => fixer.insertTextBeforeRange([0, 0], `import { Temporal } from "${source}";\n`),
         });
         importReported = true;
-      },
-    };
+      };
+    }
+    return visitors;
   },
 });

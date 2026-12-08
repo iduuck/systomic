@@ -19,6 +19,7 @@ import noHardcodedValues from "./rules/no-hardcoded-values.ts";
 import originAwareScale from "./rules/origin-aware-scale.ts";
 import preferTemporal from "./rules/prefer-temporal.ts";
 import preferTemporalOverLibraries from "./rules/prefer-temporal-over-libraries.ts";
+import requiredParent from "./rules/required-parent.ts";
 import requiredParts from "./rules/required-parts.ts";
 import tabularNums from "./rules/tabular-nums.ts";
 import preferDvh from "./suggestions/prefer-dvh.ts";
@@ -49,6 +50,7 @@ const plugin = definePlugin({
     "prefer-temporal": preferTemporal,
     "prefer-transition": preferTransition,
     "prefer-temporal-over-libraries": preferTemporalOverLibraries,
+    "required-parent": requiredParent,
     "required-parts": requiredParts,
     "tabular-nums": tabularNums,
   },

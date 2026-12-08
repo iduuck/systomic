@@ -6,6 +6,12 @@
 
 # systomic
 
+[![npm version](https://img.shields.io/npm/v/systomic)](https://www.npmjs.com/package/systomic)
+[![npm downloads](https://img.shields.io/npm/dm/systomic)](https://www.npmjs.com/package/systomic)
+[![CI](https://img.shields.io/github/actions/workflow/status/iduuck/systomic/ci.yml?branch=main&label=CI)](https://github.com/iduuck/systomic/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-systomic.dev-blue)](https://systomic.dev)
+[![License: MIT](https://img.shields.io/github/license/iduuck/systomic)](https://github.com/iduuck/systomic/blob/main/LICENSE)
+
 Oxlint rules (JS plugin) that turn your design system into fixed rules.
 
 The plugin is called `systomic`, so every rule is `systomic/<rule>`, and settings live under `settings.systomic`.
@@ -47,6 +53,7 @@ Two presets:
 | [`focus-visible`](docs/rules/focus-visible.md) | error | ✓ | `focus:` / `:focus` instead of `focus-visible`. Autofix. |
 | [`no-conditional-overlay`](docs/rules/no-conditional-overlay.md) | error | | Dialogs, sheets, popovers and menus rendered conditionally instead of opened through `open`. |
 | [`origin-aware-scale`](docs/rules/origin-aware-scale.md) | error | ✓ | Dropdowns, popovers, menus and tooltips that scale in from their center instead of their trigger. |
+| [`required-parent`](docs/rules/required-parent.md) | error | | Child components (Checkbox, FieldTitle, …) rendered outside a required parent, based on `@systomic-inside` or the `parents` option. |
 | [`required-parts`](docs/rules/required-parts.md) | error | | Accordion, Dialog, Tabs, … without a required part, based on `@systomic-parts` or the `parts` option. |
 | [`animated-icon-swap`](docs/rules/animated-icon-swap.md) | warn | | `{on ? <IconA /> : <IconB />}` without animation. |
 | [`animation-duration`](docs/rules/animation-duration.md) | warn | ✓ | Animations longer than their element allows: 160ms press, 200ms tooltip, 250ms dropdown, 300ms default, 400ms toast, 500ms modal. |
@@ -106,6 +113,28 @@ Every rule has a folder in [`examples/src/rules`](examples/src/rules) with `inva
 `pnpm examples` fails when a diagnostic is missing, when one shows up without a comment (so `valid.*` files must stay clean), or when a rule has no examples.
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs typecheck, lint, tests, the examples check and the package smoke test on every push to `main` and on pull requests.
+
+## Documentation site
+
+The Astro site builds static HTML and Markdown files. A Cloudflare Worker in `site/worker.ts` negotiates document responses and Markdown 404s; `wrangler.jsonc` routes requests through it before the asset binding. The existing Workers Builds deployment uses this configuration.
+
+```sh
+pnpm --dir site install --frozen-lockfile
+pnpm test:site           # build, then test all documents in the local Cloudflare runtime
+pnpm exec wrangler dev  # preview the built site including negotiation
+```
+
+`pnpm --dir site dev` runs Astro alone and does not exercise the Worker. After deployment, check the final response headers and bodies:
+
+```sh
+curl -sS -L -i -H 'Accept: text/markdown' https://systomic.dev/
+curl -sS -L -i -H 'Accept: text/html' https://systomic.dev/
+curl -sS -L -i -H 'Accept: text/markdown' https://systomic.dev/__agent-404-check
+curl -sS -L -i https://systomic.dev/llms.txt
+curl -sS -L -i https://systomic.dev/sitemap.xml
+```
+
+Markdown document responses include `Content-Type: text/markdown` and `Vary: Accept`; the nonexistent path must keep HTTP 404. The sitemap uses source modification dates from Git history, including local edits during development. Trust pages describe verified project facts; public contact email and postal address are intentionally omitted.
 
 ## Releasing
 

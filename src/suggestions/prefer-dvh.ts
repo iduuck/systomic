@@ -57,6 +57,7 @@ export default defineRule({
     const styles = new StyleResolver(context.sourceCode.ast as unknown as ESTree.Program);
 
     const classes = classVisitor(context, options, (literal) => {
+      if (!literal.value.includes("screen") && !literal.value.includes("vh")) return;
       for (const token of splitClasses(literal.value)) {
         const utility = REPLACEMENTS[token.utility];
         if (!utility || token.negative) continue;

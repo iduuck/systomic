@@ -1,7 +1,7 @@
 import type { Context, ESTree } from "@oxlint/plugins";
 import { currentModule, resolveSettings } from "./classes.ts";
 import { componentHasTag } from "./components.ts";
-import { findDeclaration, type ParsedModule, type ResolveSettings } from "./modules.ts";
+import { currentModuleEpoch, findDeclaration, type ParsedModule, type ResolveSettings, settingsKey } from "./modules.ts";
 
 /**
  * Which elements are overlays (dialogs, sheets, popovers, menus …), decided by where they come from:
@@ -32,6 +32,7 @@ export interface OverlayOptions {
  */
 export const DEFAULT_OVERLAY_PATTERN =
   "^(Dialog|AlertDialog|Sheet|Drawer|Modal|Popover|DropdownMenu|ContextMenu|Menubar|Tooltip|HoverCard|PreviewCard|Select|Combobox|CommandDialog)(\\.?(Root|Portal|Content|Popup|Positioner|Backdrop|Overlay))?$|[a-z0-9](Dialog|Modal|Sheet|Drawer|Popover)$";
+const DEFAULT_OVERLAY_REGEX = new RegExp(DEFAULT_OVERLAY_PATTERN);
 /** Packages whose overlay roots and parts are recognized by origin. */
 export const OVERLAY_PACKAGE = /^(radix-ui$|@radix-ui\/|@base-ui\/|@base-ui-components\/|vaul$|@headlessui\/|@ark-ui\/|@ariakit\/|react-aria-components$)/;
 /** Overlay kinds of those packages. */
@@ -97,34 +98,50 @@ export function pathOf(node: ESTree.Node | ESTree.JSXElementName): string[] | nu
 
 /** Visit every node below `node`; return `false` from `visit` to skip a subtree. */
 export function walk(node: ESTree.Node, visit: (child: ESTree.Node) => boolean | void) {
-  for (const key of Object.keys(node)) {
+  const record = node as unknown as Record<string, unknown>;
+  for (const key in record) {
     if (key === "parent" || key === "loc" || key === "range") continue;
-    const value = (node as unknown as Record<string, unknown>)[key];
-    for (const child of Array.isArray(value) ? value : [value]) {
-      if (!child || typeof child !== "object" || typeof (child as ESTree.Node).type !== "string") continue;
-      if (visit(child as ESTree.Node) !== false) walk(child as ESTree.Node, visit);
+    const value = record[key];
+    if (!value || typeof value !== "object") continue;
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i++) {
+        const child = value[i];
+        if (child && typeof child === "object" && typeof (child as ESTree.Node).type === "string") {
+          if (visit(child as ESTree.Node) !== false) walk(child as ESTree.Node, visit);
+        }
+      }
+    } else if (typeof (value as ESTree.Node).type === "string") {
+      if (visit(value as ESTree.Node) !== false) walk(value as ESTree.Node, visit);
     }
   }
 }
 
+const moduleImportsCache = new WeakMap<ParsedModule, Map<string, { source: string; imported: string }>>();
+const sharedOverlayCache = new WeakMap<ParsedModule, Map<string, boolean>>();
+
 /** The import of a local name: package, and the imported name (`*` for namespace imports). */
 function importOf(module: ParsedModule, local: string): { source: string; imported: string } | null {
-  for (const statement of module.program.body) {
-    if (statement.type !== "ImportDeclaration") continue;
-    for (const specifier of statement.specifiers) {
-      if (specifier.local.name !== local) continue;
-      const imported =
-        specifier.type === "ImportNamespaceSpecifier"
-          ? "*"
-          : specifier.type === "ImportDefaultSpecifier"
-            ? "default"
-            : specifier.imported.type === "Identifier"
-              ? specifier.imported.name
-              : String(specifier.imported.value);
-      return { source: statement.source.value, imported };
+  let map = moduleImportsCache.get(module);
+  if (!map) {
+    map = new Map();
+    for (const statement of module.program.body) {
+      if (statement.type !== "ImportDeclaration") continue;
+      for (const specifier of statement.specifiers) {
+        if (map.has(specifier.local.name)) continue;
+        const imported =
+          specifier.type === "ImportNamespaceSpecifier"
+            ? "*"
+            : specifier.type === "ImportDefaultSpecifier"
+              ? "default"
+              : specifier.imported.type === "Identifier"
+                ? specifier.imported.name
+                : String(specifier.imported.value);
+        map.set(specifier.local.name, { source: statement.source.value, imported });
+      }
     }
+    moduleImportsCache.set(module, map);
   }
-  return null;
+  return map.get(local) ?? null;
 }
 
 /** `@radix-ui/react-alert-dialog` to `AlertDialog`, `@base-ui-components/react/popover` to `Popover`. */
@@ -311,7 +328,7 @@ export function stateIn(fn: ESTree.Node): Map<string, Set<string>> {
   const body = (fn as ESTree.Function).body as ESTree.Node | null;
   if (body?.type !== "BlockStatement") return state;
   walk(body, (child) => {
-    if (isFunction(child)) return false;
+    if (isFunction(child) || child.type === "ReturnStatement" || child.type === "JSXElement" || child.type === "JSXFragment" || child.type === "ExpressionStatement") return false;
     if (child.type !== "VariableDeclarator") return;
     const init = unwrap(child.init as ESTree.Node | null);
     const callee = init?.type === "CallExpression" ? pathOf(unwrap(init.callee as ESTree.Node) as ESTree.Node) : null;
@@ -341,7 +358,7 @@ export function helpersIn(fn: ESTree.Node): Map<string, ESTree.Node> {
       if (child.id) helpers.set(child.id.name, child);
       return false;
     }
-    if (isFunction(child)) return false;
+    if (isFunction(child) || child.type === "ReturnStatement" || child.type === "JSXElement" || child.type === "JSXFragment" || child.type === "ExpressionStatement") return false;
     if (child.type !== "VariableDeclarator" || child.id.type !== "Identifier") return;
     let init = unwrap(child.init as ESTree.Node | null);
     if (init?.type === "CallExpression") {
@@ -483,12 +500,12 @@ export function overlayResolver(context: Context, options: OverlayOptions = {}):
   const settings: ResolveSettings = resolveSettings(context);
   const shared = settings as ResolveSettings & OverlaySettings;
   const userPattern = options.overlayPattern === undefined ? null : new RegExp(options.overlayPattern);
-  const fallbackPattern = userPattern ?? new RegExp(DEFAULT_OVERLAY_PATTERN);
+  const fallbackPattern = userPattern ?? DEFAULT_OVERLAY_REGEX;
   const extra = new Set([...(shared.overlays ?? []), ...(options.overlays ?? [])]);
   const ignored = new Set(shared.ignoreOverlays ?? []);
+  const configKey = `${settingsKey(settings)}\0${options.overlayPattern ?? ""}\0${[...extra].sort().join(",")}\0${[...ignored].sort().join(",")}`;
   let module: ParsedModule | null = null;
   const current = () => (module ??= currentModule(context));
-  const overlays = new Map<string, boolean>();
   const triggers = new Map<string, boolean>();
   const pending = new Set<string>();
   const aliases = new Map<string, Alias | null>();
@@ -515,15 +532,23 @@ export function overlayResolver(context: Context, options: OverlayOptions = {}):
     if (extra.has(name) || userPattern?.test(name)) return true;
     const [root, ...members] = path as [string, ...string[]];
     if (!/^[A-Z]/.test(root) && members.length === 0) return false;
-    const key = `${from.file}\0${name}\0${depth}`;
-    const cached = overlays.get(key);
+    const key = `${currentModuleEpoch()}\0${configKey}\0${name}\0${depth}`;
+    let modCache = sharedOverlayCache.get(from);
+    const cached = modCache?.get(key);
     if (cached !== undefined) return cached;
+    const pendingKey = `${from.file}\0${name}\0${depth}`;
     // A component that renders itself (directly or through others) isn't an overlay through that path.
-    if (pending.has(key)) return false;
-    pending.add(key);
+    if (pending.has(pendingKey)) return false;
+    pending.add(pendingKey);
     const result = resolveOverlay(from, path, depth);
-    pending.delete(key);
-    overlays.set(key, result);
+    pending.delete(pendingKey);
+    if (pending.size === 0 || result) {
+      if (!modCache) {
+        modCache = new Map();
+        sharedOverlayCache.set(from, modCache);
+      }
+      modCache.set(key, result);
+    }
     return result;
   }
 

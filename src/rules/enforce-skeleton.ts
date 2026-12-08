@@ -140,41 +140,20 @@ export default defineRule({
   create(context) {
     const options = (context.options[0] ?? {}) as Options;
     if (fileMatches(context, options.ignore)) return {};
+    if (!context.sourceCode.text.includes("<")) return {};
     const loading = new RegExp(options.loadingPattern ?? DEFAULT_LOADING);
     const extraHooks = new Set(options.hooks ?? []);
     const isQueryHook = (name: string | null) => name !== null && (extraHooks.has(name) || (QUERY_HOOK.test(name) && !/Suspense/.test(name)));
-    const program = context.sourceCode.ast as unknown as ESTree.Program;
 
     /** Variables holding loading data (`undefined` while loading) and query result objects (`query.data`, `query.isLoading`). */
     const data = new Set<string>();
     const statuses = new Set<string>();
     const results = new Set<string>();
     const memberAccessed = new Set<string>();
-    const collect = (node: ESTree.Node) => {
-      if (!node || typeof node !== "object") return;
-      if (node.type === "VariableDeclarator" && node.init && isQueryHook(calleeName(node.init as ESTree.Node))) {
-        if (node.id.type === "Identifier") results.add(node.id.name);
-        if (node.id.type === "ObjectPattern") {
-          for (const property of node.id.properties) {
-            if (property.type !== "Property" || property.key.type !== "Identifier") continue;
-            const value = property.value.type === "AssignmentPattern" ? null : property.value;
-            if (value?.type !== "Identifier") continue;
-            if (property.key.name === "data") data.add(value.name);
-            if (property.key.name === "status") statuses.add(value.name);
-          }
-        }
-      }
-      if (node.type === "MemberExpression" && node.object.type === "Identifier" && !node.computed && node.property.type === "Identifier" && RESULT_PROPERTY.test(node.property.name)) {
-        memberAccessed.add(node.object.name);
-      }
-      for (const [key, value] of Object.entries(node)) {
-        if (key === "parent" || key === "loc" || key === "range") continue;
-        for (const child of Array.isArray(value) ? value : [value]) if (child && typeof child === "object" && typeof child.type === "string") collect(child);
-      }
-    };
-    collect(program as unknown as ESTree.Node);
-    // `const tasks = useQuery(api.tasks.list)` (Convex) is the data; `const query = useQuery({…})` used as `query.data` is an object.
-    for (const name of results) if (!memberAccessed.has(name)) data.add(name);
+
+    const logicals: ESTree.LogicalExpression[] = [];
+    const conditionals: ESTree.ConditionalExpression[] = [];
+    const ifs: { node: ESTree.IfStatement; consequent: ESTree.ReturnStatement }[] = [];
 
     /** Value of `node` while loading. */
     function evaluate(input: ESTree.Node | null | undefined): Value {
@@ -257,30 +236,66 @@ export default defineRule({
     };
 
     return {
+      VariableDeclarator(node: ESTree.VariableDeclarator) {
+        if (!node.init || !isQueryHook(calleeName(node.init as ESTree.Node))) return;
+        if (node.id.type === "Identifier") {
+          results.add(node.id.name);
+        } else if (node.id.type === "ObjectPattern") {
+          for (const property of node.id.properties) {
+            if (property.type !== "Property" || property.key.type !== "Identifier") continue;
+            const value = property.value.type === "AssignmentPattern" ? null : property.value;
+            if (value?.type !== "Identifier") continue;
+            if (property.key.name === "data") data.add(value.name);
+            if (property.key.name === "status") statuses.add(value.name);
+          }
+        }
+      },
+      MemberExpression(node: ESTree.MemberExpression) {
+        if (node.object.type === "Identifier" && !node.computed && node.property.type === "Identifier" && RESULT_PROPERTY.test(node.property.name)) {
+          memberAccessed.add(node.object.name);
+        }
+      },
       LogicalExpression(node: ESTree.LogicalExpression) {
         // `{data && <Content />}`: nothing while loading.
         if (node.operator !== "&&" || !isJsx(node.right) || isOverlay(node.right)) return;
         if (unwrap(node.parent as ESTree.Node)?.type === "LogicalExpression") return;
-        if (truthiness(evaluate(node.left as ESTree.Node)) !== false) return;
-        context.report({ messageId: "empty", node, data: { condition: text(node.left as ESTree.Node) } });
+        logicals.push(node);
       },
       ConditionalExpression(node: ESTree.ConditionalExpression) {
         // `{isLoading ? null : <Content />}`
-        const whileLoading = truthiness(evaluate(node.test as ESTree.Node));
-        if (whileLoading === UNKNOWN) return;
-        const [shown, other] = whileLoading ? [node.consequent, node.alternate] : [node.alternate, node.consequent];
-        if (!isEmpty(shown as ESTree.Node) || !isJsx(other as ESTree.Node) || isOverlay(other as ESTree.Node)) return;
-        context.report({ messageId: "empty", node, data: { condition: text(node.test as ESTree.Node) } });
+        const consEmpty = isEmpty(node.consequent as ESTree.Node) && isJsx(node.alternate as ESTree.Node) && !isOverlay(node.alternate as ESTree.Node);
+        const altEmpty = isEmpty(node.alternate as ESTree.Node) && isJsx(node.consequent as ESTree.Node) && !isOverlay(node.consequent as ESTree.Node);
+        if (consEmpty || altEmpty) conditionals.push(node);
       },
       IfStatement(node: ESTree.IfStatement) {
         // `if (!data) return null;` in a component.
         const consequent = node.consequent.type === "BlockStatement" && node.consequent.body.length === 1 ? node.consequent.body[0] : node.consequent;
         if (consequent?.type !== "ReturnStatement" || !isEmpty(consequent.argument as ESTree.Node)) return;
-        if (truthiness(evaluate(node.test as ESTree.Node)) !== true) return;
-        const ancestors = context.sourceCode.getAncestors(node as Node) as unknown as ESTree.Node[];
-        const fn = ancestors.findLast((ancestor) => ancestor.type === "FunctionDeclaration" || ancestor.type === "FunctionExpression" || ancestor.type === "ArrowFunctionExpression");
-        if (!fn || !returnsJsx(fn)) return;
-        context.report({ messageId: "earlyReturn", node: consequent, data: { condition: text(node.test as ESTree.Node) } });
+        ifs.push({ node, consequent });
+      },
+      "Program:exit"() {
+        if (logicals.length === 0 && conditionals.length === 0 && ifs.length === 0) return;
+        // `const tasks = useQuery(api.tasks.list)` (Convex) is the data; `const query = useQuery({…})` used as `query.data` is an object.
+        for (const name of results) if (!memberAccessed.has(name)) data.add(name);
+
+        for (const node of logicals) {
+          if (truthiness(evaluate(node.left as ESTree.Node)) !== false) continue;
+          context.report({ messageId: "empty", node, data: { condition: text(node.left as ESTree.Node) } });
+        }
+        for (const node of conditionals) {
+          const whileLoading = truthiness(evaluate(node.test as ESTree.Node));
+          if (whileLoading === UNKNOWN) continue;
+          const [shown, other] = whileLoading ? [node.consequent, node.alternate] : [node.alternate, node.consequent];
+          if (!isEmpty(shown as ESTree.Node) || !isJsx(other as ESTree.Node) || isOverlay(other as ESTree.Node)) continue;
+          context.report({ messageId: "empty", node, data: { condition: text(node.test as ESTree.Node) } });
+        }
+        for (const { node, consequent } of ifs) {
+          if (truthiness(evaluate(node.test as ESTree.Node)) !== true) continue;
+          const ancestors = context.sourceCode.getAncestors(node as Node) as unknown as ESTree.Node[];
+          const fn = ancestors.findLast((ancestor) => ancestor.type === "FunctionDeclaration" || ancestor.type === "FunctionExpression" || ancestor.type === "ArrowFunctionExpression");
+          if (!fn || !returnsJsx(fn)) continue;
+          context.report({ messageId: "earlyReturn", node: consequent, data: { condition: text(node.test as ESTree.Node) } });
+        }
       },
       JSXOpeningElement(node: ESTree.JSXOpeningElement) {
         // `<Suspense>` without a fallback, or `fallback={null}`.

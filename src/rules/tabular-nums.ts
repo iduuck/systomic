@@ -1,6 +1,5 @@
 import { defineRule, type ESTree, type Fixer, type Node } from "@oxlint/plugins";
-import { classLiteralsOfAttribute, DEFAULT_ATTRIBUTES, DEFAULT_CALLEES, splitClasses } from "../utils/classes.ts";
-import type { ParsedModule, ResolveSettings } from "../utils/modules.ts";
+import { classLiteralsOfAttribute, currentModule, DEFAULT_ATTRIBUTES, DEFAULT_CALLEES, resolveSettings, splitClasses } from "../utils/classes.ts";
 import { NumericInference } from "../utils/numeric.ts";
 import { CssLookup } from "../utils/css.ts";
 import { DEFAULT_STYLE_ATTRIBUTES, StyleResolver, staticStyleValue, styleEntries } from "../utils/styles.ts";
@@ -62,27 +61,33 @@ export default defineRule({
     ],
   },
   create(context) {
+    if (!context.sourceCode.text.includes("<")) return {};
     const options = (context.options[0] ?? {}) as Options;
     const components = new Set(options.components ?? []);
     const tabularComponents = new Set(options.tabularComponents ?? []);
     const classAttributes = options.attributes ?? DEFAULT_ATTRIBUTES;
     const callees = options.callees ?? DEFAULT_CALLEES;
     const styleAttributes = options.styleAttributes ?? DEFAULT_STYLE_ATTRIBUTES;
-    const settings = ((context.settings as Record<string, unknown>).systomic ?? {}) as ResolveSettings;
+    const settings = resolveSettings(context);
     const program = context.sourceCode.ast as unknown as ESTree.Program;
     const styles = new StyleResolver(program);
-    const css = new CssLookup(context);
+    const css = CssLookup.for(context);
 
-    const module: ParsedModule = {
-      file: context.filename,
-      text: context.sourceCode.text,
-      program,
-      comments: context.sourceCode.getAllComments(),
-    };
+    const module = currentModule(context);
     const numeric = new NumericInference(context, module, settings, options);
+
+    const figuresCache = new WeakMap<ESTree.JSXOpeningElement, boolean>();
 
     /** Whether the element sets tabular (or explicitly normal) figures itself. */
     function setsFigures(opening: ESTree.JSXOpeningElement): boolean {
+      const cached = figuresCache.get(opening);
+      if (cached !== undefined) return cached;
+      const result = computeSetsFigures(opening);
+      figuresCache.set(opening, result);
+      return result;
+    }
+
+    function computeSetsFigures(opening: ESTree.JSXOpeningElement): boolean {
       const name = jsxName(opening.name);
       if (tabularComponents.has(name)) return true;
       for (const attribute of opening.attributes) {
@@ -121,14 +126,16 @@ export default defineRule({
     }
 
     /** Tabular figures are inherited, so any enclosing element in the same JSX tree counts. */
-    function hasFigures(element: ESTree.JSXElement): boolean {
-      if (setsFigures(element.openingElement)) return true;
-      const ancestors = context.sourceCode.getAncestors(element as Node) as unknown as ESTree.Node[];
-      return ancestors.some((ancestor) => ancestor.type === "JSXElement" && setsFigures(ancestor.openingElement));
+    function hasAncestorFigures(element: ESTree.JSXElement): boolean {
+      for (let cursor = element.parent as ESTree.Node | undefined; cursor; cursor = cursor.parent as ESTree.Node | undefined) {
+        if (cursor.type === "JSXElement" && setsFigures(cursor.openingElement)) return true;
+      }
+      return false;
     }
 
-    function onlyShowsNumber(element: ESTree.JSXElement): boolean {
-      let numbers = 0;
+    /** Fast syntactic check: element has at least one expression child and no non-numeric text or nested JSX. */
+    function isNumberCandidate(element: ESTree.JSXElement): boolean {
+      let expressions = 0;
       for (const child of element.children) {
         if (child.type === "JSXText") {
           if (!NUMERIC_TEXT.test(child.value)) return false;
@@ -136,10 +143,17 @@ export default defineRule({
         }
         if (child.type !== "JSXExpressionContainer") return false;
         if (child.expression.type === "JSXEmptyExpression") continue;
-        if (!numeric.isNumeric(child.expression)) return false;
-        numbers++;
+        expressions++;
       }
-      return numbers > 0;
+      return expressions > 0;
+    }
+
+    function onlyShowsNumber(element: ESTree.JSXElement): boolean {
+      for (const child of element.children) {
+        if (child.type !== "JSXExpressionContainer" || child.expression.type === "JSXEmptyExpression") continue;
+        if (!numeric.isNumeric(child.expression)) return false;
+      }
+      return true;
     }
 
     function suggestions(opening: ESTree.JSXOpeningElement) {
@@ -195,7 +209,8 @@ export default defineRule({
         const name = jsxName(opening.name);
         const isHost = opening.name.type === "JSXIdentifier" && /^[a-z]/.test(name);
         if (!isHost && !components.has(name)) return;
-        if (!onlyShowsNumber(node) || hasFigures(node)) return;
+        if (!isNumberCandidate(node)) return;
+        if (setsFigures(opening) || !onlyShowsNumber(node) || hasAncestorFigures(node)) return;
 
         const hint = styles.usesStylex
           ? '`fontVariantNumeric: "tabular-nums"` to its StyleX styles'

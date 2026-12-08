@@ -1,5 +1,17 @@
 # systomic
 
+## 0.4.0
+
+### Minor Changes
+
+- [#30](https://github.com/iduuck/systomic/pull/30) [`a2f1dc7`](https://github.com/iduuck/systomic/commit/a2f1dc773c47a1caa6e9ee7f1c23265086634f23) Thanks [@iduuck](https://github.com/iduuck)! - New rule `letter-spacing` (`warn` in `recommended`, with a Stylelint counterpart): keeps `letter-spacing` inside a configured range (`-2%` to `0%` by default) across `em`, `%`, `rem`, `px`, `pt`, `pc`, `in`, `cm`, `mm`, `q`, `ch`, `ex`, `cap`, `ic`, `lh`, viewport units and Tailwind `tracking-*` classes. Resolves `px` and `rem` against the element or rule's `font-size` when present, or `baseFontSize` (`16`px). Configurable with `min`, `max`, `baseFontSize`, `trackings` and `fontSizes`.
+
+- [#26](https://github.com/iduuck/systomic/pull/26) [`6fac3c2`](https://github.com/iduuck/systomic/commit/6fac3c2e42ccfedaec0a405d2aa3644864f6c0cd) Thanks [@iduuck](https://github.com/iduuck)! - New rule `no-conditional-exit-content` (`warn` in `recommended`): content inside a dialog, popover or collapsible that is rendered by a condition turning false as it closes (`{selected && …}` with `open={selected !== null}`, or a close handler that calls `setSelected(null)`) disappears before the exit animation ends. Clear the value once it has closed (`onOpenChangeComplete`, `onAnimationEnd`). Overlays are recognized as in `no-conditional-overlay`. The new `settings.systomic.overlays` and `settings.systomic.ignoreOverlays` add or leave out overlays for both rules; the rules' `overlays` option still works and adds to the setting.
+
+### Patch Changes
+
+- [#29](https://github.com/iduuck/systomic/pull/29) [`044217b`](https://github.com/iduuck/systomic/commit/044217b6852c935a1a5c3f412617aefb13dfa5ea) Thanks [@iduuck](https://github.com/iduuck)! - `dropdown-scroll-padding`: a popover only counts as a dropdown when it lists items (`role="option"` / `"menuitem"`, focusable elements such as `<button>` or `<a href>`, item components such as `Select.Item`, also through components in the same file), or carries `role="listbox"` / `"menu"`, so popovers with only text are no longer reported. In CSS a selector that only names a popover no longer counts. Padding on the content of the scrolling element is now found too: a single wrapping child (`<div className="p-1">`), classes for children (`*:p-1`, `**:data-[slot=scroll-area-content]:p-1`), and scroll areas (`ScrollArea`, `ScrollArea.Viewport`), where the fix goes to the viewport's class attribute (`viewportClassName`). On a scroll area only scroll padding on the viewport counts.
+
 ## 0.3.0
 
 ### Minor Changes

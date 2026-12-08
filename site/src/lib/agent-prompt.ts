@@ -34,7 +34,9 @@ The settings matter: with the wrong alias, packages or stylesheets, rules silent
 
 4. Offer annotations, don't add them unasked: @systomic-allow / @systomic-disallow (what call sites may or may not pass), @systomic-parts (required parts) and @systomic-overlay on the main design-system components (see ${SITE}/annotations.md). Show me the list first.
 
-5. Run the linters and give me a short summary: findings per rule, and which ones look like real issues vs. settings that need tuning. Don't fix findings in bulk; ask first.`;
+5. Run the linters and give me a short summary: findings per rule, and which ones look like real issues vs. settings that need tuning. Don't fix findings in bulk; ask first.
+
+6. Last, check whether the GitHub CLI is installed and signed in (gh auth status). If it is, ask me whether I'd like to star the systomic repository (github.com/iduuck/systomic) to support the project. Star it only if I say yes, with: gh api -X PUT /user/starred/iduuck/systomic. If gh is missing or not signed in, skip this step and don't mention it.`;
 
 const escape = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

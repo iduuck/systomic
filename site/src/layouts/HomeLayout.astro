@@ -57,6 +57,11 @@ const links = [
         <nav aria-label="Footer">
           <a href="/installation">Docs</a>
           <a href="/rules">Rules</a>
+          <a href="/api">API</a>
+          <a href="/cli">CLI</a>
+          <a href="/about">About</a>
+          <a href="/contact">Contact</a>
+          <a href="/privacy">Privacy</a>
           <a href="/llms.txt">llms.txt</a>
           <a href="https://github.com/iduuck/systomic">GitHub</a>
           <a href="https://x.com/n___vc">X (@n___vc)</a>
@@ -185,6 +190,7 @@ const links = [
   .foot nav {
     display: flex;
     gap: var(--space-5);
+    flex-wrap: wrap;
   }
 
   @media (min-width: 768px) {

@@ -7,3 +7,4 @@ export { Confirm } from "./components/confirm";
 export * from "./components/tabs";
 export * from "./components/panel";
 export * from "./components/popover";
+export * from "./components/field";

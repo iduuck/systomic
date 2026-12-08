@@ -1,4 +1,5 @@
 ---
+import { canonicalPath } from "../lib/paths";
 // "Copy page" split button next to a page title. The main part copies the page as Markdown
 // (the same file served at <url>.md); the chevron opens a menu with more ways to take the page
 // along: view the Markdown, copy the link, or open it in ChatGPT / Claude.
@@ -6,7 +7,7 @@
 import { markdownHref } from "../lib/markdown";
 import { CLAUDE_LOGO, OPENAI_LOGO } from "../lib/brand-icons";
 
-const current = Astro.url.pathname.replace(/\/$/, "") || "/";
+const current = canonicalPath(Astro.url.pathname);
 const md = markdownHref(current);
 const id = `page-actions-${current.replace(/[^a-z0-9]+/gi, "-")}`;
 
