@@ -34,6 +34,7 @@ test/stylelint.test.ts
   s_0fbbe2d8e7ee81::t_14788e6da97350 482,531-546,555-559,564,567-571
   s_0fbbe2d8e7ee81::t_1d43caea1495b2 547-554,560-563,565-566
   s_0fbbe2d8e7ee81::t_17faba081fe9b0 180
+  s_0fbbe2d8e7ee81::t_8ed09ea611a45f 530
 site/src/components/demos/NoNativeScrollbar.astro
   s_0fbbe2d8e7ee81::t_a78a860f1f7747 1-155
 src/utils/scrollbar.ts
