@@ -13,6 +13,7 @@ export default {
     "systomic/concentric-radius": [true, { severity: "warning" }],
     "systomic/hit-slop": [true, { severity: "warning" }],
     "systomic/letter-spacing": [true, { severity: "warning" }],
+    "systomic/no-native-scrollbar": [true, { severity: "warning" }],
     // Suggestions: never fail CI.
     "systomic/max-blur": [true, { severity: "warning" }],
     "systomic/prefer-dvh": [true, { severity: "warning" }],

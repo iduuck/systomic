@@ -1,0 +1,155 @@
+---
+import BeforeAfter from "../BeforeAfter.astro";
+import { ruleById } from "../../lib/rules";
+
+// The same scrolling list as Windows draws it. Before: the classic 15px scrollbar with arrow
+// buttons, always visible. After: scrollbar-width: thin. macOS hides scrollbars by default, so
+// the real ones are turned off and both scrollbars are drawn here; the thumbs follow the scroll
+// position, so the lists can be scrolled to try them.
+const rule = ruleById.get("no-native-scrollbar")!;
+const items = ["Invoice paid", "Card added", "Plan upgraded", "Seat removed", "Invoice sent", "Refund issued", "Card expired", "Trial started", "Domain verified"];
+---
+
+<BeforeAfter rule={rule}>
+  <div slot="before" class="nns-frame nns-classic" data-nns>
+    <ul class="nns-list" tabindex="0" aria-label="Activity, classic scrollbar">
+      {items.map((item) => <li>{item}</li>)}
+    </ul>
+    <div class="nns-bar" aria-hidden="true">
+      <span class="nns-arrow nns-up"></span>
+      <span class="nns-track"><span class="nns-thumb" data-nns-thumb></span></span>
+      <span class="nns-arrow nns-down"></span>
+    </div>
+  </div>
+  <div slot="after" class="nns-frame nns-thin" data-nns>
+    <ul class="nns-list" tabindex="0" aria-label="Activity, thin scrollbar">
+      {items.map((item) => <li>{item}</li>)}
+    </ul>
+    <div class="nns-bar" aria-hidden="true">
+      <span class="nns-track"><span class="nns-thumb" data-nns-thumb></span></span>
+    </div>
+  </div>
+</BeforeAfter>
+
+<style>
+  .nns-frame {
+    position: relative;
+    display: flex;
+    width: min(220px, 100%);
+    height: 176px;
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-pop);
+    overflow: hidden;
+  }
+
+  .nns-list {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: var(--space-2);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    /* The demo draws its scrollbars itself, so every platform shows the same two. */
+    scrollbar-width: none;
+    list-style: none;
+    outline: none;
+  }
+
+  .nns-frame:has(.nns-list:focus-visible) {
+    box-shadow:
+      0 0 0 2px var(--accent),
+      var(--shadow-pop);
+  }
+
+  .nns-list li {
+    display: flex;
+    align-items: center;
+    height: 32px;
+    padding: 0 var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--text-2);
+  }
+
+  .nns-bar {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+  }
+
+  .nns-track {
+    position: relative;
+    flex: 1;
+  }
+
+  .nns-thumb {
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    height: var(--thumb-size, 40%);
+    transform: translateY(var(--thumb-offset, 0px));
+  }
+
+  /* Windows 10 classic scrollbar: 15px gutter, arrow buttons, square thumb. */
+  .nns-classic .nns-bar {
+    width: 15px;
+    background: var(--muted);
+    border-inline-start: 1px solid var(--line);
+  }
+
+  .nns-classic .nns-thumb {
+    inset-inline: 2px;
+    background: var(--line-strong);
+  }
+
+  .nns-arrow {
+    display: grid;
+    place-items: center;
+    height: 15px;
+  }
+
+  .nns-arrow::before {
+    content: "";
+    border-inline: 4px solid transparent;
+  }
+
+  .nns-up::before {
+    border-bottom: 4px solid var(--text-3);
+  }
+
+  .nns-down::before {
+    border-top: 4px solid var(--text-3);
+  }
+
+  /* scrollbar-width: thin: a narrow rounded thumb on a clear track. */
+  .nns-thin .nns-bar {
+    width: 8px;
+    padding-block: var(--space-1);
+    padding-inline-end: 2px;
+  }
+
+  .nns-thin .nns-thumb {
+    border-radius: var(--radius-full);
+    background: var(--line-strong);
+  }
+</style>
+
+<script>
+  for (const frame of document.querySelectorAll<HTMLElement>("[data-nns]")) {
+    const list = frame.querySelector<HTMLElement>(".nns-list")!;
+    const thumb = frame.querySelector<HTMLElement>("[data-nns-thumb]")!;
+    const track = thumb.parentElement!;
+
+    function update() {
+      const ratio = list.clientHeight / list.scrollHeight;
+      const size = Math.max(ratio * track.clientHeight, 20);
+      const range = list.scrollHeight - list.clientHeight;
+      const offset = range > 0 ? (list.scrollTop / range) * (track.clientHeight - size) : 0;
+      thumb.style.setProperty("--thumb-size", `${size}px`);
+      thumb.style.setProperty("--thumb-offset", `${offset}px`);
+    }
+
+    list.addEventListener("scroll", update, { passive: true });
+    new ResizeObserver(update).observe(list);
+  }
+</script>

@@ -31,6 +31,7 @@ import {
   formatPx,
   parseRadiusClass,
 } from "../utils/radius.ts";
+import { OVERFLOW_STYLE, SCROLL_AREA_SELECTOR, SCROLL_CLASS, SCROLL_VALUE, WEBKIT_SCROLLBAR, isScrollbarClass } from "../utils/scrollbar.ts";
 import { toCamelCase } from "../utils/styles.ts";
 import { BLUR_LABELS, type BlurKind, DEFAULT_BLUR_LIMITS, TAILWIND_BLURS, blurClass, blurKindOfProperty, blursInValue, largestStepWithin } from "../utils/blur.ts";
 import {
@@ -458,6 +459,69 @@ const dropdownScrollPadding: Rule = (primary) => (root, result) => {
 dropdownScrollPadding.ruleName = DROPDOWN_SCROLL_PADDING;
 dropdownScrollPadding.messages = scrollPaddingMessages;
 dropdownScrollPadding.meta = { url: "https://github.com/iduuck/systomic/blob/main/docs/rules/dropdown-scroll-padding.md" };
+
+// ---------------------------------------------------------------------------------------------
+// systomic/no-native-scrollbar
+
+const NO_NATIVE_SCROLLBAR = "systomic/no-native-scrollbar";
+const PAGE_SELECTOR = /^(html|body|:root)$/;
+
+const scrollbarMessages = ruleMessages(NO_NATIVE_SCROLLBAR, {
+  rejected: (selector: string, overflow: string) =>
+    `\`${selector}\` scrolls (\`${overflow}\`) with the default scrollbar, which is wide and gray on Windows and Linux. Add \`scrollbar-width: thin\` or use a scroll area component.`,
+});
+
+/**
+ * Rules that make a selector scroll (`overflow(-x|-y): auto|scroll`, `@apply overflow-y-auto`) without any rule in
+ * the stylesheet styling that selector's scrollbar (`scrollbar-width`, `::-webkit-scrollbar`, `@apply scrollbar-thin`).
+ */
+const noNativeScrollbar: Rule = (primary) => (root, result) => {
+  if (!validateOptions(result, NO_NATIVE_SCROLLBAR, { actual: primary })) return;
+  const parts = (selector: string) => selector.split(",").map((part) => part.trim()).filter(Boolean);
+  const selectorOf = (node: CssRule | AtRule) => (node.type === "rule" ? resolveSelector(node) : utilitySelector(node));
+  const containers = (callback: (node: CssRule | AtRule, selector: string) => void) => {
+    root.walkRules((rule) => {
+      if (rule.parent?.type === "atrule" && (rule.parent as AtRule).name.endsWith("keyframes")) return;
+      callback(rule, selectorOf(rule) as string);
+    });
+    root.walkAtRules("utility", (atRule) => {
+      const selector = selectorOf(atRule);
+      if (selector) callback(atRule, selector);
+    });
+  };
+
+  // Selectors whose scrollbar is styled somewhere in the stylesheet.
+  const styled = new Set<string>();
+  containers((node, selector) => {
+    for (const part of parts(selector)) {
+      if (WEBKIT_SCROLLBAR.test(part)) styled.add(part.replace(/::-webkit-scrollbar[\w-]*(:[\w-]+)*$/, "").trim());
+    }
+    const styles = (node.nodes ?? []).some(
+      (child) =>
+        (child.type === "decl" && child.prop === "scrollbar-width") ||
+        (child.type === "atrule" && child.name === "apply" && child.params.split(/\s+/).some((raw) => raw && isScrollbarClass(parseClass(raw).utility))),
+    );
+    if (styles) for (const part of parts(selector)) styled.add(part);
+  });
+
+  containers((node, selector) => {
+    let overflow: string | null = null;
+    for (const child of node.nodes ?? []) {
+      if (child.type === "decl" && OVERFLOW_STYLE.test(toCamelCase(child.prop)) && SCROLL_VALUE.test(child.value)) overflow ??= `${child.prop}: ${child.value}`;
+      if (child.type === "atrule" && child.name === "apply") {
+        const raw = child.params.split(/\s+/).find((candidate) => candidate && SCROLL_CLASS.test(parseClass(candidate).utility));
+        if (raw) overflow ??= `@apply ${raw}`;
+      }
+    }
+    if (!overflow) return;
+    const unstyled = parts(selector).filter((part) => !PAGE_SELECTOR.test(part) && !SCROLL_AREA_SELECTOR.test(part) && !styled.has(part));
+    if (unstyled.length === 0) return;
+    report({ ruleName: NO_NATIVE_SCROLLBAR, result, node, message: scrollbarMessages.rejected(unstyled.join(", "), overflow) });
+  });
+};
+noNativeScrollbar.ruleName = NO_NATIVE_SCROLLBAR;
+noNativeScrollbar.messages = scrollbarMessages;
+noNativeScrollbar.meta = { url: "https://github.com/iduuck/systomic/blob/main/docs/rules/no-native-scrollbar.md" };
 
 // ---------------------------------------------------------------------------------------------
 // systomic/concentric-radius
@@ -1114,6 +1178,7 @@ export default [
   createPlugin(ORIGIN_AWARE_SCALE, originAwareScale),
   createPlugin(ANIMATION_DURATION, animationDuration),
   createPlugin(DROPDOWN_SCROLL_PADDING, dropdownScrollPadding),
+  createPlugin(NO_NATIVE_SCROLLBAR, noNativeScrollbar),
   createPlugin(CONCENTRIC_RADIUS, concentricRadius),
   createPlugin(HIT_SLOP, hitSlop),
   createPlugin(LETTER_SPACING, letterSpacing),
