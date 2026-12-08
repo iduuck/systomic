@@ -41,7 +41,13 @@ const configHTML = await renderCode({
 const sourceFile = rule.preset === "suggestion" ? `src/suggestions/${rule.id}.ts` : `src/rules/${rule.id}.ts`;
 ---
 
-<DocsLayout title={rule.title} description={rule.summary.replace(/`/g, "")} wide>
+<DocsLayout
+  title={rule.title}
+  description={rule.summary.replace(/`/g, "")}
+  ogImage={`/og/rules/${rule.id}.png`}
+  ogImageAlt={`${rule.title} — systomic(${rule.id})`}
+  wide
+>
   <header class="hero">
     <div class="title-row">
       <h1>{rule.title}</h1>

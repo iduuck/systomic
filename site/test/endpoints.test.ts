@@ -153,4 +153,19 @@ describe("built public documents through Cloudflare's asset runtime", () => {
     const notFound = readFileSync(path.join(dist, "404.html"), "utf8");
     expect(notFound).toContain('name="robots" content="noindex"');
   });
+
+  it("publishes dynamic PNG OG images for every rule page", async () => {
+    const rulePages = pages.filter((route) => route.startsWith("/rules/"));
+    expect(rulePages.length).toBeGreaterThan(0);
+    for (const route of rulePages) {
+      const id = route.slice("/rules/".length);
+      const html = await (await fetchPage(route)).text();
+      expect(html).toContain(`<meta property="og:image" content="https://systomic.dev/og/rules/${id}.png">`);
+      const og = await fetchPage(`/og/rules/${id}.png`, "*/*");
+      expect(og.status, id).toBe(200);
+      expect(og.headers.get("Content-Type")).toContain("image/png");
+      const bytes = new Uint8Array(await og.arrayBuffer());
+      expect(Array.from(bytes.slice(0, 4))).toEqual([0x89, 0x50, 0x4e, 0x47]);
+    }
+  });
 });
