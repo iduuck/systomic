@@ -1,0 +1,74 @@
+site/src/components/Search.astro
+  s_0fbbe2d8e7ee81::t_bcf6c2872fdb61 154
+test/no-native-scrollbar.test.ts
+  s_0fbbe2d8e7ee81::t_536358bcea4ee4 104
+  s_0fbbe2d8e7ee81::t_14788e6da97350 1-21,38-41,44-49,54-55,57-58,60-76,106-127
+  s_0fbbe2d8e7ee81::t_1d43caea1495b2 22-37,42-43,50-53,56,59,77-103,105
+examples/src/rules/no-native-scrollbar/valid.css
+  s_0fbbe2d8e7ee81::t_17faba081fe9b0 1-5
+test/fixtures/src/app/scroll.module.css
+  s_0fbbe2d8e7ee81::t_14788e6da97350 1-24
+site/src/pages/configuration.md
+  s_0fbbe2d8e7ee81::t_6093728da736ad 72
+examples/stylelint.config.mjs
+  s_0fbbe2d8e7ee81::t_17faba081fe9b0 1-14
+examples/.oxlintrc.json
+  s_0fbbe2d8e7ee81::t_17faba081fe9b0 5,7-11
+src/stylelint/index.ts
+  s_0fbbe2d8e7ee81::t_676e1b3a843c7e 34,502
+  s_0fbbe2d8e7ee81::t_1ee13bc20d828d 464-501,503-525,1181
+  s_0fbbe2d8e7ee81::t_832bf50a517647 463
+examples/src/rules/no-native-scrollbar/invalid.tsx
+  s_0fbbe2d8e7ee81::t_17faba081fe9b0 1-15
+src/index.ts
+  s_0fbbe2d8e7ee81::t_1ee13bc20d828d 18,49
+configs/recommended.json
+  s_0fbbe2d8e7ee81::t_1ee13bc20d828d 22
+docs/rules/no-native-scrollbar.md
+  s_0fbbe2d8e7ee81::t_0c1b57df9fb8fd 21,24,36
+  s_0fbbe2d8e7ee81::t_b2c3e83b12a448 1-20,22-23,25-35,37-42
+src/rules/no-native-scrollbar.ts
+  s_0fbbe2d8e7ee81::t_a3e159d6bf1208 1-5,7-64,66-134
+  s_0fbbe2d8e7ee81::t_676e1b3a843c7e 6,65
+test/stylelint.test.ts
+  s_0fbbe2d8e7ee81::t_14788e6da97350 482,531-546,555-559,564,567-571
+  s_0fbbe2d8e7ee81::t_1d43caea1495b2 547-554,560-563,565-566
+  s_0fbbe2d8e7ee81::t_17faba081fe9b0 180
+site/src/components/demos/NoNativeScrollbar.astro
+  s_0fbbe2d8e7ee81::t_a78a860f1f7747 1-155
+src/utils/scrollbar.ts
+  s_0fbbe2d8e7ee81::t_1ee13bc20d828d 30
+  s_0fbbe2d8e7ee81::t_c25912c5783c4d 1-9,13,18,22-29
+  s_0fbbe2d8e7ee81::t_676e1b3a843c7e 10-12,14-17,19-21
+configs/stylelint.mjs
+  s_0fbbe2d8e7ee81::t_1ee13bc20d828d 16
+site/src/styles/global.css
+  s_0fbbe2d8e7ee81::t_bcf6c2872fdb61 361,721
+examples/src/rules/no-native-scrollbar/invalid.css
+  s_0fbbe2d8e7ee81::t_17faba081fe9b0 1-5
+examples/src/rules/no-native-scrollbar/valid.tsx
+  s_0fbbe2d8e7ee81::t_17faba081fe9b0 1-27
+.changeset/no-native-scrollbar.md
+  s_0fbbe2d8e7ee81::t_6093728da736ad 1-5
+README.md
+  s_0fbbe2d8e7ee81::t_6093728da736ad 70
+site/src/lib/rules.ts
+  s_0fbbe2d8e7ee81::t_6093728da736ad 406-420
+  s_0fbbe2d8e7ee81::t_6be628bea131cb 405
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8747379a90a99495bd23f2502411103903800ef5",
+  "prompts": {},
+  "sessions": {
+    "s_0fbbe2d8e7ee81": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8f1c2185-876a-4248-a81c-6edf9a6bcb3a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}
