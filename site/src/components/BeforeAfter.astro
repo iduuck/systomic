@@ -7,6 +7,7 @@
 //   is the positioning context (position: relative), the figure is not.
 // Demos time their animations with calc(<ms> * var(--demo-speed, 1)).
 import type { Rule } from "../lib/rules";
+import { renderCode } from "../lib/code";
 
 interface Props {
   rule: Rule;
@@ -23,6 +24,10 @@ interface Props {
 
 const { rule, motion = false, stageHeight, align = "center" } = Astro.props;
 const stageStyle = stageHeight ? `min-height: ${stageHeight}px` : undefined;
+// Short formatted snippets under each stage, highlighted like the code blocks in the docs.
+const snippet = (contents: string) =>
+  renderCode({ name: `${rule.id}.tsx`, contents, lang: "tsx", header: false, lineNumbers: false });
+const [beforeCode, afterCode] = await Promise.all([snippet(rule.demo.before), snippet(rule.demo.after)]);
 ---
 
 <figure class="demo" data-demo data-slow="false" style="--demo-speed: 1">
@@ -30,12 +35,12 @@ const stageStyle = stageHeight ? `min-height: ${stageHeight}px` : undefined;
     <section class="panel" aria-label="Before">
       <span class="chip before">Before</span>
       <div class:list={["stage", align]} style={stageStyle}><slot name="before" /></div>
-      <code class="code">{rule.demo.before}</code>
+      <div class="code" set:html={beforeCode} />
     </section>
     <section class="panel" aria-label="After">
       <span class="chip after">After</span>
       <div class:list={["stage", align]} style={stageStyle}><slot name="after" /></div>
-      <code class="code">{rule.demo.after}</code>
+      <div class="code" set:html={afterCode} />
     </section>
   </div>
 
@@ -139,15 +144,17 @@ const stageStyle = stageHeight ? `min-height: ${stageHeight}px` : undefined;
 
   /* The code row is shared by both panels (subgrid), so both captions have the same height. */
   .code {
-    display: grid;
-    place-items: center;
-    padding: var(--space-3) var(--space-4);
+    min-width: 0;
     border-top: 1px dashed var(--line);
-    font-size: var(--text-xs);
-    color: var(--text-2);
-    text-align: center;
-    overflow-wrap: anywhere;
     background: var(--surface);
+  }
+
+  /* The snippet sits flat in the caption: no card of its own. */
+  .code :global(diffs-container.code-file) {
+    border-radius: 0;
+    box-shadow: none;
+    --diffs-font-size: var(--text-xs);
+    --diffs-line-height: 19px;
   }
 
   /* Next to the section heading (26px tall), centred on it. */
