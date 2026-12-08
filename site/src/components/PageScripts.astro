@@ -3,6 +3,10 @@
 ---
 
 <script>
+  import { capture, initAnalytics } from "../lib/analytics";
+
+  initAnalytics();
+
   // Agent setup prompt: the line toggles the full prompt.
   for (const box of document.querySelectorAll<HTMLElement>("[data-agent-prompt]")) {
     const toggle = box.querySelector<HTMLButtonElement>(".agent-prompt-toggle")!;
@@ -18,14 +22,25 @@
   for (const button of document.querySelectorAll<HTMLElement>("[data-copy]")) {
     let timer: ReturnType<typeof setTimeout>;
     button.addEventListener("click", async () => {
+      const text = button.dataset.copy!;
       try {
-        await navigator.clipboard.writeText(button.dataset.copy!);
+        await navigator.clipboard.writeText(text);
       } catch {
         return;
+      }
+      const event = button.dataset.copyEvent;
+      if (event) {
+        capture(event, event === "install_script_copied" ? { command: text } : undefined);
       }
       button.toggleAttribute("data-copied", true);
       clearTimeout(timer);
       timer = setTimeout(() => button.removeAttribute("data-copied"), 1400);
+    });
+  }
+
+  for (const link of document.querySelectorAll<HTMLAnchorElement>("[data-agent-tool]")) {
+    link.addEventListener("click", () => {
+      capture("ai_prompt_opened", { tool: link.dataset.agentTool! }, { sendBeacon: true });
     });
   }
 </script>

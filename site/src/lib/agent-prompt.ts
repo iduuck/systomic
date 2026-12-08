@@ -68,7 +68,7 @@ const AGENTS = [
 
 const agentLinks = AGENTS.map(
   (a) =>
-    `<a href="${escape(a.href)}" title="${escape(a.title)}"${a.web ? ` target="_blank" rel="noopener"` : ""}${a.copy ? ` data-copy="${escape(AGENT_PROMPT)}"` : ""}>${a.icon}${a.name}</a>`,
+    `<a href="${escape(a.href)}" title="${escape(a.title)}" data-agent-tool="${escape(a.name)}"${a.web ? ` target="_blank" rel="noopener"` : ""}${a.copy ? ` data-copy="${escape(AGENT_PROMPT)}"` : ""}>${a.icon}${a.name}</a>`,
 ).join("");
 
 let count = 0;
@@ -81,7 +81,7 @@ export function agentPromptHTML() {
     <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.25 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <span class="visually-hidden">Show the setup prompt</span>
   </button>
-  <button type="button" data-copy="${escape(AGENT_PROMPT)}" aria-label="Copy setup prompt for your agent">${COPY_ICONS}</button>
+  <button type="button" data-copy="${escape(AGENT_PROMPT)}" data-copy-event="ai_prompt_copied" aria-label="Copy setup prompt for your agent">${COPY_ICONS}</button>
   <div class="agent-prompt-body" id="${id}" inert><div><pre>${escape(AGENT_PROMPT)}</pre></div></div>
 </div>`;
 }

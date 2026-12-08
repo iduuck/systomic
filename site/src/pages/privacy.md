@@ -8,9 +8,13 @@ lede: How this documentation site's code handles browser preferences, search, an
 
 The systomic documentation is served through Cloudflare. Requests to load pages and assets reach that provider, which necessarily receives connection information such as an IP address and request headers. Hosting, security, and logging behavior can depend on Cloudflare account settings. See [Cloudflare's privacy policy](https://www.cloudflare.com/privacypolicy/) for the provider's practices. This page does not specify a retention period for hosting logs because that setting is not defined in this site's source code.
 
-## Browser storage and search
+## Browser storage, analytics, and search
 
-The site's theme control stores your light, dark, or system preference in your browser's local storage under the key `theme`. The page reads that preference on later visits. You can remove it through your browser's site-data controls. The documentation search filters an index included in the page locally in your browser; the site's search code does not send your query to a search service. The current site code does not include an analytics script, advertising tracker, account registration form, or payment form.
+The site's theme control stores your light, dark, or system preference in your browser's local storage under the key `theme`. The page reads that preference on later visits. You can remove it through your browser's site-data controls.
+
+When deployed with a PostHog project token (`PUBLIC_POSTHOG_KEY`), the site uses [PostHog](https://posthog.com/privacy) for web analytics (page views, page leaves) and product interaction events such as copying install commands or the setup prompt, opening the setup prompt in an agent, using the page-actions menu, and opening or selecting a result in the documentation search. PostHog is configured with `person_profiles: "identified_only"` and does not create user accounts or profiles. Builds without `PUBLIC_POSTHOG_KEY` do not load PostHog.
+
+The documentation search filters an index included in the page locally in your browser. When analytics are enabled, selecting a search result records the opened page path and search query as an analytics event. The site does not include advertising trackers, account registration forms, or payment forms.
 
 ## External services
 

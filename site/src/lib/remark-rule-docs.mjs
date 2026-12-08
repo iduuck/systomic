@@ -69,8 +69,14 @@ export function remarkRuleDocs() {
         const ext = EXT[/** @type {keyof typeof EXT} */ (node.lang ?? "")] ?? "txt";
         // Shell commands: the same copy line as on the home page.
         if (ext === "sh") {
+          const code = String(node.value);
+          const isInstall = /^(?:pnpm|npm|yarn|bun)\s+(?:add|i|install)\b/.test(code.trim());
           node.type = "html";
-          node.value = copyLineHTML(String(node.value), { prefix: "$", label: "Copy command" });
+          node.value = copyLineHTML(code, {
+            prefix: "$",
+            label: "Copy command",
+            track: isInstall ? "install_script_copied" : undefined,
+          });
           delete node.lang;
           delete node.meta;
           return;
