@@ -201,6 +201,17 @@ button {
   color: inherit;
   border: 0;
   font-variation-settings: "ROND" var(--round-ui);
+  cursor: pointer;
+}
+
+button,
+summary,
+[role="button"],
+[role="tab"],
+[role="menuitem"],
+[role="option"] {
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 code,
@@ -744,6 +755,8 @@ button.copy-line[data-copied] .i-check {
   font-size: var(--text-xs);
   line-height: 1.6;
   color: var(--text-3);
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* Sits right under the box, not at .prose's sibling spacing. */
