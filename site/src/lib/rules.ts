@@ -414,8 +414,12 @@ export const rules: Rule[] = [
     lede: "On macOS the scrollbar is a thin overlay. On Windows and Linux it is a 15px gray bar next to every scrolling list and code block. `scrollbar-width: thin` narrows it everywhere.",
     related: ["dropdown-scroll-padding", "no-hardcoded-values"],
     demo: {
-      before: 'className="max-h-48 overflow-y-auto"',
-      after: 'className="max-h-48 overflow-y-auto scrollbar-thin"',
+      before: `<ol className="max-h-48 overflow-y-auto">
+  {items}
+</ol>`,
+      after: `<ol className="max-h-48 overflow-y-auto scrollbar-thin">
+  {items}
+</ol>`,
     },
   },
   {
