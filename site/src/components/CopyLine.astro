@@ -7,8 +7,9 @@ interface Props {
   code: string;
   prefix?: string;
   label?: string;
+  track?: string;
 }
-const { code, prefix, label } = Astro.props;
+const { code, prefix, label, track } = Astro.props;
 ---
 
-<Fragment set:html={copyLineHTML(code, { prefix, label })} />
+<Fragment set:html={copyLineHTML(code, { prefix, label, track })} />

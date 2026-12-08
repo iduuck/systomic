@@ -543,16 +543,24 @@ diffs-container.code-file {
   scrollbar-width: none;
 }
 
+button.copy-line {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+
 /* Several commands: the button stays at the top. */
 .copy-line:has(.copy-line-row + .copy-line-row) {
   align-items: flex-start;
 }
 
-.copy-line:has(.copy-line-row + .copy-line-row) button {
+.copy-line:has(.copy-line-row + .copy-line-row) button,
+.copy-line:has(.copy-line-row + .copy-line-row) .copy-line-icon {
   margin-top: 4px;
 }
 
-.copy-line button {
+.copy-line button,
+.copy-line .copy-line-icon {
   position: relative;
   flex: none;
   display: grid;
@@ -570,13 +578,15 @@ diffs-container.code-file {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .copy-line button:hover {
+  .copy-line button:hover,
+  button.copy-line:hover .copy-line-icon {
     background: var(--muted);
     color: var(--text);
   }
 }
 
-.copy-line button:active {
+.copy-line button:active,
+button.copy-line:active .copy-line-icon {
   transform: scale(0.94);
 }
 
@@ -597,13 +607,15 @@ diffs-container.code-file {
   color: var(--ok);
 }
 
-.copy-line button[data-copied] .i-copy {
+.copy-line button[data-copied] .i-copy,
+button.copy-line[data-copied] .i-copy {
   opacity: 0;
   transform: scale(0.5);
   filter: blur(2px);
 }
 
-.copy-line button[data-copied] .i-check {
+.copy-line button[data-copied] .i-check,
+button.copy-line[data-copied] .i-check {
   opacity: 1;
   transform: none;
   filter: none;

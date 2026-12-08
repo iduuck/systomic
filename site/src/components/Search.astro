@@ -192,6 +192,8 @@ const entries = flatNav.map((item) => ({
 </style>
 
 <script>
+  import { capture } from "../lib/analytics";
+
   const dialog = document.querySelector<HTMLDialogElement>("[data-search]")!;
   const input = dialog.querySelector<HTMLInputElement>("[data-search-input]")!;
   const items = [...dialog.querySelectorAll<HTMLLIElement>("[data-search-results] li")];
@@ -247,11 +249,14 @@ const entries = flatNav.map((item) => ({
     closeFallback = setTimeout(finishClose, 300);
   }
 
-  function open() {
+  type SearchTrigger = "click" | "cmd_k" | "slash";
+
+  function open(trigger: SearchTrigger) {
     if (dialog.hasAttribute("data-closing")) {
       // Reopened mid-exit: cancel the exit and keep the dialog open.
       cancelClose();
       input.focus();
+      capture("search_opened", { trigger });
       return;
     }
     if (dialog.open) return;
@@ -259,20 +264,28 @@ const entries = flatNav.map((item) => ({
     filter();
     dialog.showModal();
     input.focus();
+    capture("search_opened", { trigger });
   }
 
-  for (const button of document.querySelectorAll("[data-search-open]")) button.addEventListener("click", open);
+  for (const button of document.querySelectorAll("[data-search-open]")) {
+    button.addEventListener("click", () => open("click"));
+  }
 
   document.addEventListener("keydown", (event) => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
       if (dialog.open && !dialog.hasAttribute("data-closing")) close();
-      else open();
+      else open("cmd_k");
     } else if (event.key === "/" && !dialog.open && !(event.target instanceof HTMLInputElement)) {
       event.preventDefault();
-      open();
+      open("slash");
     }
   });
+
+  function trackSelection(href: string, method: "click" | "keyboard") {
+    const query = input.value.trim();
+    capture("search_used", { target: href, query: query || undefined, method }, { sendBeacon: true });
+  }
 
   input.addEventListener("input", filter);
   input.addEventListener("keydown", (event) => {
@@ -284,7 +297,10 @@ const entries = flatNav.map((item) => ({
       select(active - 1);
     } else if (event.key === "Enter") {
       const href = visible[active]?.dataset.href;
-      if (href) location.href = href;
+      if (href) {
+        trackSelection(href, "keyboard");
+        location.href = href;
+      }
     }
   });
 
@@ -292,6 +308,10 @@ const entries = flatNav.map((item) => ({
     item.addEventListener("pointermove", () => {
       const i = visible.indexOf(item);
       if (i !== active) select(i);
+    });
+    item.querySelector("a")?.addEventListener("click", () => {
+      const href = item.dataset.href;
+      if (href) trackSelection(href, "click");
     });
   }
 

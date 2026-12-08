@@ -304,6 +304,7 @@ const items = [
 
 <script>
   import { TextMorph } from "torph";
+  import { capture } from "../lib/analytics";
 
   for (const root of document.querySelectorAll<HTMLElement>("[data-page-actions]")) {
     const toggle = root.querySelector<HTMLButtonElement>(".toggle")!;
@@ -360,21 +361,27 @@ const items = [
     };
 
     async function run(action: string, source: HTMLElement) {
+      const via = source === main ? "button" : "dropdown";
       if (action === "copy") {
         await copyText(load());
+        capture("page_action", { action, source: via });
         done(main, "Copied");
         if (source !== main) menu.hidePopover();
       } else if (action === "link") {
         await copyText(location.href.split("#")[0]);
+        capture("page_action", { action, source: via });
         done(source, "Copied");
         setTimeout(() => menu.hidePopover(), 600);
       } else if (action === "chatgpt") {
+        capture("page_action", { action, source: via }, { sendBeacon: true });
         ask("https://chatgpt.com/?hints=search&q=");
         menu.hidePopover();
       } else if (action === "claude") {
+        capture("page_action", { action, source: via }, { sendBeacon: true });
         ask("https://claude.ai/new?q=");
         menu.hidePopover();
       } else if (action === "view") {
+        capture("page_action", { action, source: via }, { sendBeacon: true });
         menu.hidePopover();
       }
     }
