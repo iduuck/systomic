@@ -228,17 +228,22 @@ const [beforeCode, afterCode] = await Promise.all([snippet(rule.demo.before), sn
 </style>
 
 <script>
+  import { TextMorph } from "torph";
+
   for (const demo of document.querySelectorAll<HTMLElement>("[data-demo]")) {
     demo.querySelector("[data-demo-replay]")?.addEventListener("click", () => {
       demo.dispatchEvent(new CustomEvent("demo:replay"));
     });
     const slow = demo.querySelector<HTMLButtonElement>("[data-demo-slow]");
+    const label = demo.querySelector<HTMLElement>("[data-demo-speed-label]");
+    const morph = label ? new TextMorph({ element: label, duration: 250 }) : undefined;
+    morph?.update("1×");
     slow?.addEventListener("click", () => {
       const on = slow.getAttribute("aria-pressed") !== "true";
       slow.setAttribute("aria-pressed", String(on));
       demo.style.setProperty("--demo-speed", on ? "4" : "1");
       demo.dataset.slow = String(on);
-      demo.querySelector("[data-demo-speed-label]")!.textContent = on ? "¼×" : "1×";
+      morph?.update(on ? "¼×" : "1×");
       demo.dispatchEvent(new CustomEvent("demo:speed", { detail: on ? 4 : 1 }));
     });
   }
