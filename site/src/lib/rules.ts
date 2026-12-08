@@ -64,8 +64,13 @@ export const rules: Rule[] = [
     lede: "A Checkbox outside a FieldLabel without an aria-label, or a FieldTitle outside a Field, rarely throws. Declare the required parent once and every call site is checked.",
     related: ["required-parts", "component-overrides"],
     demo: {
-      before: "<div><Checkbox /></div>",
-      after: "<FieldLabel><Checkbox />Accept terms</FieldLabel>",
+      before: `<div>
+  <Checkbox />
+</div>`,
+      after: `<FieldLabel>
+  <Checkbox />
+  Accept terms
+</FieldLabel>`,
     },
   },
   {
@@ -208,11 +213,14 @@ export const rules: Rule[] = [
     demo: {
       before: `{copied ? <CheckIcon /> : <CopyIcon />}`,
       after: `<AnimatePresence mode="popLayout">
-  {copied ? (
-    <CheckIcon key="check" />
-  ) : (
-    <CopyIcon key="copy" />
-  )}
+  <motion.span
+    key={copied ? "check" : "copy"}
+    initial={{ opacity: 0, scale: 0.8 }}
+    animate={{ opacity: 1, scale: 1 }}
+    exit={{ opacity: 0, scale: 0.8 }}
+  >
+    {copied ? <CheckIcon /> : <CopyIcon />}
+  </motion.span>
 </AnimatePresence>`,
     },
   },
