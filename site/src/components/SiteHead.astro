@@ -9,15 +9,22 @@ import alloFont from "allo-font/fonts/webfonts/AlloVariable.woff2?url";
 interface Props {
   title: string;
   description: string;
+  ogImage?: string;
+  ogImageAlt?: string;
 }
 
-const { title, description } = Astro.props;
+const {
+  title,
+  description,
+  ogImage: ogImagePath = "/og.png",
+  ogImageAlt = "oxlint src/ reports three systomic findings, then none: Ship it with systom(ic).",
+} = Astro.props;
 const current = canonicalPath(Astro.url.pathname);
 const markdownUrl = markdownHref(current);
 const pageTitle = current === "/" ? "systomic · Design system lint rules for Oxlint and Stylelint" : `${title} · systomic`;
 // Social previews need absolute URLs; the site URL comes from astro.config (site).
 const pageUrl = new URL(current, Astro.site).href;
-const ogImage = new URL("/og.png", Astro.site).href;
+const ogImage = new URL(ogImagePath, Astro.site).href;
 ---
 
 <meta charset="utf-8" />
@@ -37,7 +44,7 @@ const ogImage = new URL("/og.png", Astro.site).href;
 <meta property="og:image" content={ogImage} />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
-<meta property="og:image:alt" content="oxlint src/ reports three systomic findings, then none: Ship it with systom(ic)." />
+<meta property="og:image:alt" content={ogImageAlt} />
 <meta name="twitter:card" content="summary_large_image" />
 {current !== "/404" && <link rel="alternate" type="text/markdown" href={markdownUrl} title="Markdown" />}
 <link rel="describedby" href="/llms.txt" type="text/plain" />

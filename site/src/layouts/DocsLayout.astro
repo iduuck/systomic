@@ -12,19 +12,26 @@ import PageScripts from "../components/PageScripts.astro";
 interface Props {
   title: string;
   description?: string;
+  ogImage?: string;
+  ogImageAlt?: string;
   /** Wider content column for pages with demos. */
   wide?: boolean;
 }
 
-const { title, description = "Oxlint rules that turn your design system into fixed rules.", wide = false } =
-  Astro.props;
+const {
+  title,
+  description = "Oxlint rules that turn your design system into fixed rules.",
+  ogImage,
+  ogImageAlt,
+  wide = false,
+} = Astro.props;
 const current = canonicalPath(Astro.url.pathname);
 ---
 
 <!doctype html>
 <html lang="en" data-theme-pref="system">
   <head>
-    <SiteHead title={title} description={description} />
+    <SiteHead title={title} description={description} ogImage={ogImage} ogImageAlt={ogImageAlt} />
   </head>
   <body>
     <header class="topbar">
