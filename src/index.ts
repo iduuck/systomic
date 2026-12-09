@@ -3,6 +3,7 @@ import animatedIconSwap from "./rules/animated-icon-swap.ts";
 import animatedTextSwap from "./suggestions/animated-text-swap.ts";
 import animationDuration from "./rules/animation-duration.ts";
 import concentricRadius from "./rules/concentric-radius.ts";
+import componentIcons from "./rules/component-icons.ts";
 import componentOverrides from "./rules/component-overrides.ts";
 import dropdownScrollPadding from "./rules/dropdown-scroll-padding.ts";
 import enforceSkeleton from "./rules/enforce-skeleton.ts";
@@ -32,6 +33,7 @@ const plugin = definePlugin({
     "animated-icon-swap": animatedIconSwap,
     "animated-text-swap": animatedTextSwap,
     "animation-duration": animationDuration,
+    "component-icons": componentIcons,
     "component-overrides": componentOverrides,
     "concentric-radius": concentricRadius,
     "dropdown-scroll-padding": dropdownScrollPadding,

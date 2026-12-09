@@ -11,6 +11,7 @@ export interface ResolvedPolicy {
 const policyCache = new WeakMap<ParsedModule, Map<string, ResolvedPolicy | null>>();
 const tagBoolCache = new WeakMap<ParsedModule, Map<string, boolean>>();
 const tagValuesCache = new WeakMap<ParsedModule, Map<string, { values: string[]; file: string } | null>>();
+const tagLinesCache = new WeakMap<ParsedModule, Map<string, { lines: string[]; file: string } | null>>();
 const tagHasRegexCache = new Map<string, RegExp>();
 const tagValuesRegexCache = new Map<string, RegExp>();
 
@@ -104,6 +105,47 @@ export function componentTagValues(
   if (!cache) {
     cache = new Map();
     tagValuesCache.set(current, cache);
+  }
+  cache.set(key, result);
+  return result;
+}
+
+/**
+ * Raw lines of a tag like `@systomic-icons from:@/icons/16/* size=16` in the comment above a component's declaration,
+ * one string per tag line. `null` when the component has no such tag.
+ */
+export function componentTagLines(
+  current: ParsedModule,
+  local: string,
+  tag: string,
+  settings: ResolveSettings,
+): { lines: string[]; file: string } | null {
+  const key = `${local}\0${tag}\0${settingsKey(settings)}`;
+  let cache = tagLinesCache.get(current);
+  if (cache?.has(key)) return cache.get(key) ?? null;
+  let result: { lines: string[]; file: string } | null = null;
+  const found = findDeclaration(current, local, settings);
+  if (found) {
+    let pattern = tagValuesRegexCache.get(tag);
+    if (!pattern) {
+      pattern = new RegExp(`${tag.replace(/[-]/g, "\\-")}(?![\\w-])([^\\n]*)`, "g");
+      tagValuesRegexCache.set(tag, pattern);
+    }
+    for (const anchor of found.anchors) {
+      const comment = commentAbove(found.module.text, found.module.comments, anchor);
+      if (comment === null) continue;
+      const lines = [...comment.matchAll(pattern)]
+        .map((match) => (match[1] ?? "").replace(/\*\/.*$/, "").trim())
+        .filter(Boolean);
+      if (lines.length > 0) {
+        result = { lines, file: found.module.file };
+        break;
+      }
+    }
+  }
+  if (!cache) {
+    cache = new Map();
+    tagLinesCache.set(current, cache);
   }
   cache.set(key, result);
   return result;

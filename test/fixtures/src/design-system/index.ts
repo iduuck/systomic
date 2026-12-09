@@ -8,3 +8,4 @@ export * from "./components/tabs";
 export * from "./components/panel";
 export * from "./components/popover";
 export * from "./components/field";
+export * from "./components/icon-hosts";

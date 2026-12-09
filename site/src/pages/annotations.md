@@ -67,6 +67,22 @@ Not in any group, so only reachable through `*` or a glob: padding, gap, colors,
 
 Classes are matched without variants, `!` and a leading `-` (`md:-mt-2` counts as `mt-2`). CSS properties are matched in camelCase (`margin-top` counts as `marginTop`). CSS-module classes are checked by the declarations behind them (`.big { height: 4rem }` is `sizing`).
 
+## `@systomic-icons`
+
+Which icons a component allows inside its children or JSX prop slots — by import specifier (`from:`), icon props (`size=16|sm`), or icon name / glob. Tokens on one line are AND-combined; multiple lines are OR-combined. Prefix with `when:<prop>=<value>` to scope a line to a host prop variant, or use `none` to forbid icons. Used by [`component-icons`](/rules/component-icons).
+
+```tsx
+/** @systomic-icons from:@heroicons/react/16/solid size=16|sm */
+export function ActionButton(props: ActionButtonProps) {}
+
+/**
+ * @systomic-icons size=16
+ * @systomic-icons when:size=lg size=20
+ * @systomic-icons when:size=xs none
+ */
+export function Chip(props: ChipProps) {}
+```
+
 ## `@systomic-parts`
 
 The parts a composable component needs. `|` lists alternatives. Used by [`required-parts`](/rules/required-parts).

@@ -1,0 +1,512 @@
+import { defineRule, type ESTree } from "@oxlint/plugins";
+import { currentModule, resolveSettings } from "../utils/classes.ts";
+import { componentTagLines } from "../utils/components.ts";
+import {
+  compileSourceMatcher,
+  DEFAULT_ICON_NAME_PATTERN,
+  DEFAULT_ICON_SOURCES,
+  globToRegExp,
+  importBindings,
+  resolveJsxName,
+  type ResolvedJsxName,
+} from "../utils/icons.ts";
+import type { ParsedModule, ResolveSettings } from "../utils/modules.ts";
+
+type PropPrimitive = string | number | boolean;
+type PropConstraint = PropPrimitive | PropPrimitive[];
+
+export interface IconMatcherConfig {
+  /** Allowed icon names (exact or `*` glob), matched against the canonical/imported name. */
+  names?: string[];
+  /** Regex matched against the canonical icon name. */
+  namePattern?: string;
+  /** Allowed import specifiers (exact, `/*` prefix, or `*` glob). */
+  sources?: string[];
+  /** Required static prop values on the icon (e.g. `{ size: [16, "sm"], strokeWidth: 1.5 }`). */
+  props?: Record<string, PropConstraint>;
+  /** Optional host component props that must match for this matcher to apply (e.g. `{ size: "sm" }`). */
+  when?: Record<string, PropConstraint>;
+  /** Disallow all icons when this matcher's `when` condition matches. */
+  none?: boolean;
+}
+
+export type ComponentIconPolicyConfig = "none" | "*" | null | IconMatcherConfig | IconMatcherConfig[];
+
+interface Options {
+  /** Modules that export icons. A trailing `*` matches any subpath. */
+  iconSources?: string[];
+  /** Regex for component names that count as icons, regardless of where they come from. */
+  iconNamePattern?: string;
+  /** Host component name (`"Button"`, `"Menu.Item"`) to its allowed icon policy. */
+  components?: Record<string, ComponentIconPolicyConfig>;
+}
+
+const TAG = "@systomic-icons";
+
+interface CompiledNameMatcher {
+  exact: Set<string>;
+  globs: Array<{ hasDot: boolean; regex: RegExp }>;
+  raw: string[];
+}
+
+interface CompiledMatcher {
+  names: CompiledNameMatcher | null;
+  namePattern: { regex: RegExp; raw: string } | null;
+  sources: { test: (source: string) => boolean; raw: string[] } | null;
+  props: Map<string, Set<string>> | null;
+  when: Map<string, Set<string>> | null;
+  none: boolean;
+}
+
+type CompiledPolicy =
+  | { kind: "none" }
+  | { kind: "any" }
+  | { kind: "matchers"; unconditional: CompiledMatcher[]; conditional: CompiledMatcher[] };
+
+function unwrap(node: ESTree.Node): ESTree.Node {
+  let current = node;
+  while (
+    current.type === "ParenthesizedExpression" ||
+    current.type === "TSAsExpression" ||
+    current.type === "TSSatisfiesExpression" ||
+    current.type === "TSTypeAssertion" ||
+    current.type === "TSNonNullExpression"
+  ) {
+    current = current.expression;
+  }
+  return current;
+}
+
+type PropLookup = { kind: "missing" } | { kind: "dynamic" } | { kind: "static"; value: string };
+
+function readAttributeValue(attr: ESTree.JSXAttribute): PropLookup {
+  const value = attr.value;
+  if (!value) return { kind: "static", value: "true" };
+  if (value.type === "Literal") return { kind: "static", value: String(value.value) };
+  if (value.type !== "JSXExpressionContainer") return { kind: "dynamic" };
+  const expr = unwrap(value.expression as ESTree.Node);
+  if (expr.type === "Identifier" && expr.name === "undefined") return { kind: "missing" };
+  if (expr.type === "UnaryExpression" && expr.operator === "void") return { kind: "missing" };
+  if (expr.type === "Literal") {
+    if ("regex" in expr) return { kind: "dynamic" };
+    if (expr.value === null) return { kind: "missing" };
+    return { kind: "static", value: String(expr.value) };
+  }
+  if (expr.type === "UnaryExpression" && expr.operator === "-" && expr.argument.type === "Literal" && typeof expr.argument.value === "number") {
+    return { kind: "static", value: String(-expr.argument.value) };
+  }
+  if (expr.type === "TemplateLiteral" && expr.expressions.length === 0) {
+    return { kind: "static", value: expr.quasis[0]?.value.cooked ?? "" };
+  }
+  return { kind: "dynamic" };
+}
+
+function getOpeningProps(opening: ESTree.JSXOpeningElement): { attrs: Map<string, PropLookup>; hasSpread: boolean } {
+  const attrs = new Map<string, PropLookup>();
+  let hasSpread = false;
+  for (const attr of opening.attributes) {
+    if (attr.type === "JSXSpreadAttribute") {
+      hasSpread = true;
+      continue;
+    }
+    if (attr.name.type === "JSXIdentifier") {
+      attrs.set(attr.name.name, readAttributeValue(attr));
+    }
+  }
+  return { attrs, hasSpread };
+}
+
+function compilePropMap(record: Record<string, PropConstraint> | undefined): Map<string, Set<string>> | null {
+  if (!record) return null;
+  const map = new Map<string, Set<string>>();
+  for (const [key, value] of Object.entries(record)) {
+    const list = Array.isArray(value) ? value : [value];
+    if (list.length > 0) map.set(key, new Set(list.map(String)));
+  }
+  return map.size > 0 ? map : null;
+}
+
+function compileNameMatcher(names: string[] | undefined): CompiledNameMatcher | null {
+  if (!names || names.length === 0) return null;
+  const exact = new Set<string>();
+  const globs: Array<{ hasDot: boolean; regex: RegExp }> = [];
+  for (const name of names) {
+    if (name.includes("*")) globs.push({ hasDot: name.includes("."), regex: globToRegExp(name) });
+    else exact.add(name);
+  }
+  return { exact, globs, raw: names };
+}
+
+function compileMatcher(config: IconMatcherConfig): CompiledMatcher | null {
+  const names = compileNameMatcher(config.names);
+  const namePattern = config.namePattern ? { regex: new RegExp(config.namePattern), raw: config.namePattern } : null;
+  const sources = config.sources && config.sources.length > 0 ? { test: compileSourceMatcher(config.sources), raw: config.sources } : null;
+  const props = compilePropMap(config.props);
+  const when = compilePropMap(config.when);
+  const none = config.none === true;
+  if (!none && !names && !namePattern && !sources && !props) return null;
+  return { names, namePattern, sources, props, when, none };
+}
+
+function compilePolicyConfig(config: ComponentIconPolicyConfig): CompiledPolicy | null {
+  if (config === "none") return { kind: "none" };
+  if (config === "*" || config === null) return { kind: "any" };
+  const list = Array.isArray(config) ? config : [config];
+  const unconditional: CompiledMatcher[] = [];
+  const conditional: CompiledMatcher[] = [];
+  for (const item of list) {
+    const compiled = compileMatcher(item);
+    if (!compiled) continue;
+    if (compiled.when) conditional.push(compiled);
+    else unconditional.push(compiled);
+  }
+  if (unconditional.length === 0 && conditional.length === 0) return null;
+  return { kind: "matchers", unconditional, conditional };
+}
+
+/**
+ * Parse `@systomic-icons` annotation lines into a compiled policy.
+ * Each line is an OR-branch; tokens on one line are AND-combined:
+ * - `none` / `*`
+ * - `from:<specifier|specifier2>`
+ * - `when:<prop>=<v1|v2>`
+ * - `<prop>=<v1|v2>`
+ * - `<Name>` or `<Glob>` (e.g. `*16Icon`, `Icons.*`)
+ */
+function parseAnnotationLines(lines: string[]): CompiledPolicy | null {
+  const matchers: IconMatcherConfig[] = [];
+  let sawAny = false;
+  let sawNone = false;
+
+  for (const line of lines) {
+    const tokens = line.split(/[\s,]+/).filter(Boolean);
+    if (tokens.length === 0) continue;
+
+    if (tokens.length === 1 && tokens[0] === "*") {
+      sawAny = true;
+      continue;
+    }
+    if (tokens.length === 1 && tokens[0] === "none") {
+      sawNone = true;
+      continue;
+    }
+
+    const matcher: IconMatcherConfig = {};
+    const names: string[] = [];
+    const sources: string[] = [];
+    const props: Record<string, PropConstraint> = {};
+    const when: Record<string, PropConstraint> = {};
+    let isNone = false;
+
+    for (const token of tokens) {
+      if (token === "none") {
+        isNone = true;
+        continue;
+      }
+      if (token.startsWith("from:")) {
+        const rest = token.slice(5);
+        for (const part of rest.split("|").filter(Boolean)) sources.push(part);
+        continue;
+      }
+      if (token.startsWith("when:")) {
+        const rest = token.slice(5);
+        const eq = rest.indexOf("=");
+        if (eq > 0) {
+          const prop = rest.slice(0, eq);
+          const vals = rest.slice(eq + 1).split("|").filter(Boolean);
+          if (vals.length > 0) when[prop] = vals;
+        }
+        continue;
+      }
+      const eq = token.indexOf("=");
+      if (eq > 0) {
+        const prop = token.slice(0, eq);
+        const vals = token.slice(eq + 1).split("|").filter(Boolean);
+        if (vals.length > 0) props[prop] = vals;
+        continue;
+      }
+      for (const part of token.split("|").filter(Boolean)) names.push(part);
+    }
+
+    if (names.length > 0) matcher.names = names;
+    if (sources.length > 0) matcher.sources = sources;
+    if (Object.keys(props).length > 0) matcher.props = props;
+    if (Object.keys(when).length > 0) matcher.when = when;
+    if (isNone) matcher.none = true;
+    matchers.push(matcher);
+  }
+
+  if (sawAny && matchers.length === 0) return { kind: "any" };
+  if (sawNone && matchers.length === 0) return { kind: "none" };
+  if (matchers.length === 0) return null;
+  return compilePolicyConfig(matchers);
+}
+
+function matchesIconName(matcher: CompiledNameMatcher, resolved: ResolvedJsxName): boolean {
+  if (matcher.exact.has(resolved.canonical)) return true;
+  if (resolved.canonical !== resolved.leaf && matcher.exact.has(resolved.leaf)) return true;
+  for (let i = 0; i < matcher.globs.length; i++) {
+    const glob = matcher.globs[i]!;
+    if (glob.hasDot) {
+      if (glob.regex.test(resolved.canonical)) return true;
+    } else if (glob.regex.test(resolved.canonical) || glob.regex.test(resolved.leaf)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function matchesIconProps(
+  required: Map<string, Set<string>>,
+  opening: { attrs: Map<string, PropLookup>; hasSpread: boolean },
+): boolean {
+  for (const [prop, allowed] of required) {
+    const found = opening.attrs.get(prop);
+    if (!found || found.kind === "missing") {
+      if (opening.hasSpread) continue;
+      return false;
+    }
+    if (found.kind === "dynamic") continue;
+    if (!allowed.has(found.value)) return false;
+  }
+  return true;
+}
+
+function matchesHostWhen(
+  when: Map<string, Set<string>>,
+  opening: { attrs: Map<string, PropLookup>; hasSpread: boolean },
+): "match" | "mismatch" | "indeterminate" {
+  let indeterminate = false;
+  for (const [prop, allowed] of when) {
+    const found = opening.attrs.get(prop);
+    if (!found || found.kind === "missing") {
+      if (opening.hasSpread) {
+        indeterminate = true;
+        continue;
+      }
+      return "mismatch";
+    }
+    if (found.kind === "dynamic") {
+      indeterminate = true;
+      continue;
+    }
+    if (!allowed.has(found.value)) return "mismatch";
+  }
+  return indeterminate ? "indeterminate" : "match";
+}
+
+function matchesIcon(
+  matcher: CompiledMatcher,
+  resolved: ResolvedJsxName,
+  iconProps: { attrs: Map<string, PropLookup>; hasSpread: boolean },
+): boolean {
+  if (matcher.none) return false;
+  if (matcher.names && !matchesIconName(matcher.names, resolved)) return false;
+  if (matcher.namePattern && !matcher.namePattern.regex.test(resolved.canonical) && !matcher.namePattern.regex.test(resolved.leaf)) {
+    return false;
+  }
+  if (matcher.sources && (resolved.source === undefined || !matcher.sources.test(resolved.source))) return false;
+  if (matcher.props && !matchesIconProps(matcher.props, iconProps)) return false;
+  return true;
+}
+
+function describeMatcher(matcher: CompiledMatcher): string {
+  if (matcher.none) return "none";
+  const parts: string[] = [];
+  if (matcher.names) parts.push(matcher.names.raw.map((n) => `\`${n}\``).join(", "));
+  if (matcher.namePattern) parts.push(`matching \`/${matcher.namePattern.raw}/\``);
+  if (matcher.sources) parts.push(`from ${matcher.sources.raw.map((s) => `\`${s}\``).join(" or ")}`);
+  if (matcher.props) {
+    const propsText = [...matcher.props.entries()]
+      .map(([k, vals]) => `\`${k}\`=${[...vals].map((v) => `\`${v}\``).join(" | ")}`)
+      .join(", ");
+    parts.push(`with ${propsText}`);
+  }
+  return parts.join(" ");
+}
+
+function describeMatchers(matchers: CompiledMatcher[]): string {
+  return matchers.map(describeMatcher).join("; or ");
+}
+
+const propConstraintSchema = {
+  anyOf: [
+    { type: "string" },
+    { type: "number" },
+    { type: "boolean" },
+    { type: "array", items: { anyOf: [{ type: "string" }, { type: "number" }, { type: "boolean" }] } },
+  ],
+};
+
+const matcherSchema = {
+  type: "object",
+  properties: {
+    names: { type: "array", items: { type: "string" } },
+    namePattern: { type: "string" },
+    sources: { type: "array", items: { type: "string" } },
+    props: { type: "object", additionalProperties: propConstraintSchema },
+    when: { type: "object", additionalProperties: propConstraintSchema },
+    none: { type: "boolean" },
+  },
+  additionalProperties: false,
+};
+
+export default defineRule({
+  meta: {
+    type: "problem",
+    docs: {
+      url: "https://github.com/iduuck/systomic/blob/main/docs/rules/component-icons.md",
+      description:
+        "Restrict which icons may be rendered inside specific components, by icon name, props or import specifier, via `@systomic-icons` or the `components` option.",
+    },
+    messages: {
+      notAllowed: "`<{{ icon }}>` is not allowed inside `<{{ component }}>`. Allowed: {{ allowed }}.",
+      noneAllowed: "Icons are not allowed inside `<{{ component }}>`.",
+    },
+    schema: [
+      {
+        type: "object",
+        properties: {
+          iconSources: { type: "array", items: { type: "string" } },
+          iconNamePattern: { type: "string" },
+          components: {
+            type: "object",
+            additionalProperties: {
+              anyOf: [
+                { enum: ["none", "*"] },
+                { type: "null" },
+                matcherSchema,
+                { type: "array", items: matcherSchema },
+              ],
+            },
+          },
+        },
+        additionalProperties: false,
+      },
+    ],
+  },
+  create(context) {
+    const options = (context.options[0] ?? {}) as Options;
+    const isIconSource = compileSourceMatcher(options.iconSources ?? DEFAULT_ICON_SOURCES);
+    const iconNameRegex = new RegExp(options.iconNamePattern ?? DEFAULT_ICON_NAME_PATTERN);
+    const settings: ResolveSettings = resolveSettings(context);
+    const program = context.sourceCode.ast as unknown as ESTree.Program;
+    const bindings = importBindings(program);
+
+    const configured = new Map<string, CompiledPolicy>();
+    if (options.components) {
+      for (const [key, value] of Object.entries(options.components)) {
+        const compiled = compilePolicyConfig(value);
+        if (compiled) configured.set(key, compiled);
+      }
+    }
+
+    let module: ParsedModule | null = null;
+    const current = () => (module ??= currentModule(context));
+    const annotated = new Map<string, CompiledPolicy | null>();
+
+    function policyForHost(host: ESTree.JSXElement): { policy: CompiledPolicy; label: string } | null {
+      const name = host.openingElement.name;
+      const resolved = resolveJsxName(name, bindings);
+      const fromOptions = configured.get(resolved.canonical) ?? configured.get(resolved.local);
+      if (fromOptions) return { policy: fromOptions, label: resolved.local };
+
+      if (name.type !== "JSXIdentifier") return null;
+      const local = name.name;
+      const code = local.charCodeAt(0);
+      if (code < 65 || code > 90) return null;
+
+      if (!annotated.has(local)) {
+        const tag = componentTagLines(current(), local, TAG, settings);
+        annotated.set(local, tag ? parseAnnotationLines(tag.lines) : null);
+      }
+      const fromAnnotation = annotated.get(local);
+      return fromAnnotation ? { policy: fromAnnotation, label: local } : null;
+    }
+
+    function isPotentialHost(name: ESTree.JSXElementName): boolean {
+      if (name.type === "JSXIdentifier") {
+        const code = name.name.charCodeAt(0);
+        if (code >= 65 && code <= 90) return true;
+        return configured.has(name.name);
+      }
+      if (name.type === "JSXMemberExpression") return true;
+      return configured.has(`${name.namespace.name}:${name.name.name}`);
+    }
+
+    function isIcon(resolved: ResolvedJsxName): boolean {
+      if (configured.has(resolved.canonical) || configured.has(resolved.local)) return false;
+      if (resolved.source !== undefined && isIconSource(resolved.source)) return true;
+      return iconNameRegex.test(resolved.leaf) || iconNameRegex.test(resolved.local);
+    }
+
+    const hostStack: ESTree.JSXElement[] = [];
+
+    function checkIcon(iconNode: ESTree.JSXElement, resolvedIcon: ResolvedJsxName) {
+      for (let i = hostStack.length - 1; i >= 0; i--) {
+        const host = hostStack[i]!;
+        const entry = policyForHost(host);
+        if (!entry) continue;
+
+        const { policy, label } = entry;
+        if (policy.kind === "any") return;
+        if (policy.kind === "none") {
+          context.report({ messageId: "noneAllowed", node: iconNode.openingElement, data: { component: label } });
+          return;
+        }
+
+        let active = policy.unconditional;
+        if (policy.conditional.length > 0) {
+          const hostProps = getOpeningProps(host.openingElement);
+          const matched: CompiledMatcher[] = [];
+          for (const cond of policy.conditional) {
+            const state = matchesHostWhen(cond.when!, hostProps);
+            if (state === "indeterminate") return;
+            if (state === "match") matched.push(cond);
+          }
+          if (matched.length > 0) active = matched;
+        }
+
+        if (active.length === 0) return;
+
+        if (active.every((m) => m.none)) {
+          context.report({ messageId: "noneAllowed", node: iconNode.openingElement, data: { component: label } });
+          return;
+        }
+
+        const iconProps = getOpeningProps(iconNode.openingElement);
+        for (let j = 0; j < active.length; j++) {
+          if (matchesIcon(active[j]!, resolvedIcon, iconProps)) return;
+        }
+
+        context.report({
+          messageId: "notAllowed",
+          node: iconNode.openingElement,
+          data: {
+            icon: resolvedIcon.local,
+            component: label,
+            allowed: describeMatchers(active.filter((m) => !m.none)),
+          },
+        });
+        return;
+      }
+    }
+
+    return {
+      JSXElement(node: ESTree.JSXElement) {
+        if (hostStack.length > 0) {
+          const resolved = resolveJsxName(node.openingElement.name, bindings);
+          if (isIcon(resolved)) checkIcon(node, resolved);
+        }
+        if (isPotentialHost(node.openingElement.name)) {
+          hostStack.push(node);
+        }
+      },
+      "JSXElement:exit"(node: ESTree.JSXElement) {
+        if (hostStack.length > 0 && hostStack[hostStack.length - 1] === node) {
+          hostStack.pop();
+        }
+      },
+    };
+  },
+});
