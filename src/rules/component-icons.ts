@@ -1,6 +1,7 @@
 import { defineRule, type ESTree } from "@oxlint/plugins";
 import { currentModule, resolveSettings } from "../utils/classes.ts";
 import { componentTagLines } from "../utils/components.ts";
+import { CssLookup } from "../utils/css.ts";
 import {
   compileSourceMatcher,
   DEFAULT_ICON_NAME_PATTERN,
@@ -11,6 +12,14 @@ import {
   type ResolvedJsxName,
 } from "../utils/icons.ts";
 import type { ParsedModule, ResolveSettings } from "../utils/modules.ts";
+import {
+  extractGlobalStrokeWidth,
+  extractStrokeWidthFromElement,
+  extractStrokeWidthFromHostDeclaration,
+  normalizeStrokeWidth,
+  type StrokeLookup,
+} from "../utils/stroke-width.ts";
+import { StyleResolver } from "../utils/styles.ts";
 
 type PropPrimitive = string | number | boolean;
 type PropConstraint = PropPrimitive | PropPrimitive[];
@@ -37,6 +46,8 @@ interface Options {
   iconSources?: string[];
   /** Regex for component names that count as icons, regardless of where they come from. */
   iconNamePattern?: string;
+  /** Default props provided globally to icons (e.g. via an IconContext provider or global CSS, like `{ strokeWidth: 1.5 }`). */
+  defaultProps?: Record<string, PropPrimitive>;
   /** Host component name (`"Button"`, `"Menu.Item"`) to its allowed icon policy. */
   components?: Record<string, ComponentIconPolicyConfig>;
 }
@@ -205,7 +216,17 @@ function compilePropMap(record: Record<string, PropConstraint> | undefined): Map
   const map = new Map<string, Set<string>>();
   for (const [key, value] of Object.entries(record)) {
     const list = Array.isArray(value) ? value : [value];
-    if (list.length > 0) map.set(key, new Set(list.map(String)));
+    if (list.length > 0) {
+      map.set(
+        key,
+        new Set(
+          list.map((item) => {
+            const raw = String(item);
+            return key === "strokeWidth" ? (normalizeStrokeWidth(raw) ?? raw) : raw;
+          }),
+        ),
+      );
+    }
   }
   return map.size > 0 ? map : null;
 }
@@ -350,11 +371,25 @@ function matchesIconName(matcher: CompiledNameMatcher, resolved: ResolvedJsxName
 function matchesIconProps(
   required: Map<string, Set<string>>,
   opening: { attrs: Map<string, PropLookup>; hasSpread: boolean },
+  resolveStrokeWidth: () => StrokeLookup,
+  defaultProps: Map<string, string> | null,
 ): boolean {
   for (const [prop, allowed] of required) {
+    if (prop === "strokeWidth") {
+      const found = resolveStrokeWidth();
+      if (found.kind === "missing") {
+        if (opening.hasSpread) continue;
+        return false;
+      }
+      if (found.kind === "dynamic") continue;
+      if (!allowed.has(found.value)) return false;
+      continue;
+    }
     const found = opening.attrs.get(prop);
     if (!found || found.kind === "missing") {
       if (opening.hasSpread) continue;
+      const fallback = defaultProps?.get(prop);
+      if (fallback !== undefined && allowed.has(fallback)) continue;
       return false;
     }
     if (found.kind === "dynamic") continue;
@@ -390,6 +425,8 @@ function matchesIcon(
   matcher: CompiledMatcher,
   resolved: ResolvedJsxName,
   iconProps: { attrs: Map<string, PropLookup>; hasSpread: boolean },
+  resolveStrokeWidth: () => StrokeLookup,
+  defaultProps: Map<string, string> | null,
 ): boolean {
   if (matcher.none) return false;
   if (matcher.any) return true;
@@ -398,7 +435,7 @@ function matchesIcon(
     return false;
   }
   if (matcher.sources && (resolved.source === undefined || !matcher.sources.test(resolved.source))) return false;
-  if (matcher.props && !matchesIconProps(matcher.props, iconProps)) return false;
+  if (matcher.props && !matchesIconProps(matcher.props, iconProps, resolveStrokeWidth, defaultProps)) return false;
   return true;
 }
 
@@ -461,6 +498,10 @@ export default defineRule({
         properties: {
           iconSources: { type: "array", items: { type: "string" } },
           iconNamePattern: { type: "string" },
+          defaultProps: {
+            type: "object",
+            additionalProperties: { anyOf: [{ type: "string" }, { type: "number" }, { type: "boolean" }] },
+          },
           components: {
             type: "object",
             additionalProperties: {
@@ -484,6 +525,20 @@ export default defineRule({
     const settings: ResolveSettings = resolveSettings(context);
     const program = context.sourceCode.ast as unknown as ESTree.Program;
     const bindings = importBindings(program);
+    let styleResolver: StyleResolver | null = null;
+    let cssLookup: CssLookup | null = null;
+    const getStyleResolver = () => (styleResolver ??= new StyleResolver(program));
+    const getCssLookup = () => (cssLookup ??= CssLookup.for(context));
+
+    let defaultProps: Map<string, string> | null = null;
+    if (options.defaultProps) {
+      defaultProps = new Map<string, string>();
+      for (const [key, value] of Object.entries(options.defaultProps)) {
+        const raw = String(value);
+        defaultProps.set(key, key === "strokeWidth" ? (normalizeStrokeWidth(raw) ?? raw) : raw);
+      }
+      if (defaultProps.size === 0) defaultProps = null;
+    }
 
     const configured = new Map<string, CompiledPolicy>();
     if (options.components) {
@@ -605,6 +660,8 @@ export default defineRule({
       reportNode: ESTree.Node,
       resolvedIcon: ResolvedJsxName,
       iconProps: { attrs: Map<string, PropLookup>; hasSpread: boolean },
+      iconOpening: ESTree.JSXOpeningElement | null,
+      attrInfo: { propName: string; ownerOpening: ESTree.JSXOpeningElement } | null,
     ) {
       for (let i = hostStack.length - 1; i >= 0; i--) {
         const host = hostStack[i]!;
@@ -618,9 +675,12 @@ export default defineRule({
           return;
         }
 
+        let hostPropsCache: { attrs: Map<string, PropLookup>; hasSpread: boolean } | null = null;
+        const getHostProps = () => (hostPropsCache ??= getOpeningProps(host.openingElement));
+
         let active = policy.unconditional;
         if (policy.conditional.length > 0) {
-          const hostProps = getOpeningProps(host.openingElement);
+          const hostProps = getHostProps();
           const matched: CompiledMatcher[] = [];
           for (const cond of policy.conditional) {
             const state = matchesHostWhen(cond.when!, hostProps);
@@ -637,8 +697,53 @@ export default defineRule({
           return;
         }
 
+        let resolvedStrokeWidth: StrokeLookup | undefined;
+        const resolveStrokeWidth = (): StrokeLookup => {
+          if (resolvedStrokeWidth !== undefined) return resolvedStrokeWidth;
+
+          // 1. Icon usage (inline style, Tailwind className, CSS module/sheet, JSX strokeWidth prop, spread-aware)
+          if (iconOpening) {
+            const fromIcon = extractStrokeWidthFromElement(context, iconOpening, "icon", getStyleResolver(), getCssLookup());
+            if (fromIcon.kind !== "missing") return (resolvedStrokeWidth = fromIcon);
+          }
+
+          // 2. Host call-site selector (`<Button className="[&_svg]:stroke-[1.5]">` or CSS module/sheet)
+          const fromHostCallSite = extractStrokeWidthFromElement(context, host.openingElement, "host", getStyleResolver(), getCssLookup());
+          if (fromHostCallSite.kind !== "missing") return (resolvedStrokeWidth = fromHostCallSite);
+
+          // 3. Host component declaration (`Button.tsx` `[&_svg]:stroke-*`, `cva`/`tv`, CSS module, or `<IconStart strokeWidth={...} />`)
+          let rootTagName: string | null = null;
+          if (host.openingElement.name.type === "JSXIdentifier") {
+            const hostLocal = host.openingElement.name.name;
+            const code = hostLocal.charCodeAt(0);
+            if (code >= 97 && code <= 122) {
+              rootTagName = hostLocal;
+            } else {
+              const directIconPropName = attrInfo && attrInfo.ownerOpening === host.openingElement ? attrInfo.propName : null;
+              const hostProps = getHostProps();
+              const fromDecl = extractStrokeWidthFromHostDeclaration(
+                current(),
+                hostLocal,
+                hostProps.attrs,
+                hostProps.hasSpread,
+                directIconPropName,
+                settings,
+              );
+              rootTagName = fromDecl.rootTagName;
+              if (fromDecl.strokeWidth.kind !== "missing") return (resolvedStrokeWidth = fromDecl.strokeWidth);
+            }
+          }
+
+          // 4. Global stylesheets (`svg { stroke-width: ... }`, `button svg { ... }`) & `defaultProps.strokeWidth`
+          return (resolvedStrokeWidth = extractGlobalStrokeWidth(
+            getCssLookup(),
+            rootTagName,
+            defaultProps?.get("strokeWidth") ?? null,
+          ));
+        };
+
         for (let j = 0; j < active.length; j++) {
-          if (matchesIcon(active[j]!, resolvedIcon, iconProps)) return;
+          if (matchesIcon(active[j]!, resolvedIcon, iconProps, resolveStrokeWidth, defaultProps)) return;
         }
 
         context.report({
@@ -666,7 +771,21 @@ export default defineRule({
         if (hostStack.length > 0) {
           const resolved = unshadow(resolveJsxName(node.openingElement.name, bindings));
           if (isIcon(resolved, node)) {
-            checkIcon(node.openingElement, resolved, getOpeningProps(node.openingElement));
+            let attrInfo: { propName: string; ownerOpening: ESTree.JSXOpeningElement } | null = null;
+            let cursor = node.parent as ESTree.Node | undefined;
+            while (cursor && cursor.type !== "JSXElement") {
+              if (cursor.type === "JSXAttribute") {
+                const propName = cursor.name.type === "JSXIdentifier" ? cursor.name.name : null;
+                const ownerOpening =
+                  cursor.parent && (cursor.parent as ESTree.Node).type === "JSXOpeningElement"
+                    ? (cursor.parent as ESTree.JSXOpeningElement)
+                    : null;
+                if (propName && ownerOpening) attrInfo = { propName, ownerOpening };
+                break;
+              }
+              cursor = cursor.parent as ESTree.Node | undefined;
+            }
+            checkIcon(node.openingElement, resolved, getOpeningProps(node.openingElement), node.openingElement, attrInfo);
           }
         }
         if (isPotentialHost(node.openingElement.name)) {
@@ -676,6 +795,12 @@ export default defineRule({
       JSXAttribute(node: ESTree.JSXAttribute) {
         if (hostStack.length === 0) return;
         if (node.value?.type !== "JSXExpressionContainer") return;
+        const propName = node.name.type === "JSXIdentifier" ? node.name.name : null;
+        const ownerOpening =
+          node.parent && (node.parent as ESTree.Node).type === "JSXOpeningElement"
+            ? (node.parent as ESTree.JSXOpeningElement)
+            : null;
+        const attrInfo = propName && ownerOpening ? { propName, ownerOpening } : null;
         const refs: ESTree.Node[] = [];
         collectIconRefExpressions(node.value.expression as ESTree.Node, refs);
         for (let i = 0; i < refs.length; i++) {
@@ -683,7 +808,7 @@ export default defineRule({
           const raw = resolveExpressionName(ref, bindings);
           const resolved = raw ? unshadow(raw) : null;
           if (resolved && isIcon(resolved)) {
-            checkIcon(ref, resolved, emptyProps);
+            checkIcon(ref, resolved, emptyProps, null, attrInfo);
           }
         }
       },

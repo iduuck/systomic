@@ -115,16 +115,22 @@ export function Chip(props: ChipProps) {}
 <Chip size="xs"><Check size={16} />Ready</Chip>  // reported: no icons allowed
 ```
 
-Component-reference props work the same way (e.g. for icon sets differentiated by import specifier):
+Component-reference props work the same way (e.g. for icon sets differentiated by import specifier), and `strokeWidth` is checked across icon usage (`strokeWidth={1.5}`, `className="stroke-[1.5]"`, `style={{ strokeWidth: 1.5 }}`), host SVG selectors (`[&_svg]:stroke-[1.5]` on the call site or inside the component's `cva`/`tv` definition), and global stylesheets / `defaultProps`:
 
 ```tsx
-/** @systomic-icons from:nucleo-ui-outline-12|nucleo-ui-fill-12 */
+/**
+ * @systomic-icons from:@heroicons/react/16/solid
+ * @systomic-icons from:@heroicons/react/16/outline strokeWidth=1.5
+ * @systomic-icons when:size=lg from:@heroicons/react/24/solid
+ * @systomic-icons when:size=lg from:@heroicons/react/24/outline strokeWidth=2
+ */
 export function Button(props: ButtonProps) {}
 ```
 
 ```tsx
-<Button iconStart={IconPlusOutline12}>Add</Button>  // fine
-<Button iconStart={IconPlusOutline18}>Add</Button>  // reported: wrong source
+<Button iconStart={PlusOutline16}>Add</Button>              // fine if Button sets [&_svg]:stroke-[1.5]
+<Button iconStart={<PlusOutline16 strokeWidth={1.5} />} />  // fine
+<Button size="lg" iconStart={PlusOutline24}>Add</Button>    // fine if Button lg sets [&_svg]:stroke-2
 ```
 
 ### Tokens

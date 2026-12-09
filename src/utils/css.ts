@@ -19,6 +19,10 @@ export interface CssDeclaration {
   value: string;
   /** Inside a pseudo-class, attribute selector, `@media`, `@starting-style` … (a state, not the base style). */
   conditional: boolean;
+  /** Inside a conditional at-rule (`@media`, `@supports`, `@container`, `@starting-style`), before selector checks. */
+  atRuleConditional?: boolean;
+  /** Whether the CSS declaration carries `!important`. */
+  important?: boolean;
   selector: string;
   file: string;
   line: number;
@@ -144,6 +148,8 @@ function sheetRule(node: Rule | AtRule, selector: string, file: string): SheetRu
         prop: toCamelCase(child.prop),
         value: child.value,
         conditional,
+        atRuleConditional: conditional,
+        important: child.important || undefined,
         selector,
         file,
         line: child.source?.start?.line ?? line,
@@ -202,7 +208,7 @@ export function indexSheet(root: Root, file: string): Sheet {
   return { file, rules, byClass, keyframes };
 }
 
-function loadSheet(file: string): Sheet | null {
+export function loadSheet(file: string): Sheet | null {
   let mtimeMs: number;
   try {
     mtimeMs = statSync(file).mtimeMs;
@@ -350,6 +356,19 @@ export class CssLookup {
 
   get isEmpty(): boolean {
     return this.modules.size === 0 && this.globals.length === 0;
+  }
+
+  /** Loaded global stylesheets (`settings.systomic.stylesheets` and side-effect CSS imports), in cascade order. */
+  globalSheets(): Sheet[] {
+    if (this.globals.length === 0) return [];
+    this.ensureLoaded();
+    const sorted = [...this.globals].sort((a, b) => (this.ranks.get(a) ?? 0) - (this.ranks.get(b) ?? 0));
+    const out: Sheet[] = [];
+    for (const file of sorted) {
+      const sheet = this.sheets.get(file);
+      if (sheet) out.push(sheet);
+    }
+    return out;
   }
 
   /** Whether any stylesheet for this file mentions `data-side` (in a selector or `@apply`). */
@@ -503,6 +522,7 @@ export class CssLookup {
           result.declarations.push({
             ...declaration,
             conditional: declaration.conditional || conditional,
+            atRuleConditional: declaration.conditional,
             className: name,
             fromModule,
             order: order(sheet.file, declaration.order ?? 0),
