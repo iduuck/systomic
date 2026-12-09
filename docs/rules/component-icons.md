@@ -91,7 +91,8 @@ Use `components` for components you don't own, or to override a package annotati
 ## How icons and hosts are matched
 
 - **Icon recognition:** an element counts as an icon when it is imported from `iconSources` or its name matches `iconNamePattern` (the same defaults as [`animated-icon-swap`](animated-icon-swap.md)). Non-icon elements (`<span>`, `<Spinner />`) are ignored.
-- **Children and prop slots:** icons inside children (`<Button><Icon /></Button>`) and JSX prop slots (`<Button icon={<Icon />} />`) are both checked.
+- **Children, JSX slots and component references:** icons inside children (`<Button><Icon /></Button>`), JSX prop slots (`<Button icon={<Icon />} />`), and component-reference props (`<Button iconStart={IconPlusOutline12} />`, `<Button icon={on ? IconA : IconB} />`) are all checked.
+- **Wrapper components and dynamic icon variables:** wrapper components with JSX children (`<IconSwap><Icon /></IconSwap>`) and dynamic icon parameters/variables (`function Button({ icon: Icon })`, `const StatusIcon = getIcon(status)`) are skipped to avoid false positives.
 - **Nested hosts:** the innermost enclosing component with a policy wins.
 - **Conditional host props (`when`):** if one or more `when` matchers match the host's props, those apply instead of unconditional fallback matchers. Dynamic host props or prop spreads on the host skip conditional checks to avoid false positives.
 - **Dynamic icon props and spreads:** dynamic icon prop expressions (`size={iconSize}`) and prop spreads (`<Icon {...props} />`) are not reported. Missing required props (including `undefined` / `null`) without a spread are reported.

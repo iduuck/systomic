@@ -59,6 +59,29 @@ ruleTester.run("component-icons", rule, {
       options: configOptions,
       code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button icon={<PlusIcon size={16} strokeWidth={1.5} />}>Add</Button>`,
     },
+    // Icon component references passed as props (`icon={Icon}`, `iconStart={on ? IconA : IconB}`).
+    {
+      options: configOptions,
+      code: `import { HomeIcon } from "@heroicons/react/24/outline";\n<Card icon={HomeIcon}>Details</Card>`,
+    },
+    {
+      options: configOptions,
+      code: `import { HomeIcon, UserIcon } from "@heroicons/react/24/outline";\n<Card icon={active ? HomeIcon : UserIcon}>Details</Card>`,
+    },
+    // Wrapper components matching `iconNamePattern` that wrap JSX children (`<IconSwap>`) are not leaf icons.
+    {
+      options: configOptions,
+      code: `import { HomeIcon } from "@heroicons/react/24/outline";\n<Card><IconSwap><HomeIcon /></IconSwap></Card>`,
+    },
+    // Dynamic icon parameters and local dynamic variables inside functions are ignored.
+    {
+      options: configOptions,
+      code: `function Wrapper({ iconStart: IconStart }: { iconStart: any }) { return <Card><IconStart /></Card>; }`,
+    },
+    {
+      options: configOptions,
+      code: `function Wrapper({ status }: { status: string }) { const StatusIcon = getStatusIcon(status); return <Card iconStart={StatusIcon} />; }`,
+    },
 
     // Name pattern.
     { options: configOptions, code: `<Badge><Check12Icon />New</Badge>` },
@@ -197,6 +220,17 @@ ruleTester.run("component-icons", rule, {
     {
       options: configOptions,
       code: `import { ArrowRight } from "lucide-react";\n<Button icon={<ArrowRight size={24} />}>Go</Button>`,
+      errors: [{ messageId: "notAllowed" }],
+    },
+    // Icon component references in props (direct and inside ternary) are checked too.
+    {
+      options: configOptions,
+      code: `import { ArrowRight } from "lucide-react";\n<Card icon={ArrowRight}>Details</Card>`,
+      errors: [{ messageId: "notAllowed" }],
+    },
+    {
+      options: configOptions,
+      code: `import { HomeIcon } from "@heroicons/react/24/outline";\nimport { ArrowRight } from "lucide-react";\n<Card icon={active ? HomeIcon : ArrowRight}>Details</Card>`,
       errors: [{ messageId: "notAllowed" }],
     },
     // Wrong name pattern.

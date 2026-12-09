@@ -77,6 +77,87 @@ function unwrap(node: ESTree.Node): ESTree.Node {
   return current;
 }
 
+function hasNonEmptyJsxChildren(element: ESTree.JSXElement): boolean {
+  for (const child of element.children) {
+    if (child.type === "JSXText" && child.value.trim() === "") continue;
+    if (child.type === "JSXExpressionContainer" && child.expression.type === "JSXEmptyExpression") continue;
+    return true;
+  }
+  return false;
+}
+
+function collectPatternNames(pattern: ESTree.Node | null | undefined, out: Set<string>) {
+  if (!pattern) return;
+  switch (pattern.type) {
+    case "Identifier":
+      out.add(pattern.name);
+      break;
+    case "AssignmentPattern":
+      collectPatternNames(pattern.left as ESTree.Node, out);
+      break;
+    case "RestElement":
+      collectPatternNames(pattern.argument as ESTree.Node, out);
+      break;
+    case "ObjectPattern":
+      for (const prop of pattern.properties) {
+        if (prop.type === "RestElement") collectPatternNames(prop.argument as ESTree.Node, out);
+        else collectPatternNames(prop.value as ESTree.Node, out);
+      }
+      break;
+    case "ArrayPattern":
+      for (const elem of pattern.elements) {
+        if (elem) collectPatternNames(elem as ESTree.Node, out);
+      }
+      break;
+    default:
+      break;
+  }
+}
+
+function resolveExpressionName(
+  node: ESTree.Node,
+  bindings: ReturnType<typeof importBindings>,
+): ResolvedJsxName | null {
+  if (node.type === "Identifier") {
+    const binding = bindings.get(node.name);
+    const canonical = binding && binding.imported !== "default" && binding.imported !== "*" ? binding.imported : node.name;
+    return { local: node.name, canonical, root: node.name, source: binding?.source, leaf: canonical };
+  }
+  if (node.type === "MemberExpression" && !node.computed && node.property.type === "Identifier") {
+    const obj = resolveExpressionName(node.object as ESTree.Node, bindings);
+    if (!obj) return null;
+    const prop = node.property.name;
+    return {
+      local: `${obj.local}.${prop}`,
+      canonical: `${obj.canonical}.${prop}`,
+      root: obj.root,
+      source: obj.source,
+      leaf: prop,
+    };
+  }
+  return null;
+}
+
+/** Collect icon component references inside a JSX attribute expression (`icon={IconA}`, `icon={on ? IconA : IconB}`). */
+function collectIconRefExpressions(expr: ESTree.Node, out: ESTree.Node[]) {
+  const node = unwrap(expr);
+  if (node.type === "Identifier" || node.type === "MemberExpression") {
+    out.push(node);
+    return;
+  }
+  if (node.type === "ConditionalExpression") {
+    collectIconRefExpressions(node.consequent as ESTree.Node, out);
+    collectIconRefExpressions(node.alternate as ESTree.Node, out);
+    return;
+  }
+  if (node.type === "LogicalExpression") {
+    collectIconRefExpressions(node.right as ESTree.Node, out);
+    if (node.operator === "||" || node.operator === "??") {
+      collectIconRefExpressions(node.left as ESTree.Node, out);
+    }
+  }
+}
+
 type PropLookup = { kind: "missing" } | { kind: "dynamic" } | { kind: "static"; value: string };
 
 function readAttributeValue(attr: ESTree.JSXAttribute): PropLookup {
@@ -434,15 +515,51 @@ export default defineRule({
       return configured.has(`${name.namespace.name}:${name.name.name}`);
     }
 
-    function isIcon(resolved: ResolvedJsxName): boolean {
+    const paramStack: Set<string>[] = [];
+
+    function isLocalParam(name: string | null): boolean {
+      if (!name) return false;
+      for (let i = paramStack.length - 1; i >= 0; i--) {
+        if (paramStack[i]!.has(name)) return true;
+      }
+      return false;
+    }
+
+    function pushFunctionParams(fn: ESTree.Function | ESTree.ArrowFunctionExpression) {
+      const names = new Set<string>();
+      for (const param of fn.params) collectPatternNames(param as ESTree.Node, names);
+      paramStack.push(names);
+    }
+
+    function popFunctionParams() {
+      paramStack.pop();
+    }
+
+    function recordDynamicLocal(node: ESTree.VariableDeclarator) {
+      if (paramStack.length === 0 || !node.init) return;
+      const init = unwrap(node.init as ESTree.Node);
+      // Keep local component declarations (`const FooIcon = () => <svg />`) checkable.
+      if (init.type === "ArrowFunctionExpression" || init.type === "FunctionExpression") return;
+      collectPatternNames(node.id as ESTree.Node, paramStack[paramStack.length - 1]!);
+    }
+
+    function isIcon(resolved: ResolvedJsxName, element?: ESTree.JSXElement): boolean {
       if (configured.has(resolved.canonical) || configured.has(resolved.local)) return false;
+      if (isLocalParam(resolved.root)) return false;
       if (resolved.source !== undefined && isIconSource(resolved.source)) return true;
+      // Wrapper components like `<IconSwap><Icon /></IconSwap>` aren't leaf icons.
+      if (element && hasNonEmptyJsxChildren(element)) return false;
       return iconNameRegex.test(resolved.leaf) || iconNameRegex.test(resolved.local);
     }
 
     const hostStack: ESTree.JSXElement[] = [];
+    const emptyProps = { attrs: new Map<string, PropLookup>(), hasSpread: false };
 
-    function checkIcon(iconNode: ESTree.JSXElement, resolvedIcon: ResolvedJsxName) {
+    function checkIcon(
+      reportNode: ESTree.Node,
+      resolvedIcon: ResolvedJsxName,
+      iconProps: { attrs: Map<string, PropLookup>; hasSpread: boolean },
+    ) {
       for (let i = hostStack.length - 1; i >= 0; i--) {
         const host = hostStack[i]!;
         const entry = policyForHost(host);
@@ -451,7 +568,7 @@ export default defineRule({
         const { policy, label } = entry;
         if (policy.kind === "any") return;
         if (policy.kind === "none") {
-          context.report({ messageId: "noneAllowed", node: iconNode.openingElement, data: { component: label } });
+          context.report({ messageId: "noneAllowed", node: reportNode, data: { component: label } });
           return;
         }
 
@@ -470,18 +587,17 @@ export default defineRule({
         if (active.length === 0) return;
 
         if (active.every((m) => m.none)) {
-          context.report({ messageId: "noneAllowed", node: iconNode.openingElement, data: { component: label } });
+          context.report({ messageId: "noneAllowed", node: reportNode, data: { component: label } });
           return;
         }
 
-        const iconProps = getOpeningProps(iconNode.openingElement);
         for (let j = 0; j < active.length; j++) {
           if (matchesIcon(active[j]!, resolvedIcon, iconProps)) return;
         }
 
         context.report({
           messageId: "notAllowed",
-          node: iconNode.openingElement,
+          node: reportNode,
           data: {
             icon: resolvedIcon.local,
             component: label,
@@ -493,13 +609,35 @@ export default defineRule({
     }
 
     return {
+      FunctionDeclaration: pushFunctionParams,
+      "FunctionDeclaration:exit": popFunctionParams,
+      FunctionExpression: pushFunctionParams,
+      "FunctionExpression:exit": popFunctionParams,
+      ArrowFunctionExpression: pushFunctionParams,
+      "ArrowFunctionExpression:exit": popFunctionParams,
+      VariableDeclarator: recordDynamicLocal,
       JSXElement(node: ESTree.JSXElement) {
         if (hostStack.length > 0) {
           const resolved = resolveJsxName(node.openingElement.name, bindings);
-          if (isIcon(resolved)) checkIcon(node, resolved);
+          if (isIcon(resolved, node)) {
+            checkIcon(node.openingElement, resolved, getOpeningProps(node.openingElement));
+          }
         }
         if (isPotentialHost(node.openingElement.name)) {
           hostStack.push(node);
+        }
+      },
+      JSXAttribute(node: ESTree.JSXAttribute) {
+        if (hostStack.length === 0) return;
+        if (node.value?.type !== "JSXExpressionContainer") return;
+        const refs: ESTree.Node[] = [];
+        collectIconRefExpressions(node.value.expression as ESTree.Node, refs);
+        for (let i = 0; i < refs.length; i++) {
+          const ref = refs[i]!;
+          const resolved = resolveExpressionName(ref, bindings);
+          if (resolved && isIcon(resolved)) {
+            checkIcon(ref, resolved, emptyProps);
+          }
         }
       },
       "JSXElement:exit"(node: ESTree.JSXElement) {
