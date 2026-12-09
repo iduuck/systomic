@@ -95,6 +95,7 @@ Use `components` for components you don't own, or to override a package annotati
 - **Wrapper components and dynamic icon variables:** wrapper components with JSX children (`<IconSwap><Icon /></IconSwap>`) and dynamic icon parameters/variables (`function Button({ icon: Icon })`, `const StatusIcon = getIcon(status)`) are skipped to avoid false positives.
 - **Nested hosts:** the innermost enclosing component with a policy wins.
 - **Conditional host props (`when`):** if one or more `when` matchers match the host's props, those apply instead of unconditional fallback matchers. Dynamic host props or prop spreads on the host skip conditional checks to avoid false positives.
+- **Stroke width resolution:** when a policy requires `strokeWidth`, the rule checks in precedence order: (1) the icon usage itself (`strokeWidth={1.5}`, `className="stroke-[1.5]"` / `stroke-2` / `[stroke-width:1.5]`, `style={{ strokeWidth: 1.5 }}`, or CSS classes), (2) a host SVG selector on the call site (`className="[&_svg]:stroke-[1.5]"` or CSS module `.btn svg`), (3) the host component's own declaration (`[&_svg]:stroke-*` in `className`, `cva`/`tv` per-size variants, CSS modules, or `<IconStart strokeWidth={...} />`), and (4) global stylesheets (`settings.systomic.stylesheets`, e.g. `svg { stroke-width: 1.5; }`) or `defaultProps.strokeWidth`. Works for children (`<Button><Icon /></Button>`), JSX prop slots (`iconStart={<Icon />}`), and component references (`iconStart={Icon}`).
 - **Dynamic icon props and spreads:** dynamic icon prop expressions (`size={iconSize}`) and prop spreads (`<Icon {...props} />`) are not reported. Missing required props (including `undefined` / `null`) without a spread are reported.
 - **Import aliases:** icon names are matched against the canonical imported name (`import { TrashIcon as InfoIcon }` does not match `InfoIcon`).
 
@@ -104,4 +105,5 @@ Use `components` for components you don't own, or to override a package annotati
 | --- | --- |
 | `iconSources` | `["lucide-react", "@heroicons/react/*", "@phosphor-icons/react", "@phosphor-icons/react/*", "@radix-ui/react-icons", "@tabler/icons-react", "react-icons/*", "@/icons", "@/icons/*"]` |
 | `iconNamePattern` | `"^[A-Z][A-Za-z0-9]*Icon$\|^Icon[A-Z][A-Za-z0-9]*$"` |
+| `defaultProps` | `{}` (global fallback icon props, e.g. `{ "strokeWidth": 1.5 }`) |
 | `components` | `{}` |

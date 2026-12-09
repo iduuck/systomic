@@ -4,7 +4,7 @@ import rule from "../src/rules/component-icons.ts";
 import { ruleTester } from "./rule-tester.ts";
 
 const filename = path.join(import.meta.dirname, "fixtures/src/app/page.tsx");
-const hosts = `import { ActionButton, StatusAlert, SizedChip, PlainDivider } from "@/design-system";\n`;
+const hosts = `import { ActionButton, StatusAlert, SizedChip, PlainDivider, StrokeButton, UnstyledStrokeButton } from "@/design-system";\n`;
 
 const configOptions: NonNullable<RuleTester.ValidTestCase["options"]> = [
   {
@@ -243,6 +243,136 @@ ruleTester.run("component-icons", rule, {
       options: [{ components: { PlainDivider: null } }],
       code: `${hosts}import { Check } from "lucide-react";\n<PlainDivider><Check /></PlainDivider>`,
     },
+
+    // --- Stroke width: icon usage (Tailwind classes, inline style, JSX prop) ---
+    {
+      options: configOptions,
+      code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button><PlusIcon size={16} className="stroke-[1.5]" /></Button>`,
+    },
+    {
+      options: configOptions,
+      code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button iconStart={<PlusIcon size={16} className="stroke-[1.5px]" />} />`,
+    },
+    {
+      options: configOptions,
+      code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button iconStart={<PlusIcon size={16} className="[stroke-width:1.5]" />} />`,
+    },
+    {
+      options: configOptions,
+      code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button><PlusIcon size={16} className="[&_path]:stroke-[1.5]" /></Button>`,
+    },
+    {
+      options: configOptions,
+      code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button><PlusIcon size={16} style={{ strokeWidth: 1.5 }} /></Button>`,
+    },
+    {
+      options: configOptions,
+      code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button><PlusIcon size={16} style={{ strokeWidth: "1.5px" }} /></Button>`,
+    },
+    {
+      options: configOptions,
+      code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button><PlusIcon size={16} strokeWidth="1.5px" /></Button>`,
+    },
+    // Stroke color utilities (`stroke-current`, `stroke-red-500`) do not interfere with `strokeWidth` prop.
+    {
+      options: configOptions,
+      code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button><PlusIcon size={16} strokeWidth={1.5} className="stroke-current stroke-red-500" /></Button>`,
+    },
+
+    // --- Stroke width: host call-site selector (`[&_svg]:stroke-*`) for children, JSX prop, and component-ref prop ---
+    {
+      options: configOptions,
+      code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button className="[&_svg]:stroke-[1.5]"><PlusIcon size={16} /></Button>`,
+    },
+    {
+      options: configOptions,
+      code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button className="[&>svg]:stroke-[1.5]" iconStart={<PlusIcon size={16} />} />`,
+    },
+    {
+      options: configOptions,
+      code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button className="[&_svg:not([class*='size-'])]:stroke-[1.5]" iconStart={<PlusIcon size={16} />} />`,
+    },
+    {
+      filename,
+      code: `${hosts}import { PlusIcon } from "@heroicons/react/16/outline";\n<UnstyledStrokeButton className="[&_svg]:stroke-[1.5]" iconStart={PlusIcon}>Add</UnstyledStrokeButton>`,
+    },
+    {
+      filename,
+      code: `${hosts}import { PlusIcon } from "@heroicons/react/16/outline";\n<UnstyledStrokeButton className="[&_svg]:[stroke-width:1.5]" iconStart={<PlusIcon />}>Add</UnstyledStrokeButton>`,
+    },
+    {
+      filename,
+      code: `${hosts}import { PlusIcon } from "@heroicons/react/24/outline";\n<UnstyledStrokeButton size="lg" className="[&_svg]:stroke-2" iconStart={PlusIcon}>Add</UnstyledStrokeButton>`,
+    },
+
+    // --- Stroke width: cross-file host declaration (`cva` per-size `[&_svg]:stroke-*`) ---
+    // Default (`sm`) outline icon via `iconStart={Icon}`, `iconStart={<Icon />}`, and children.
+    {
+      filename,
+      code: `${hosts}import { PlusIcon } from "@heroicons/react/16/outline";\n<StrokeButton iconStart={PlusIcon}>Add</StrokeButton>`,
+    },
+    {
+      filename,
+      code: `${hosts}import { PlusIcon } from "@heroicons/react/16/outline";\n<StrokeButton iconStart={<PlusIcon />}>Add</StrokeButton>`,
+    },
+    {
+      filename,
+      code: `${hosts}import { PlusIcon } from "@heroicons/react/16/outline";\n<StrokeButton><PlusIcon />Add</StrokeButton>`,
+    },
+    // Solid variant does not require `strokeWidth`.
+    {
+      filename,
+      code: `${hosts}import { PlusIcon } from "@heroicons/react/16/solid";\n<StrokeButton iconStart={PlusIcon}>Add</StrokeButton>`,
+    },
+    // `size="lg"` resolves `cva` `lg` branch (`[&_svg]:stroke-2`) for both component-ref and JSX element.
+    {
+      filename,
+      code: `${hosts}import { PlusIcon } from "@heroicons/react/24/outline";\n<StrokeButton size="lg" iconStart={PlusIcon}>Add</StrokeButton>`,
+    },
+    {
+      filename,
+      code: `${hosts}import { PlusIcon } from "@heroicons/react/24/outline";\n<StrokeButton size="lg" iconStart={<PlusIcon />}>Add</StrokeButton>`,
+    },
+    // Same-file host component passing `strokeWidth` directly when rendering `iconStart`.
+    {
+      code: `
+        /**
+         * @systomic-icons from:@heroicons/react/16/outline strokeWidth=1.5
+         * @systomic-icons when:size=lg from:@heroicons/react/24/outline strokeWidth=2
+         */
+        function DirectIconButton({ size = "sm", iconStart: IconStart }: { size?: "sm" | "lg"; iconStart?: any }) {
+          return <button>{IconStart && <IconStart strokeWidth={size === "lg" ? 2 : 1.5} />}</button>;
+        }
+        import { PlusIcon as Plus16 } from "@heroicons/react/16/outline";
+        import { PlusIcon as Plus24 } from "@heroicons/react/24/outline";
+        <>
+          <DirectIconButton iconStart={Plus16} />
+          <DirectIconButton size="lg" iconStart={Plus24} />
+        </>
+      `,
+    },
+
+    // --- Stroke width: global stylesheet (`settings.systomic.stylesheets`) & `defaultProps` ---
+    {
+      filename,
+      settings: { systomic: { stylesheets: ["src/styles/icon-stroke.css"] } },
+      code: `${hosts}import { PlusIcon } from "@heroicons/react/16/outline";\n<UnstyledStrokeButton iconStart={PlusIcon}>Add</UnstyledStrokeButton>`,
+    },
+    {
+      filename,
+      settings: { systomic: { stylesheets: ["src/styles/icon-stroke.css"] } },
+      code: `${hosts}import { PlusIcon } from "@heroicons/react/16/outline";\n<UnstyledStrokeButton iconStart={<PlusIcon />}>Add</UnstyledStrokeButton>`,
+    },
+    {
+      filename,
+      options: [{ defaultProps: { strokeWidth: 1.5 } }],
+      code: `${hosts}import { PlusIcon } from "@heroicons/react/16/outline";\n<UnstyledStrokeButton iconStart={PlusIcon}>Add</UnstyledStrokeButton>`,
+    },
+    {
+      filename,
+      options: [{ defaultProps: { strokeWidth: 1.5 } }],
+      code: `${hosts}import { PlusIcon } from "@heroicons/react/16/outline";\n<UnstyledStrokeButton iconStart={<PlusIcon />}>Add</UnstyledStrokeButton>`,
+    },
   ],
   invalid: [
     // Wrong import source.
@@ -390,6 +520,93 @@ ruleTester.run("component-icons", rule, {
       filename,
       options: [{ components: { ActionButton: { props: { size: 20 } } } }],
       code: `${hosts}import { PlusIcon } from "@heroicons/react/16/solid";\n<ActionButton><PlusIcon size={16} /></ActionButton>`,
+      errors: [{ messageId: "notAllowed" }],
+    },
+
+    // --- Stroke width invalid cases ---
+    // Missing strokeWidth on unstyled button fails for both `iconStart={Icon}` and `iconStart={<Icon />}`.
+    {
+      filename,
+      code: `${hosts}import { PlusIcon } from "@heroicons/react/16/outline";\n<UnstyledStrokeButton iconStart={PlusIcon}>Add</UnstyledStrokeButton>`,
+      errors: [{ messageId: "notAllowed" }],
+    },
+    {
+      filename,
+      code: `${hosts}import { PlusIcon } from "@heroicons/react/16/outline";\n<UnstyledStrokeButton iconStart={<PlusIcon />}>Add</UnstyledStrokeButton>`,
+      errors: [{ messageId: "notAllowed" }],
+    },
+    // Wrong Tailwind `stroke-*` utility on icon usage.
+    {
+      options: configOptions,
+      code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button><PlusIcon size={16} className="stroke-2" /></Button>`,
+      errors: [{ messageId: "notAllowed" }],
+    },
+    // Stroke color utility (`stroke-red-500`) does not satisfy `strokeWidth`.
+    {
+      options: configOptions,
+      code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button><PlusIcon size={16} className="stroke-red-500" /></Button>`,
+      errors: [{ messageId: "notAllowed" }],
+    },
+    // Conditional `hover:stroke-[1.5]` does not satisfy base `strokeWidth`.
+    {
+      options: configOptions,
+      code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button><PlusIcon size={16} className="hover:stroke-[1.5]" /></Button>`,
+      errors: [{ messageId: "notAllowed" }],
+    },
+    // Wrong inline `style={{ strokeWidth }}` on icon usage.
+    {
+      options: configOptions,
+      code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button><PlusIcon size={16} style={{ strokeWidth: 2 }} /></Button>`,
+      errors: [{ messageId: "notAllowed" }],
+    },
+    // Explicit wrong `strokeWidth` on icon overrides host `[&_svg]:stroke-[1.5]` and fails.
+    {
+      filename,
+      code: `${hosts}import { PlusIcon } from "@heroicons/react/16/outline";\n<StrokeButton iconStart={<PlusIcon strokeWidth={2} />}>Add</StrokeButton>`,
+      errors: [{ messageId: "notAllowed" }],
+    },
+    {
+      filename,
+      code: `${hosts}import { PlusIcon } from "@heroicons/react/16/outline";\n<StrokeButton><PlusIcon className="stroke-2" />Add</StrokeButton>`,
+      errors: [{ messageId: "notAllowed" }],
+    },
+    // Wrong call-site host selector (`[&_svg]:stroke-2`) overrides host declaration (`1.5`) and fails.
+    {
+      filename,
+      code: `${hosts}import { PlusIcon } from "@heroicons/react/16/outline";\n<StrokeButton className="[&_svg]:stroke-2" iconStart={PlusIcon}>Add</StrokeButton>`,
+      errors: [{ messageId: "notAllowed" }],
+    },
+    // Global stylesheet `svg { stroke-width: 1.5; }` does NOT satisfy `size="lg"` requiring `strokeWidth=2`.
+    {
+      filename,
+      settings: { systomic: { stylesheets: ["src/styles/icon-stroke.css"] } },
+      code: `${hosts}import { PlusIcon } from "@heroicons/react/24/outline";\n<UnstyledStrokeButton size="lg" iconStart={PlusIcon}>Add</UnstyledStrokeButton>`,
+      errors: [{ messageId: "notAllowed" }],
+    },
+    // `defaultProps: { strokeWidth: 1.5 }` does NOT satisfy `size="lg"` requiring `strokeWidth=2`.
+    {
+      filename,
+      options: [{ defaultProps: { strokeWidth: 1.5 } }],
+      code: `${hosts}import { PlusIcon } from "@heroicons/react/24/outline";\n<UnstyledStrokeButton size="lg" iconStart={<PlusIcon />}>Add</UnstyledStrokeButton>`,
+      errors: [{ messageId: "notAllowed" }],
+    },
+    // Host declaration with mismatched `[&_svg]:stroke-*` for `size="lg"` fails.
+    {
+      code: `
+        const variants = cva("inline-flex", {
+          variants: { size: { sm: "[&_svg]:stroke-[1.5]", lg: "[&_svg]:stroke-[1.5]" } },
+          defaultVariants: { size: "sm" },
+        });
+        /**
+         * @systomic-icons from:@heroicons/react/16/outline strokeWidth=1.5
+         * @systomic-icons when:size=lg from:@heroicons/react/24/outline strokeWidth=2
+         */
+        function MismatchedBtn({ size, iconStart: Icon }: { size?: "sm" | "lg"; iconStart?: any }) {
+          return <button className={variants({ size })}>{Icon && <Icon />}</button>;
+        }
+        import { PlusIcon } from "@heroicons/react/24/outline";
+        <MismatchedBtn size="lg" iconStart={PlusIcon} />
+      `,
       errors: [{ messageId: "notAllowed" }],
     },
   ],
