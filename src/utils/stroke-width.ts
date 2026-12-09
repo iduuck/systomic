@@ -186,7 +186,7 @@ function matchingIconClassSelectorSpecificity(selector: string, className: strin
     if (!withoutSvg.startsWith(exact)) continue;
     const rest = withoutSvg.slice(exact.length);
     const isExact = rest === "";
-    const isDescendant = /^[\s>]/.test(rest) && (CSS_SVG_TARGET.test(trimmed) || /(?:[\s>])(?:\*|path)$/i.test(trimmed));
+    const isDescendant = /^[\s>]/.test(rest) && /^(?:\s*(?:>\s*)?svg)?(?:\s*(?:>\s*)?(?:\*|path))?$/i.test(rest);
     if (!isExact && !isDescendant) continue;
     const spec = selectorSpecificity(trimmed);
     if (best === null || spec > best) best = spec;
@@ -376,11 +376,8 @@ function evalStyleExpr(node: ESTree.Node | null | undefined, styleResolver: Styl
       let result: StrokeLookup = MISSING;
       for (const el of expr.elements) {
         if (!el) continue;
-        if (el.type === "SpreadElement") {
-          result = DYNAMIC;
-          continue;
-        }
-        result = mergeStroke(result, evalStyleExpr(el as ESTree.Node, styleResolver));
+        const inner = el.type === "SpreadElement" ? (el.argument as ESTree.Node) : (el as ESTree.Node);
+        result = mergeStroke(result, evalStyleExpr(inner, styleResolver));
       }
       return result;
     }
@@ -388,11 +385,8 @@ function evalStyleExpr(node: ESTree.Node | null | undefined, styleResolver: Styl
       if (styleResolver.usesStylex && isStylexProps(expr, styleResolver.imports)) {
         let result: StrokeLookup = MISSING;
         for (const arg of expr.arguments) {
-          if (arg.type === "SpreadElement") {
-            result = DYNAMIC;
-            continue;
-          }
-          result = mergeStroke(result, evalStyleExpr(arg as ESTree.Node, styleResolver));
+          const inner = arg.type === "SpreadElement" ? (arg.argument as ESTree.Node) : (arg as ESTree.Node);
+          result = mergeStroke(result, evalStyleExpr(inner, styleResolver));
         }
         return result;
       }

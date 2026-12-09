@@ -5,3 +5,7 @@
 svg.svgIcon {
   stroke-width: 1.5;
 }
+
+.nested .special path {
+  stroke-width: 2;
+}

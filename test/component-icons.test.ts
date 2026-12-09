@@ -511,6 +511,16 @@ ruleTester.run("component-icons", rule, {
         <Button><PlusIcon size={16} className={styles.svgIcon} /></Button>
       `,
     },
+    // CSS module nested conditional descendant (`.nested .special path { stroke-width: 2 }`) does not override `strokeWidth={1.5}`.
+    {
+      filename,
+      options: configOptions,
+      code: `
+        import styles from "./icon-hover.module.css";
+        import { PlusIcon } from "@heroicons/react/16/solid";
+        <Button><PlusIcon size={16} strokeWidth={1.5} className={styles.nested} /></Button>
+      `,
+    },
     // Unknown trailing StyleX argument (`stylex.props(styles.icon, externalStyle)`) can override earlier width.
     {
       options: configOptions,
@@ -802,6 +812,17 @@ ruleTester.run("component-icons", rule, {
         import { PlusIcon } from "@heroicons/react/16/solid";
         const styles = stylex.create({ icon: { strokeWidth: 2 } });
         <Button><PlusIcon size={16} {...stylex.props(externalStyle, styles.icon)} /></Button>
+      `,
+      errors: [{ messageId: "notAllowed" }],
+    },
+    // Spread of a fixed StyleX array (`...stylex.props(...[styles.icon])`) is evaluated and reported.
+    {
+      options: configOptions,
+      code: `
+        import * as stylex from "@stylexjs/stylex";
+        import { PlusIcon } from "@heroicons/react/16/solid";
+        const styles = stylex.create({ icon: { strokeWidth: 2 } });
+        <Button><PlusIcon size={16} {...stylex.props(...[styles.icon])} /></Button>
       `,
       errors: [{ messageId: "notAllowed" }],
     },
