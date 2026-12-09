@@ -1,0 +1,123 @@
+---
+import BeforeAfter from "../BeforeAfter.astro";
+import { ruleById } from "../../lib/rules";
+
+// A toolbar of three design-system Buttons. Before, one button drops in an oversized 24px icon
+// from a different icon set, breaking the visual weight of the row. After, all three share the
+// same 16px icon set and stroke weight.
+const rule = ruleById.get("component-icons")!;
+---
+
+<BeforeAfter rule={rule}>
+  <div slot="before" class="ci-bar">
+    <button type="button" class="ci-btn ci-secondary">
+      <svg class="ci-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M8 3.5v9M3.5 8h9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+      </svg>
+      New
+    </button>
+    <button type="button" class="ci-btn ci-secondary">
+      <svg class="ci-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path
+          d="M6.5 3.5H4a1 1 0 0 0-1 1v7.5a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1V9.5M9.5 3h3.5v3.5M13 3 7.5 8.5"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        ></path>
+      </svg>
+      Share
+    </button>
+    <button type="button" class="ci-btn ci-primary">
+      <svg class="ci-icon ci-icon-wrong" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M5 12h14m-6-6 6 6-6 6"
+          stroke="currentColor"
+          stroke-width="2.4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        ></path>
+      </svg>
+      Save
+    </button>
+  </div>
+  <div slot="after" class="ci-bar">
+    <button type="button" class="ci-btn ci-secondary">
+      <svg class="ci-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M8 3.5v9M3.5 8h9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+      </svg>
+      New
+    </button>
+    <button type="button" class="ci-btn ci-secondary">
+      <svg class="ci-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path
+          d="M6.5 3.5H4a1 1 0 0 0-1 1v7.5a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1V9.5M9.5 3h3.5v3.5M13 3 7.5 8.5"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        ></path>
+      </svg>
+      Share
+    </button>
+    <button type="button" class="ci-btn ci-primary">
+      <svg class="ci-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M8 3.5v9M3.5 8h9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+      </svg>
+      Save
+    </button>
+  </div>
+</BeforeAfter>
+
+<style>
+  .ci-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-5) var(--space-4);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    box-shadow: var(--shadow-card);
+  }
+
+  .ci-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 var(--space-3);
+    border: 0;
+    border-radius: var(--radius-md);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    transition: transform 120ms var(--ease-out);
+  }
+
+  .ci-btn:active {
+    transform: scale(0.97);
+  }
+
+  .ci-secondary {
+    background: var(--muted);
+    color: var(--text);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+
+  .ci-primary {
+    background: var(--text);
+    color: var(--surface);
+  }
+
+  .ci-icon {
+    flex-shrink: 0;
+  }
+
+  .ci-icon-wrong {
+    border-radius: 4px;
+    outline: 1.5px solid var(--danger);
+    outline-offset: 2px;
+  }
+</style>
