@@ -49,6 +49,7 @@ Two presets:
 
 | Rule | Default | Stylelint | What it catches |
 | --- | --- | :---: | --- |
+| [`component-icons`](docs/rules/component-icons.md) | error | | Icons inside components that don't match the allowed name, props or import specifier, based on `@systomic-icons` or the `components` option. |
 | [`component-overrides`](docs/rules/component-overrides.md) | error | | Props, classes and styles a component doesn't allow, based on its `@systomic-allow` and `@systomic-disallow` annotations. |
 | [`focus-visible`](docs/rules/focus-visible.md) | error | ✓ | `focus:` / `:focus` instead of `focus-visible`. Autofix. |
 | [`no-conditional-overlay`](docs/rules/no-conditional-overlay.md) | error | | Dialogs, sheets, popovers and menus rendered conditionally instead of opened through `open`. |

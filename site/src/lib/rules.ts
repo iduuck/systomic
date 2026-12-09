@@ -33,6 +33,28 @@ export const groups: { id: GroupId; title: string }[] = [
 
 export const rules: Rule[] = [
   {
+    id: "component-icons",
+    title: "Component icons",
+    group: "components",
+    preset: "rule",
+    severity: "error",
+    stylelint: false,
+    fix: null,
+    summary: "Icons inside components that don't match the allowed name, props or import source.",
+    lede: "Buttons expect 16px icons from one set, alerts only allow status icons, and compact variants take none at all. Declare the rule once and every call site is checked.",
+    related: ["component-overrides", "animated-icon-swap", "required-parts"],
+    demo: {
+      before: `<ActionButton>
+  <ArrowRight size={24} />
+  Save
+</ActionButton>`,
+      after: `<ActionButton>
+  <PlusIcon size={16} />
+  Save
+</ActionButton>`,
+    },
+  },
+  {
     id: "component-overrides",
     title: "Component overrides",
     group: "components",

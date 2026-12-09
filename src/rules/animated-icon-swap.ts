@@ -1,4 +1,5 @@
 import { defineRule, type ESTree, type Node } from "@oxlint/plugins";
+import { compileSourceMatcher, DEFAULT_ICON_NAME_PATTERN, DEFAULT_ICON_SOURCES } from "../utils/icons.ts";
 
 interface Options {
   /** Modules that export icons. A trailing `*` matches any subpath. */
@@ -13,26 +14,8 @@ interface Options {
   checkAttributes?: boolean;
 }
 
-const DEFAULT_ICON_SOURCES = [
-  "lucide-react",
-  "@heroicons/react/*",
-  "@phosphor-icons/react",
-  "@phosphor-icons/react/*",
-  "@radix-ui/react-icons",
-  "@tabler/icons-react",
-  "react-icons/*",
-  "@/icons",
-  "@/icons/*",
-];
-const DEFAULT_ICON_NAME_PATTERN = "^[A-Z][A-Za-z0-9]*Icon$|^Icon[A-Z][A-Za-z0-9]*$";
 const DEFAULT_ANIMATED_WRAPPERS = ["AnimatePresence", "IconSwap"];
 const DEFAULT_ANIMATED_ELEMENT_PATTERN = "^(motion|m)\\.";
-
-function matchesSource(source: string, patterns: string[]): boolean {
-  return patterns.some((pattern) =>
-    pattern.endsWith("/*") ? source === pattern.slice(0, -2) || source.startsWith(pattern.slice(0, -1)) : source === pattern,
-  );
-}
 
 function jsxName(name: ESTree.JSXElementName): string {
   switch (name.type) {
@@ -83,7 +66,7 @@ export default defineRule({
   },
   create(context) {
     const options = (context.options[0] ?? {}) as Options;
-    const iconSources = options.iconSources ?? DEFAULT_ICON_SOURCES;
+    const isIconSource = compileSourceMatcher(options.iconSources ?? DEFAULT_ICON_SOURCES);
     const iconName = new RegExp(options.iconNamePattern ?? DEFAULT_ICON_NAME_PATTERN);
     const wrappers = options.animatedWrappers ?? DEFAULT_ANIMATED_WRAPPERS;
     const animatedElement = new RegExp(options.animatedElementPattern ?? DEFAULT_ANIMATED_ELEMENT_PATTERN);
@@ -97,13 +80,13 @@ export default defineRule({
       const name = node.openingElement.name;
       if (name.type === "JSXIdentifier") {
         const source = imports.get(name.name);
-        return (source !== undefined && matchesSource(source, iconSources)) || iconName.test(name.name);
+        return (source !== undefined && isIconSource(source)) || iconName.test(name.name);
       }
       if (name.type === "JSXMemberExpression") {
         let root: ESTree.JSXMemberExpression["object"] = name.object;
         while (root.type === "JSXMemberExpression") root = root.object;
         const source = root.type === "JSXIdentifier" ? imports.get(root.name) : undefined;
-        return (source !== undefined && matchesSource(source, iconSources)) || iconName.test(name.property.name);
+        return (source !== undefined && isIconSource(source)) || iconName.test(name.property.name);
       }
       return false;
     }

@@ -67,6 +67,77 @@ Not in any group, so only reachable through `*` or a glob: padding, gap, colors,
 
 Classes are matched without variants, `!` and a leading `-` (`md:-mt-2` counts as `mt-2`). CSS properties are matched in camelCase (`margin-top` counts as `marginTop`). CSS-module classes are checked by the declarations behind them (`.big { height: 4rem }` is `sizing`).
 
+## `@systomic-icons`
+
+Which icons a component allows inside its children, JSX prop slots (`icon={<Icon />}`) or component-reference props (`iconStart={Icon}`). Tokens on one line are AND-combined; multiple lines are OR-combined. Prefix a line with `when:<prop>=<value>` to scope it to a host prop variant, or use `none` to forbid icons. Used by [`component-icons`](/rules/component-icons).
+
+```tsx
+/**
+ * Only icons from `@heroicons/react/16/solid` with `size` 16 or "sm":
+ * @systomic-icons from:@heroicons/react/16/solid size=16|sm
+ */
+export function ActionButton(props: ActionButtonProps) {}
+```
+
+```tsx
+import { PlusIcon } from "@heroicons/react/16/solid";
+import { ArrowRight } from "lucide-react";
+
+<ActionButton><PlusIcon size={16} />Save</ActionButton>        // fine
+<ActionButton icon={<PlusIcon size="sm" />}>Save</ActionButton> // fine
+<ActionButton><ArrowRight size={16} />Save</ActionButton>       // reported: wrong source
+<ActionButton><PlusIcon size={24} />Save</ActionButton>         // reported: wrong size
+```
+
+Multiple lines act as OR alternatives, and `when:` overrides the default for specific host prop values:
+
+```tsx
+/**
+ * Either named status icons, or any icon from `@/icons/status/*` with `size=20`:
+ * @systomic-icons InfoIcon WarningIcon ErrorIcon
+ * @systomic-icons from:@/icons/status/* size=20
+ */
+export function StatusAlert(props: StatusAlertProps) {}
+
+/**
+ * Default 16px, 20px for `size="lg"`, and no icons for `size="xs"`:
+ * @systomic-icons size=16
+ * @systomic-icons when:size=lg size=20
+ * @systomic-icons when:size=xs none
+ */
+export function Chip(props: ChipProps) {}
+```
+
+```tsx
+<Chip><Check size={16} />Ready</Chip>            // fine
+<Chip size="lg"><Check size={20} />Ready</Chip>  // fine
+<Chip size="lg"><Check size={16} />Ready</Chip>  // reported: needs size=20
+<Chip size="xs"><Check size={16} />Ready</Chip>  // reported: no icons allowed
+```
+
+Component-reference props work the same way (e.g. for icon sets differentiated by import specifier):
+
+```tsx
+/** @systomic-icons from:nucleo-ui-outline-12|nucleo-ui-fill-12 */
+export function Button(props: ButtonProps) {}
+```
+
+```tsx
+<Button iconStart={IconPlusOutline12}>Add</Button>  // fine
+<Button iconStart={IconPlusOutline18}>Add</Button>  // reported: wrong source
+```
+
+### Tokens
+
+| Token | Meaning | Example |
+| --- | --- | --- |
+| `from:<pattern>` | Allowed import specifier (exact, `/*` prefix, or `*` glob; `\|` for alternatives) | `from:@heroicons/react/16/*` |
+| `<prop>=<v1\|v2>` | Required static prop value on the icon | `size=16\|sm`, `strokeWidth=1.5` |
+| `<Name>` / `<Glob>` | Allowed canonical icon component name | `InfoIcon`, `*16Icon`, `Icons.*` |
+| `when:<prop>=<v1\|v2>` | Apply this line only when the host component has the matching prop | `when:size=lg` |
+| `none` | Disallow all icons (alone or paired with `when:`) | `@systomic-icons none` |
+| `*` | Allow any icon | `@systomic-icons *` |
+
 ## `@systomic-parts`
 
 The parts a composable component needs. `|` lists alternatives. Used by [`required-parts`](/rules/required-parts).
