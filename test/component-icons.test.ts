@@ -129,6 +129,59 @@ ruleTester.run("component-icons", rule, {
       options: configOptions,
       code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button><PlusIcon {...iconProps} /></Button>`,
     },
+    // Spread after an earlier static prop can override it (no false positive on icon or host).
+    {
+      options: configOptions,
+      code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button><PlusIcon size={24} strokeWidth={1.5} {...iconProps} /></Button>`,
+    },
+    {
+      options: configOptions,
+      code: `import { Check } from "lucide-react";\n<SizedButton size="xs" {...props}><Check size={16} /></SizedButton>`,
+    },
+    // Standalone `none` / `*` fallback lines preserved alongside conditional `when:` lines.
+    {
+      code: `
+        /**
+         * @systomic-icons none
+         * @systomic-icons when:size=lg size=20
+         */
+        function StrictChip({ size, children }: { size?: string; children?: unknown }) { return <span>{children}</span>; }
+        import { Check } from "lucide-react";
+        <StrictChip size="lg"><Check size={20} /></StrictChip>
+      `,
+    },
+    {
+      code: `
+        /**
+         * @systomic-icons *
+         * @systomic-icons when:size=xs none
+         */
+        function OpenChip({ size, children }: { size?: string; children?: unknown }) { return <span>{children}</span>; }
+        import { Check } from "lucide-react";
+        <OpenChip><Check size={24} /></OpenChip>
+      `,
+    },
+    // Annotated self-closing host whose name matches `iconNamePattern` is not treated as an icon inside an outer host.
+    {
+      options: configOptions,
+      code: `
+        /** @systomic-icons size=16 */
+        function IconAction({ icon }: { icon?: unknown }) { return <button />; }
+        import { Check } from "lucide-react";
+        <Card><IconAction icon={<Check size={16} />} /></Card>
+      `,
+    },
+    // Function-local component declaration shadows a top-level aliased import.
+    {
+      options: configOptions,
+      code: `
+        import { TrashIcon as InfoIcon } from "lucide-react";
+        function Panel() {
+          function InfoIcon() { return <svg />; }
+          return <Alert><InfoIcon /></Alert>;
+        }
+      `,
+    },
     // Static template literal & parenthesized / TS-cast literals.
     {
       options: configOptions,
@@ -215,6 +268,38 @@ ruleTester.run("component-icons", rule, {
       options: configOptions,
       code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button><PlusIcon size={undefined} strokeWidth={1.5} /></Button>`,
       errors: [{ messageId: "notAllowed" }],
+    },
+    // Explicit prop AFTER a spread still overrides the spread and is checked.
+    {
+      options: configOptions,
+      code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button><PlusIcon {...iconProps} size={24} /></Button>`,
+      errors: [{ messageId: "notAllowed" }],
+    },
+    // Standalone `none` fallback still forbids icons when `when:` does not match.
+    {
+      code: `
+        /**
+         * @systomic-icons none
+         * @systomic-icons when:size=lg size=20
+         */
+        function StrictChip({ size, children }: { size?: string; children?: unknown }) { return <span>{children}</span>; }
+        import { Check } from "lucide-react";
+        <StrictChip><Check size={20} /></StrictChip>
+      `,
+      errors: [{ messageId: "noneAllowed" }],
+    },
+    // Standalone `*` fallback still enforces conditional `when:size=xs none`.
+    {
+      code: `
+        /**
+         * @systomic-icons *
+         * @systomic-icons when:size=xs none
+         */
+        function OpenChip({ size, children }: { size?: string; children?: unknown }) { return <span>{children}</span>; }
+        import { Check } from "lucide-react";
+        <OpenChip size="xs"><Check size={16} /></OpenChip>
+      `,
+      errors: [{ messageId: "noneAllowed" }],
     },
     // Icon passed in JSX prop slot fails too.
     {

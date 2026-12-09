@@ -56,6 +56,7 @@ interface CompiledMatcher {
   props: Map<string, Set<string>> | null;
   when: Map<string, Set<string>> | null;
   none: boolean;
+  any: boolean;
 }
 
 type CompiledPolicy =
@@ -188,6 +189,8 @@ function getOpeningProps(opening: ESTree.JSXOpeningElement): { attrs: Map<string
   for (const attr of opening.attributes) {
     if (attr.type === "JSXSpreadAttribute") {
       hasSpread = true;
+      // A later spread can override any earlier static attribute; keep only attributes written after it.
+      attrs.clear();
       continue;
     }
     if (attr.name.type === "JSXIdentifier") {
@@ -218,15 +221,16 @@ function compileNameMatcher(names: string[] | undefined): CompiledNameMatcher | 
   return { exact, globs, raw: names };
 }
 
-function compileMatcher(config: IconMatcherConfig): CompiledMatcher | null {
+function compileMatcher(config: IconMatcherConfig & { any?: boolean }): CompiledMatcher | null {
   const names = compileNameMatcher(config.names);
   const namePattern = config.namePattern ? { regex: new RegExp(config.namePattern), raw: config.namePattern } : null;
   const sources = config.sources && config.sources.length > 0 ? { test: compileSourceMatcher(config.sources), raw: config.sources } : null;
   const props = compilePropMap(config.props);
   const when = compilePropMap(config.when);
   const none = config.none === true;
-  if (!none && !names && !namePattern && !sources && !props) return null;
-  return { names, namePattern, sources, props, when, none };
+  const any = config.any === true;
+  if (!none && !any && !names && !namePattern && !sources && !props) return null;
+  return { names, namePattern, sources, props, when, none, any };
 }
 
 function compilePolicyConfig(config: ComponentIconPolicyConfig): CompiledPolicy | null {
@@ -255,33 +259,36 @@ function compilePolicyConfig(config: ComponentIconPolicyConfig): CompiledPolicy 
  * - `<Name>` or `<Glob>` (e.g. `*16Icon`, `Icons.*`)
  */
 function parseAnnotationLines(lines: string[]): CompiledPolicy | null {
-  const matchers: IconMatcherConfig[] = [];
-  let sawAny = false;
-  let sawNone = false;
+  const matchers: Array<IconMatcherConfig & { any?: boolean }> = [];
 
   for (const line of lines) {
     const tokens = line.split(/[\s,]+/).filter(Boolean);
     if (tokens.length === 0) continue;
 
     if (tokens.length === 1 && tokens[0] === "*") {
-      sawAny = true;
+      matchers.push({ any: true });
       continue;
     }
     if (tokens.length === 1 && tokens[0] === "none") {
-      sawNone = true;
+      matchers.push({ none: true });
       continue;
     }
 
-    const matcher: IconMatcherConfig = {};
+    const matcher: IconMatcherConfig & { any?: boolean } = {};
     const names: string[] = [];
     const sources: string[] = [];
     const props: Record<string, PropConstraint> = {};
     const when: Record<string, PropConstraint> = {};
     let isNone = false;
+    let isAny = false;
 
     for (const token of tokens) {
       if (token === "none") {
         isNone = true;
+        continue;
+      }
+      if (token === "*") {
+        isAny = true;
         continue;
       }
       if (token.startsWith("from:")) {
@@ -314,12 +321,15 @@ function parseAnnotationLines(lines: string[]): CompiledPolicy | null {
     if (Object.keys(props).length > 0) matcher.props = props;
     if (Object.keys(when).length > 0) matcher.when = when;
     if (isNone) matcher.none = true;
+    if (isAny) matcher.any = true;
     matchers.push(matcher);
   }
 
-  if (sawAny && matchers.length === 0) return { kind: "any" };
-  if (sawNone && matchers.length === 0) return { kind: "none" };
   if (matchers.length === 0) return null;
+  if (matchers.length === 1 && !matchers[0]!.when) {
+    if (matchers[0]!.any) return { kind: "any" };
+    if (matchers[0]!.none) return { kind: "none" };
+  }
   return compilePolicyConfig(matchers);
 }
 
@@ -382,6 +392,7 @@ function matchesIcon(
   iconProps: { attrs: Map<string, PropLookup>; hasSpread: boolean },
 ): boolean {
   if (matcher.none) return false;
+  if (matcher.any) return true;
   if (matcher.names && !matchesIconName(matcher.names, resolved)) return false;
   if (matcher.namePattern && !matcher.namePattern.regex.test(resolved.canonical) && !matcher.namePattern.regex.test(resolved.leaf)) {
     return false;
@@ -516,23 +527,43 @@ export default defineRule({
     }
 
     const paramStack: Set<string>[] = [];
+    const localComponentStack: Set<string>[] = [];
 
-    function isLocalParam(name: string | null): boolean {
+    function isInStack(stack: Set<string>[], name: string | null): boolean {
       if (!name) return false;
-      for (let i = paramStack.length - 1; i >= 0; i--) {
-        if (paramStack[i]!.has(name)) return true;
+      for (let i = stack.length - 1; i >= 0; i--) {
+        if (stack[i]!.has(name)) return true;
       }
       return false;
     }
 
-    function pushFunctionParams(fn: ESTree.Function | ESTree.ArrowFunctionExpression) {
-      const names = new Set<string>();
-      for (const param of fn.params) collectPatternNames(param as ESTree.Node, names);
-      paramStack.push(names);
+    function pushFunctionScope(fn: ESTree.Function | ESTree.ArrowFunctionExpression) {
+      const params = new Set<string>();
+      for (const param of fn.params) collectPatternNames(param as ESTree.Node, params);
+      paramStack.push(params);
+
+      const locals = new Set<string>();
+      if (fn.body?.type === "BlockStatement") {
+        for (const stmt of fn.body.body) {
+          if ((stmt.type === "FunctionDeclaration" || stmt.type === "ClassDeclaration") && stmt.id?.name) {
+            locals.add(stmt.id.name);
+          } else if (stmt.type === "VariableDeclaration") {
+            for (const decl of stmt.declarations) {
+              if (!decl.init) continue;
+              const init = unwrap(decl.init as ESTree.Node);
+              if (init.type === "ArrowFunctionExpression" || init.type === "FunctionExpression") {
+                collectPatternNames(decl.id as ESTree.Node, locals);
+              }
+            }
+          }
+        }
+      }
+      localComponentStack.push(locals);
     }
 
-    function popFunctionParams() {
+    function popFunctionScope() {
       paramStack.pop();
+      localComponentStack.pop();
     }
 
     function recordDynamicLocal(node: ESTree.VariableDeclarator) {
@@ -543,13 +574,28 @@ export default defineRule({
       collectPatternNames(node.id as ESTree.Node, paramStack[paramStack.length - 1]!);
     }
 
+    function unshadow(resolved: ResolvedJsxName): ResolvedJsxName {
+      if (!isInStack(localComponentStack, resolved.root)) return resolved;
+      const dot = resolved.local.lastIndexOf(".");
+      return {
+        local: resolved.local,
+        canonical: resolved.local,
+        root: resolved.root,
+        source: undefined,
+        leaf: dot >= 0 ? resolved.local.slice(dot + 1) : resolved.local,
+      };
+    }
+
     function isIcon(resolved: ResolvedJsxName, element?: ESTree.JSXElement): boolean {
       if (configured.has(resolved.canonical) || configured.has(resolved.local)) return false;
-      if (isLocalParam(resolved.root)) return false;
+      if (isInStack(paramStack, resolved.root)) return false;
       if (resolved.source !== undefined && isIconSource(resolved.source)) return true;
       // Wrapper components like `<IconSwap><Icon /></IconSwap>` aren't leaf icons.
       if (element && hasNonEmptyJsxChildren(element)) return false;
-      return iconNameRegex.test(resolved.leaf) || iconNameRegex.test(resolved.local);
+      if (!iconNameRegex.test(resolved.leaf) && !iconNameRegex.test(resolved.local)) return false;
+      // Exclude annotated host components (e.g. a self-closing `<IconButton icon={...} />` carrying `@systomic-icons`).
+      if (element && policyForHost(element) !== null) return false;
+      return true;
     }
 
     const hostStack: ESTree.JSXElement[] = [];
@@ -609,16 +655,16 @@ export default defineRule({
     }
 
     return {
-      FunctionDeclaration: pushFunctionParams,
-      "FunctionDeclaration:exit": popFunctionParams,
-      FunctionExpression: pushFunctionParams,
-      "FunctionExpression:exit": popFunctionParams,
-      ArrowFunctionExpression: pushFunctionParams,
-      "ArrowFunctionExpression:exit": popFunctionParams,
+      FunctionDeclaration: pushFunctionScope,
+      "FunctionDeclaration:exit": popFunctionScope,
+      FunctionExpression: pushFunctionScope,
+      "FunctionExpression:exit": popFunctionScope,
+      ArrowFunctionExpression: pushFunctionScope,
+      "ArrowFunctionExpression:exit": popFunctionScope,
       VariableDeclarator: recordDynamicLocal,
       JSXElement(node: ESTree.JSXElement) {
         if (hostStack.length > 0) {
-          const resolved = resolveJsxName(node.openingElement.name, bindings);
+          const resolved = unshadow(resolveJsxName(node.openingElement.name, bindings));
           if (isIcon(resolved, node)) {
             checkIcon(node.openingElement, resolved, getOpeningProps(node.openingElement));
           }
@@ -634,7 +680,8 @@ export default defineRule({
         collectIconRefExpressions(node.value.expression as ESTree.Node, refs);
         for (let i = 0; i < refs.length; i++) {
           const ref = refs[i]!;
-          const resolved = resolveExpressionName(ref, bindings);
+          const raw = resolveExpressionName(ref, bindings);
+          const resolved = raw ? unshadow(raw) : null;
           if (resolved && isIcon(resolved)) {
             checkIcon(ref, resolved, emptyProps);
           }
