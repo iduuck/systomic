@@ -1,5 +1,15 @@
 # systomic
 
+## 0.5.0
+
+### Minor Changes
+
+- [#47](https://github.com/iduuck/systomic/pull/47) [`89160a9`](https://github.com/iduuck/systomic/commit/89160a9f01b317ea4aad5a4555793f1b78351421) Thanks [@iduuck](https://github.com/iduuck)! - `component-icons`: resolve `strokeWidth` requirements across icon usage (JSX props, Tailwind `stroke-*` / `[stroke-width:*]` utilities, inline `style` / StyleX, CSS modules), host SVG selectors (`[&_svg]:stroke-*` on call sites and inside component declarations including `cva`/`tv` per-size variants and CSS modules), and global stylesheets (`svg { stroke-width }`) or the new `defaultProps` option. Applies to children, JSX prop slots (`iconStart={<Icon />}`), and component-reference props (`iconStart={Icon}`).
+
+- [#46](https://github.com/iduuck/systomic/pull/46) [`b1203b8`](https://github.com/iduuck/systomic/commit/b1203b8c85325be89e71660bb21ca7c8bdfbcb39) Thanks [@iduuck](https://github.com/iduuck)! - New rule `component-icons` (`error` in `recommended`): restrict which icons may be rendered inside specific components — by icon name, props (such as `size` or `strokeWidth`), or import specifier. Declare policies via `@systomic-icons` annotations on the component (across files, barrel exports and packages, with `from:`, `when:` conditional host-prop matchers, `none` and `*`) or via the `components` option in config. Checks icons in children, JSX prop slots, and component-reference props.
+
+- [#40](https://github.com/iduuck/systomic/pull/40) [`8747379`](https://github.com/iduuck/systomic/commit/8747379a90a99495bd23f2502411103903800ef5) Thanks [@iduuck](https://github.com/iduuck)! - New rule `no-native-scrollbar` (`warn` in `recommended`, also in the Stylelint preset): elements that scroll (`overflow-y-auto`, `overflow: auto` in styles or stylesheets) without `scrollbar-width` show the wide default scrollbar on Windows and Linux. The autofix appends `scrollbar-thin`. Scroll area components (Base UI and Radix `ScrollArea`, SimpleBar, OverlayScrollbars) and elements inside them are skipped.
+
 ## 0.4.0
 
 ### Minor Changes
