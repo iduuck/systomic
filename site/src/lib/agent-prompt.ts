@@ -32,7 +32,7 @@ The settings matter: with the wrong alias, packages or stylesheets, rules silent
    - if chosen, stylelint.config.mjs with extends: ["systomic/configs/stylelint.mjs"]
    - lint scripts in package.json if there are none
 
-4. Offer annotations, don't add them unasked: @systomic-allow / @systomic-disallow (what call sites may or may not pass), @systomic-parts (required parts) and @systomic-overlay on the main design-system components (see ${SITE}/annotations.md). Show me the list first.
+4. Offer annotations, don't add them unasked: @systomic-allow / @systomic-disallow (what call sites may or may not pass), @systomic-icons (allowed icons), @systomic-parts (required parts), @systomic-inside (required parent) and @systomic-overlay on the main design-system components (see ${SITE}/annotations.md). Show me the list first.
 
 5. Run the linters and give me a short summary: findings per rule, and which ones look like real issues vs. settings that need tuning. Don't fix findings in bulk; ask first.
 
