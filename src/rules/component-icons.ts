@@ -701,11 +701,10 @@ export default defineRule({
         const resolveStrokeWidth = (): StrokeLookup => {
           if (resolvedStrokeWidth !== undefined) return resolvedStrokeWidth;
 
-          // 1. Icon usage (inline style, Tailwind className, CSS module/sheet, JSX strokeWidth prop)
+          // 1. Icon usage (inline style, Tailwind className, CSS module/sheet, JSX strokeWidth prop, spread-aware)
           if (iconOpening) {
             const fromIcon = extractStrokeWidthFromElement(context, iconOpening, "icon", getStyleResolver(), getCssLookup());
             if (fromIcon.kind !== "missing") return (resolvedStrokeWidth = fromIcon);
-            if (iconProps.hasSpread) return (resolvedStrokeWidth = { kind: "dynamic" });
           }
 
           // 2. Host call-site selector (`<Button className="[&_svg]:stroke-[1.5]">` or CSS module/sheet)
@@ -721,10 +720,12 @@ export default defineRule({
               rootTagName = hostLocal;
             } else {
               const directIconPropName = attrInfo && attrInfo.ownerOpening === host.openingElement ? attrInfo.propName : null;
+              const hostProps = getHostProps();
               const fromDecl = extractStrokeWidthFromHostDeclaration(
                 current(),
                 hostLocal,
-                getHostProps().attrs,
+                hostProps.attrs,
+                hostProps.hasSpread,
                 directIconPropName,
                 settings,
               );
@@ -770,7 +771,21 @@ export default defineRule({
         if (hostStack.length > 0) {
           const resolved = unshadow(resolveJsxName(node.openingElement.name, bindings));
           if (isIcon(resolved, node)) {
-            checkIcon(node.openingElement, resolved, getOpeningProps(node.openingElement), node.openingElement, null);
+            let attrInfo: { propName: string; ownerOpening: ESTree.JSXOpeningElement } | null = null;
+            let cursor = node.parent as ESTree.Node | undefined;
+            while (cursor && cursor.type !== "JSXElement") {
+              if (cursor.type === "JSXAttribute") {
+                const propName = cursor.name.type === "JSXIdentifier" ? cursor.name.name : null;
+                const ownerOpening =
+                  cursor.parent && (cursor.parent as ESTree.Node).type === "JSXOpeningElement"
+                    ? (cursor.parent as ESTree.JSXOpeningElement)
+                    : null;
+                if (propName && ownerOpening) attrInfo = { propName, ownerOpening };
+                break;
+              }
+              cursor = cursor.parent as ESTree.Node | undefined;
+            }
+            checkIcon(node.openingElement, resolved, getOpeningProps(node.openingElement), node.openingElement, attrInfo);
           }
         }
         if (isPotentialHost(node.openingElement.name)) {

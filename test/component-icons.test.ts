@@ -373,6 +373,91 @@ ruleTester.run("component-icons", rule, {
       options: [{ defaultProps: { strokeWidth: 1.5 } }],
       code: `${hosts}import { PlusIcon } from "@heroicons/react/16/outline";\n<UnstyledStrokeButton iconStart={<PlusIcon />}>Add</UnstyledStrokeButton>`,
     },
+
+    // --- Regression tests for edge cases (branches, spreads, local consts, repeated map reads, fallbacks, fractions) ---
+    // Inactive conditional branch does not override active branch (`true ? "stroke-[1.5]" : "stroke-2"`).
+    {
+      options: configOptions,
+      code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button><PlusIcon size={16} className={true ? "stroke-[1.5]" : "stroke-2"} /></Button>`,
+    },
+    // Dynamic ternary branch resolves to dynamic (no false positive).
+    {
+      options: configOptions,
+      code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button><PlusIcon size={16} className={thin ? "stroke-[1.5]" : "stroke-2"} /></Button>`,
+    },
+    // Spread after `style` / `className` can override earlier static width (no false positive).
+    {
+      options: configOptions,
+      code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button><PlusIcon size={16} style={{ strokeWidth: 2 }} {...iconProps} /></Button>`,
+    },
+    // Spread inside style object after static `strokeWidth` makes it dynamic.
+    {
+      options: configOptions,
+      code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button><PlusIcon size={16} style={{ strokeWidth: 2, ...extraStyle }} /></Button>`,
+    },
+    // Local `const` class inside host component body is resolved.
+    {
+      code: `
+        /** @systomic-icons from:@heroicons/react/16/outline strokeWidth=1.5 */
+        function LocalConstBtn({ children }: { children?: unknown }) {
+          const classes = "inline-flex [&_svg]:stroke-[1.5]";
+          return <button className={classes}>{children}</button>;
+        }
+        import { PlusIcon } from "@heroicons/react/16/outline";
+        <LocalConstBtn><PlusIcon /></LocalConstBtn>
+      `,
+    },
+    // Repeated reads from the same class map (`cn(classes.layout, classes.stroke)`) both resolve.
+    {
+      code: `
+        const classes = { layout: "inline-flex", stroke: "[&_svg]:stroke-[1.5]" };
+        /** @systomic-icons from:@heroicons/react/16/outline strokeWidth=1.5 */
+        function MapBtn({ children }: { children?: unknown }) {
+          return <button className={cn(classes.layout, classes.stroke)}>{children}</button>;
+        }
+        import { PlusIcon } from "@heroicons/react/16/outline";
+        <MapBtn><PlusIcon /></MapBtn>
+      `,
+    },
+    // `||` fallback does not override a statically non-empty left class expression.
+    {
+      code: `
+        const sizeClasses = { sm: "[&_svg]:stroke-[1.5]" };
+        /** @systomic-icons from:@heroicons/react/16/outline strokeWidth=1.5 */
+        function FallbackBtn({ size = "sm", children }: { size?: "sm"; children?: unknown }) {
+          return <button className={sizeClasses[size] || "[&_svg]:stroke-2"}>{children}</button>;
+        }
+        import { PlusIcon } from "@heroicons/react/16/outline";
+        <FallbackBtn><PlusIcon /></FallbackBtn>
+      `,
+    },
+    // Host spread (`<Btn {...props} />`) treats unknown variant props as dynamic instead of forcing default variant.
+    {
+      code: `
+        const variants = cva("inline-flex", {
+          variants: { size: { sm: "[&_svg]:stroke-2", lg: "[&_svg]:stroke-[1.5]" } },
+          defaultVariants: { size: "sm" },
+        });
+        /** @systomic-icons from:@heroicons/react/16/outline strokeWidth=1.5 */
+        function SpreadHostBtn({ size, iconStart: Icon }: { size?: "sm" | "lg"; iconStart?: any }) {
+          return <button className={variants({ size })}>{Icon && <Icon />}</button>;
+        }
+        import { PlusIcon } from "@heroicons/react/16/outline";
+        <SpreadHostBtn {...props} iconStart={PlusIcon} />
+      `,
+    },
+    // Leading-dot fraction (`.5`) normalizes to `0.5`.
+    {
+      code: `
+        /** @systomic-icons from:@heroicons/react/16/outline strokeWidth=0.5 */
+        function HairlineBtn({ children }: { children?: unknown }) { return <button>{children}</button>; }
+        import { PlusIcon } from "@heroicons/react/16/outline";
+        <>
+          <HairlineBtn><PlusIcon strokeWidth=".5" /></HairlineBtn>
+          <HairlineBtn><PlusIcon className="stroke-[.5]" /></HairlineBtn>
+        </>
+      `,
+    },
   ],
   invalid: [
     // Wrong import source.
@@ -607,6 +692,32 @@ ruleTester.run("component-icons", rule, {
         import { PlusIcon } from "@heroicons/react/24/outline";
         <MismatchedBtn size="lg" iconStart={PlusIcon} />
       `,
+      errors: [{ messageId: "notAllowed" }],
+    },
+
+    // --- Regression invalid cases ---
+    // Class selector `[&_.svg-icon]:stroke-[1.5]` does NOT target `svg` elements.
+    {
+      filename,
+      code: `${hosts}import { PlusIcon } from "@heroicons/react/16/outline";\n<UnstyledStrokeButton className="[&_.svg-icon]:stroke-[1.5]" iconStart={PlusIcon}>Add</UnstyledStrokeButton>`,
+      errors: [{ messageId: "notAllowed" }],
+    },
+    // Unrelated sibling element with `[&_svg]:stroke-[1.5]` does NOT style `{children}`.
+    {
+      code: `
+        /** @systomic-icons from:@heroicons/react/16/outline strokeWidth=1.5 */
+        function SiblingBtn({ children }: { children?: unknown }) {
+          return <div><span className="[&_svg]:stroke-[1.5]" />{children}</div>;
+        }
+        import { PlusIcon } from "@heroicons/react/16/outline";
+        <SiblingBtn><PlusIcon /></SiblingBtn>
+      `,
+      errors: [{ messageId: "notAllowed" }],
+    },
+    // Explicit wrong `style` AFTER spread still fails.
+    {
+      options: configOptions,
+      code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button><PlusIcon size={16} {...iconProps} style={{ strokeWidth: 2 }} /></Button>`,
       errors: [{ messageId: "notAllowed" }],
     },
   ],

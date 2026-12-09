@@ -1,9 +1,10 @@
 import type { Context, ESTree } from "@oxlint/plugins";
 import {
-  classLiteralsOfAttribute,
   type ClassToken,
+  currentModule,
   DEFAULT_ATTRIBUTES,
   DEFAULT_CALLEES,
+  resolveSettings,
   splitClasses,
 } from "./classes.ts";
 import { type CssLookup, loadSheet, type Sheet } from "./css.ts";
@@ -15,32 +16,33 @@ import {
   resolveImport,
   type ResolveSettings,
 } from "./modules.ts";
-import { DEFAULT_STYLE_ATTRIBUTES, propertyKey, styleEntries, type StyleResolver } from "./styles.ts";
+import { DEFAULT_STYLE_ATTRIBUTES, propertyKey, type StyleResolver } from "./styles.ts";
 
 export type StrokeLookup = { kind: "missing" } | { kind: "dynamic" } | { kind: "static"; value: string };
 
 const MISSING: StrokeLookup = { kind: "missing" };
 const DYNAMIC: StrokeLookup = { kind: "dynamic" };
 
-const STROKE_WIDTH_NUM = /^(\d+(?:\.\d+)?)(?:px)?$/;
-const STROKE_UTILITY = /^stroke-(\d+(?:\.\d+)?)$/;
+const STROKE_WIDTH_NUM = /^((?:\d+(?:\.\d+)?|\.\d+))(?:px)?$/;
+const STROKE_UTILITY = /^stroke-((?:\d+(?:\.\d+)?|\.\d+))$/;
 const STROKE_ARBITRARY = /^stroke-\[(?:(length|number):)?(.+)\]$/;
 const STROKE_PROP_ARBITRARY = /^\[stroke-width:(.+)\]$/;
-const SVG_TOKEN = /(?:^|[^a-zA-Z])svg(?![a-zA-Z])/i;
-const PATH_OR_STAR_TOKEN = /(?:^|[^a-zA-Z])(?:svg|path)(?![a-zA-Z])|&\s*[_>]\s*\*/i;
+
+const TAILWIND_SVG_HOST_VARIANT = /^\[&(?:_|>|\s*>\s*)svg(?:(?:_|>|\s*>\s*)(?:\*|path)|:not\([^)]*\))*\]$/i;
+const TAILWIND_ICON_DIRECT_VARIANT = /^\[&(?:_|>|\s*>\s*)(?:svg|path)(?:(?:_|>|\s*>\s*)(?:\*|path)|:not\([^)]*\))*\]$/i;
+const CSS_SVG_TARGET = /(?:^|[\s>+~])svg(?::not\([^)]*\))?(?:\s*(?:>\s*)?(?:\*|path))?$/i;
 const STATE_PSEUDO = /:(?:hover|focus|focus-visible|focus-within|active|disabled|checked|selected|visited|target)\b/i;
 const CSS_MODULE_SPEC = /\.module\.(css|scss)$/;
 
-/** Normalize a numeric stroke-width value (`1.5`, `"1.5px"`, `"2.0"` -> `"1.5"`, `"2"`). */
+/** Normalize a numeric stroke-width value (`1.5`, `".5"`, `"1.5px"`, `"2.0"` -> `"1.5"`, `"0.5"`, `"2"`). */
 export function normalizeStrokeWidth(raw: string): string | null {
-  const trimmed = raw.trim();
-  const match = STROKE_WIDTH_NUM.exec(trimmed);
+  const match = STROKE_WIDTH_NUM.exec(raw.trim());
   if (!match) return null;
   const num = Number(match[1]);
   return Number.isFinite(num) ? String(num) : null;
 }
 
-/** Parse a Tailwind stroke-width utility (`stroke-2`, `stroke-[1.5]`, `[stroke-width:1.5]`). Ignores stroke colors. */
+/** Parse a Tailwind stroke-width utility (`stroke-2`, `stroke-[1.5]`, `stroke-[.5]`, `[stroke-width:1.5]`). Ignores stroke colors. */
 export function parseStrokeWidthUtility(utility: string): string | "dynamic" | null {
   const numMatch = STROKE_UTILITY.exec(utility);
   if (numMatch) return normalizeStrokeWidth(numMatch[1]!);
@@ -64,42 +66,172 @@ export function parseStrokeWidthUtility(utility: string): string | "dynamic" | n
 }
 
 function isSvgHostVariant(variant: string): boolean {
-  if (variant === "*" || variant === "**") return true;
-  if (!variant.startsWith("[") || !variant.endsWith("]")) return false;
-  if (STATE_PSEUDO.test(variant)) return false;
-  return SVG_TOKEN.test(variant) || variant.includes("&_*") || variant.includes("&>*");
+  if (variant === "*" || variant === "**" || variant === "[&_*]" || variant === "[&>*]") return true;
+  if (!variant.startsWith("[") || !variant.endsWith("]") || STATE_PSEUDO.test(variant)) return false;
+  return TAILWIND_SVG_HOST_VARIANT.test(variant);
 }
 
 function isIconDirectVariant(variant: string): boolean {
-  if (variant === "*" || variant === "**") return true;
-  if (!variant.startsWith("[") || !variant.endsWith("]")) return false;
-  if (STATE_PSEUDO.test(variant)) return false;
-  return PATH_OR_STAR_TOKEN.test(variant);
+  if (variant === "*" || variant === "**" || variant === "[&_*]" || variant === "[&>*]") return true;
+  if (!variant.startsWith("[") || !variant.endsWith("]") || STATE_PSEUDO.test(variant)) return false;
+  return TAILWIND_ICON_DIRECT_VARIANT.test(variant);
 }
 
 function tokenMatchesMode(token: ClassToken, mode: "icon" | "host"): boolean {
-  if (mode === "icon") {
-    return token.variants.length === 0 || token.variants.every(isIconDirectVariant);
-  }
+  if (mode === "icon") return token.variants.length === 0 || token.variants.every(isIconDirectVariant);
   return token.variants.length > 0 && token.variants.every(isSvgHostVariant);
-}
-
-function extractFromTokens(tokens: readonly ClassToken[], mode: "icon" | "host"): StrokeLookup {
-  let result: StrokeLookup = MISSING;
-  for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i]!;
-    if (!tokenMatchesMode(token, mode)) continue;
-    const parsed = parseStrokeWidthUtility(token.utility);
-    if (parsed === null) continue;
-    result = parsed === "dynamic" ? DYNAMIC : { kind: "static", value: parsed };
-  }
-  return result;
 }
 
 /** Extract the effective stroke-width from a space-separated Tailwind class string. */
 export function extractStrokeWidthFromClasses(classText: string, mode: "icon" | "host"): StrokeLookup {
-  return extractFromTokens(splitClasses(classText), mode);
+  let result: StrokeLookup = MISSING;
+  const tokens = splitClasses(classText);
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]!;
+    if (!tokenMatchesMode(token, mode)) continue;
+    const parsed = parseStrokeWidthUtility(token.utility);
+    if (parsed !== null) result = parsed === "dynamic" ? DYNAMIC : { kind: "static", value: parsed };
+  }
+  return result;
 }
+
+// ---------------------------------------------------------------------------
+// CSS selector matching & cascade ordering
+// ---------------------------------------------------------------------------
+
+interface CssCandidate {
+  stroke: StrokeLookup;
+  important: boolean;
+  layered: boolean;
+  specificity: number;
+  order: number;
+}
+
+function selectorSpecificity(selector: string): number {
+  const cleaned = selector.replace(/:not\(([^)]*)\)/g, " $1 ");
+  const ids = (cleaned.match(/#[\w-]+/g) ?? []).length;
+  const classes = (cleaned.match(/\.[\w-]+|\[[^\]]+\]|:(?!not\b)[\w-]+/g) ?? []).length;
+  const tags = (cleaned.match(/(?:^|[\s>+~])([a-zA-Z][\w-]*)/g) ?? []).length;
+  return ids * 10000 + classes * 100 + tags;
+}
+
+function matchingSvgSelectorSpecificity(selector: string): number | null {
+  let best: number | null = null;
+  for (const part of selector.split(",")) {
+    const trimmed = part.trim();
+    if (!trimmed || STATE_PSEUDO.test(trimmed)) continue;
+    if (!CSS_SVG_TARGET.test(trimmed)) continue;
+    const spec = selectorSpecificity(trimmed);
+    if (best === null || spec > best) best = spec;
+  }
+  return best;
+}
+
+function matchingGlobalSvgSpecificity(selector: string, hostTagName: string | null): number | null {
+  let best: number | null = null;
+  const escapedTag = hostTagName ? hostTagName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : null;
+  const tagRegex = escapedTag ? new RegExp(`^${escapedTag}\\s*(?:>\\s*)?svg(?:\\s*(?:>\\s*)?(?:\\*|path))?$`, "i") : null;
+
+  for (const part of selector.split(",")) {
+    const trimmed = part.trim();
+    if (!trimmed || STATE_PSEUDO.test(trimmed)) continue;
+    const matches =
+      /^(?:(?::root|html|body)\s*(?:>\s*)?)?svg(?:\s*(?:>\s*)?(?:\*|path))?$/i.test(trimmed) ||
+      (tagRegex !== null && tagRegex.test(trimmed));
+    if (!matches) continue;
+    const spec = selectorSpecificity(trimmed);
+    if (best === null || spec > best) best = spec;
+  }
+  return best;
+}
+
+function compareCandidates(a: CssCandidate, b: CssCandidate): number {
+  if (a.important !== b.important) return a.important ? 1 : -1;
+  if (a.layered !== b.layered) {
+    // Normal: unlayered beats layered; !important: layered beats unlayered (CSS Cascade 5).
+    return a.important ? (a.layered ? 1 : -1) : a.layered ? -1 : 1;
+  }
+  if (a.specificity !== b.specificity) return a.specificity - b.specificity;
+  return a.order - b.order;
+}
+
+function pickCssWinner(candidates: CssCandidate[]): StrokeLookup {
+  if (candidates.length === 0) return MISSING;
+  let best = candidates[0]!;
+  for (let i = 1; i < candidates.length; i++) {
+    if (compareCandidates(candidates[i]!, best) >= 0) best = candidates[i]!;
+  }
+  return best.stroke;
+}
+
+function parseCssStrokeValue(value: string): { stroke: StrokeLookup; important: boolean } {
+  const important = /\s*!important\s*$/i.test(value);
+  const cleaned = value.replace(/\s*!important\s*$/i, "").trim();
+  if (cleaned.includes("var(") || cleaned.includes("calc(")) return { stroke: DYNAMIC, important };
+  const norm = normalizeStrokeWidth(cleaned);
+  return { stroke: norm !== null ? { kind: "static", value: norm } : MISSING, important };
+}
+
+function extractStrokeWidthFromSheetRules(rules: Sheet["rules"], mode: "icon" | "host", baseOrder = 0): StrokeLookup {
+  const candidates: CssCandidate[] = [];
+  for (const rule of rules) {
+    if (rule.conditional) continue;
+    const svgSpec = matchingSvgSelectorSpecificity(rule.selector);
+    const isSvgSelector = svgSpec !== null;
+    const baseSpec = svgSpec ?? selectorSpecificity(rule.selector);
+
+    if (mode === "host" && !isSvgSelector) {
+      // Only `@apply [&_svg]:stroke-*` on the host class rule itself counts.
+      for (let i = 0; i < rule.applied.length; i++) {
+        const token = splitClasses(rule.applied[i]!)[0];
+        if (!token || !tokenMatchesMode(token, "host")) continue;
+        const parsed = parseStrokeWidthUtility(token.utility);
+        if (parsed === null) continue;
+        candidates.push({
+          stroke: parsed === "dynamic" ? DYNAMIC : { kind: "static", value: parsed },
+          important: token.important,
+          layered: rule.layered,
+          specificity: baseSpec,
+          order: baseOrder + (rule.appliedAt[i] ?? 0),
+        });
+      }
+      continue;
+    }
+
+    for (const decl of rule.declarations) {
+      if (decl.prop !== "strokeWidth") continue;
+      const { stroke, important } = parseCssStrokeValue(decl.value);
+      if (stroke.kind === "missing") continue;
+      candidates.push({
+        stroke,
+        important: Boolean(decl.important) || important,
+        layered: rule.layered,
+        specificity: baseSpec,
+        order: baseOrder + (decl.order ?? 0),
+      });
+    }
+    for (let i = 0; i < rule.applied.length; i++) {
+      const token = splitClasses(rule.applied[i]!)[0];
+      if (!token) continue;
+      const applyMode = mode === "host" && !isSvgSelector ? "host" : "icon";
+      if (!tokenMatchesMode(token, applyMode)) continue;
+      const parsed = parseStrokeWidthUtility(token.utility);
+      if (parsed === null) continue;
+      candidates.push({
+        stroke: parsed === "dynamic" ? DYNAMIC : { kind: "static", value: parsed },
+        important: token.important,
+        layered: rule.layered,
+        specificity: baseSpec,
+        order: baseOrder + (rule.appliedAt[i] ?? 0),
+      });
+    }
+  }
+  return pickCssWinner(candidates);
+}
+
+// ---------------------------------------------------------------------------
+// AST / Expression helpers
+// ---------------------------------------------------------------------------
 
 function unwrapExpr(node: ESTree.Node): ESTree.Node {
   let current = node;
@@ -123,261 +255,145 @@ function readStrokeExpr(node: ESTree.Node): StrokeLookup {
     if ("regex" in expr) return DYNAMIC;
     if (expr.value === null) return MISSING;
     const norm = normalizeStrokeWidth(String(expr.value));
-    return norm !== null ? { kind: "static", value: norm } : { kind: "static", value: String(expr.value) };
+    return { kind: "static", value: norm ?? String(expr.value) };
   }
   if (expr.type === "TemplateLiteral" && expr.expressions.length === 0) {
     const raw = expr.quasis[0]?.value.cooked ?? "";
     const norm = normalizeStrokeWidth(raw);
-    return norm !== null ? { kind: "static", value: norm } : { kind: "static", value: raw };
+    return { kind: "static", value: norm ?? raw };
   }
   return DYNAMIC;
 }
 
-function readStyleStrokeWidth(objects: ESTree.ObjectExpression[]): StrokeLookup {
-  let result: StrokeLookup = MISSING;
-  for (const obj of objects) {
-    for (const entry of styleEntries(obj)) {
-      if (entry.name !== "strokeWidth") continue;
-      for (const valueNode of entry.values) {
-        const lookup = readStrokeExpr(valueNode as ESTree.Node);
-        if (lookup.kind !== "missing") result = lookup;
-      }
-    }
-  }
-  return result;
+function sameStroke(a: StrokeLookup, b: StrokeLookup): boolean {
+  if (a.kind !== b.kind) return false;
+  return a.kind !== "static" || (b.kind === "static" && a.value === b.value);
 }
 
-function selectorTargetsSvg(selector: string): boolean {
-  for (const part of selector.split(",")) {
-    const trimmed = part.trim();
-    if (!trimmed || STATE_PSEUDO.test(trimmed)) continue;
-    if (SVG_TOKEN.test(trimmed)) return true;
-  }
-  return false;
+function combineBranches(a: StrokeLookup, b: StrokeLookup): StrokeLookup {
+  if (sameStroke(a, b)) return a;
+  if (a.kind === "missing" && b.kind === "missing") return MISSING;
+  return DYNAMIC;
 }
 
-function selectorIsGlobalSvg(selector: string, hostTagName?: string | null): boolean {
-  for (const part of selector.split(",")) {
-    const trimmed = part.trim();
-    if (!trimmed || STATE_PSEUDO.test(trimmed)) continue;
-    // Matches `svg`, `svg *`, `svg path`, `:root svg`, `html svg`, `body svg`
-    if (/^(?:(?::root|html|body)\s+(?:>\s*)?)?svg(?:\s+(?:>\s*)?(?:\*|path))?$/i.test(trimmed)) {
-      return true;
-    }
-    // Matches `button svg`, `button > svg`, `button svg *` when host renders `<button>`
-    if (hostTagName) {
-      const escaped = hostTagName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const tagRegex = new RegExp(`^${escaped}\\s+(?:>\\s*)?svg(?:\\s+(?:>\\s*)?(?:\\*|path))?$`, "i");
-      if (tagRegex.test(trimmed)) return true;
-    }
-  }
-  return false;
+function mergeStroke(current: StrokeLookup, next: StrokeLookup): StrokeLookup {
+  return next.kind === "missing" ? current : next;
 }
 
-function parseCssStrokeValue(value: string): StrokeLookup {
-  const cleaned = value.replace(/\s*!important\s*$/i, "").trim();
-  if (cleaned.includes("var(") || cleaned.includes("calc(")) return DYNAMIC;
-  const norm = normalizeStrokeWidth(cleaned);
-  return norm !== null ? { kind: "static", value: norm } : MISSING;
-}
-
-function extractStrokeWidthFromSheetRules(rules: Sheet["rules"], mode: "icon" | "host"): StrokeLookup {
-  let result: StrokeLookup = MISSING;
-  for (const rule of rules) {
-    if (rule.conditional) continue;
-    const isSvgSelector = selectorTargetsSvg(rule.selector);
-    if (mode === "host" && !isSvgSelector) {
-      // Check `@apply [&_svg]:stroke-*` on the host class rule itself.
-      for (const utility of rule.applied) {
-        const token = splitClasses(utility)[0];
-        if (!token || !tokenMatchesMode(token, "host")) continue;
-        const parsed = parseStrokeWidthUtility(token.utility);
-        if (parsed !== null) result = parsed === "dynamic" ? DYNAMIC : { kind: "static", value: parsed };
-      }
-      continue;
-    }
-    for (const decl of rule.declarations) {
-      if (decl.prop !== "strokeWidth") continue;
-      const parsed = parseCssStrokeValue(decl.value);
-      if (parsed.kind !== "missing") result = parsed;
-    }
-    for (const utility of rule.applied) {
-      const token = splitClasses(utility)[0];
-      if (!token) continue;
-      const applyMode = mode === "host" && !isSvgSelector ? "host" : "icon";
-      if (!tokenMatchesMode(token, applyMode)) continue;
-      const parsed = parseStrokeWidthUtility(token.utility);
-      if (parsed !== null) result = parsed === "dynamic" ? DYNAMIC : { kind: "static", value: parsed };
-    }
-  }
-  return result;
-}
-
-/**
- * Extract stroke-width from a JSX element in the currently linted file:
- * - In `"icon"` mode: inline `style` / StyleX > Tailwind `className` > CSS modules/sheets > `strokeWidth` JSX prop.
- * - In `"host"` mode: Tailwind `className` (`[&_svg]:stroke-*`) > CSS modules/sheets (`.btn svg { stroke-width }`).
- */
-export function extractStrokeWidthFromElement(
-  context: Context,
-  opening: ESTree.JSXOpeningElement,
-  mode: "icon" | "host",
-  styleResolver: StyleResolver,
-  cssLookup: CssLookup,
-  classAttributes: string[] = DEFAULT_ATTRIBUTES,
-  callees: string[] = DEFAULT_CALLEES,
-  styleAttributes: string[] = DEFAULT_STYLE_ATTRIBUTES,
-): StrokeLookup {
-  // 1. Inline style / StyleX (icon mode only; inline style on host doesn't target descendant svg selectors)
-  if (mode === "icon") {
-    const styleObjects = styleResolver.objectsOfElement(opening, styleAttributes);
-    if (styleObjects.length > 0) {
-      const fromStyle = readStyleStrokeWidth(styleObjects);
-      if (fromStyle.kind !== "missing") return fromStyle;
-    }
-  }
-
-  // 2. Tailwind className / class
-  let fromClass: StrokeLookup = MISSING;
-  for (const attr of opening.attributes) {
-    if (attr.type !== "JSXAttribute" || attr.name.type !== "JSXIdentifier") continue;
-    if (!classAttributes.includes(attr.name.name)) continue;
-    for (const literal of classLiteralsOfAttribute(context, attr, callees)) {
-      const found = extractStrokeWidthFromClasses(literal.value, mode);
-      if (found.kind !== "missing") fromClass = found;
-    }
-  }
-  if (fromClass.kind !== "missing") return fromClass;
-
-  // 3. CSS modules / global stylesheets matched by class on the element
-  if (!cssLookup.isEmpty) {
-    const elCss = cssLookup.ofElement(opening, classAttributes, callees);
-    let fromCss: StrokeLookup = MISSING;
-    for (const decl of elCss.declarations) {
-      if (decl.prop !== "strokeWidth") continue;
-      if (mode === "host") {
-        if (!selectorTargetsSvg(decl.selector)) continue;
-      } else if (decl.conditional && !selectorTargetsSvg(decl.selector)) {
-        continue;
-      }
-      const parsed = parseCssStrokeValue(decl.value);
-      if (parsed.kind !== "missing") fromCss = parsed;
-    }
-    for (const applied of elCss.appliedFrom) {
-      if (applied.conditional && !selectorTargetsSvg(applied.selector)) continue;
-      const applyMode = mode === "host" && selectorTargetsSvg(applied.selector) ? "icon" : mode;
-      if (!tokenMatchesMode(applied.token, applyMode)) continue;
-      const parsed = parseStrokeWidthUtility(applied.token.utility);
-      if (parsed !== null) fromCss = parsed === "dynamic" ? DYNAMIC : { kind: "static", value: parsed };
-    }
-    if (fromCss.kind !== "missing") return fromCss;
-  }
-
-  // 4. Explicit JSX prop on icon (`strokeWidth={1.5}` / `stroke-width="1.5"`)
-  if (mode === "icon") {
-    let fromProp: StrokeLookup = MISSING;
-    for (const attr of opening.attributes) {
-      if (attr.type === "JSXSpreadAttribute") {
-        fromProp = MISSING;
-        continue;
-      }
-      if (attr.name.type !== "JSXIdentifier") continue;
-      if (attr.name.name !== "strokeWidth" && attr.name.name !== "stroke-width") continue;
-      if (!attr.value) continue;
-      if (attr.value.type === "Literal") {
-        const norm = normalizeStrokeWidth(String(attr.value.value));
-        fromProp = norm !== null ? { kind: "static", value: norm } : { kind: "static", value: String(attr.value.value) };
-      } else if (attr.value.type === "JSXExpressionContainer") {
-        fromProp = readStrokeExpr(attr.value.expression as ESTree.Node);
-      }
-    }
-    if (fromProp.kind !== "missing") return fromProp;
-  }
-
-  return MISSING;
-}
-
-/** Extract global stroke-width from global stylesheets (`svg { stroke-width: ... }`, `button svg { ... }`) or `defaultStrokeWidth`. */
-export function extractGlobalStrokeWidth(
-  cssLookup: CssLookup,
-  hostTagName: string | null,
-  defaultStrokeWidth: string | null,
-): StrokeLookup {
-  let result: StrokeLookup = MISSING;
-  for (const sheet of cssLookup.globalSheets()) {
-    for (const rule of sheet.rules) {
-      if (rule.conditional) continue;
-      if (!selectorIsGlobalSvg(rule.selector, hostTagName)) continue;
-      for (const decl of rule.declarations) {
-        if (decl.prop !== "strokeWidth") continue;
-        const parsed = parseCssStrokeValue(decl.value);
-        if (parsed.kind !== "missing") result = parsed;
-      }
-      for (const utility of rule.applied) {
-        const token = splitClasses(utility)[0];
-        if (!token || !tokenMatchesMode(token, "icon")) continue;
-        const parsed = parseStrokeWidthUtility(token.utility);
-        if (parsed !== null) result = parsed === "dynamic" ? DYNAMIC : { kind: "static", value: parsed };
-      }
-    }
-  }
-  if (result.kind !== "missing") return result;
-  if (defaultStrokeWidth !== null) {
-    const norm = normalizeStrokeWidth(defaultStrokeWidth);
-    return { kind: "static", value: norm ?? defaultStrokeWidth };
-  }
-  return MISSING;
-}
-
-// ---------------------------------------------------------------------------
-// Host component declaration analysis (cross-file and same-file)
-// ---------------------------------------------------------------------------
-
-interface HostDeclEvalContext {
-  module: ParsedModule;
-  settings: ResolveSettings;
-  callees: string[];
-  /** Resolved prop values for the host call site (propName -> StrokeLookup). */
-  props: Map<string, StrokeLookup>;
-  /** Destructured local variable name -> prop name (e.g. `IconStart` -> `iconStart`, `btnSize` -> `size`). */
-  localToProp: Map<string, string>;
-  /** Name of the whole-props parameter if not destructured (e.g. `props`). */
-  propsParam: string | null;
-  /** CSS module local import name -> resolved file path in `module`. */
-  cssModules: Map<string, string>;
-  seen: Set<ESTree.Node>;
-  depth: number;
-}
-
-export interface HostDeclarationStrokeResult {
-  strokeWidth: StrokeLookup;
-  /** First lowercase HTML element rendered by the host (e.g. `"button"`), for matching global `button svg` CSS rules. */
-  rootTagName: string | null;
-}
-
-function unwrapComponentFunction(node: ESTree.Node): ESTree.Function | ESTree.ArrowFunctionExpression | null {
-  let current = unwrapExpr(node);
-  if (current.type === "VariableDeclarator") {
-    if (!current.init) return null;
-    current = unwrapExpr(current.init as ESTree.Node);
-  }
-  // Handle React.forwardRef((props, ref) => ...) / React.memo((props) => ...)
-  while (current.type === "CallExpression" && current.arguments.length > 0) {
-    const arg = current.arguments[0];
-    if (!arg || arg.type === "SpreadElement") break;
-    current = unwrapExpr(arg as ESTree.Node);
-  }
-  if (
-    current.type === "FunctionDeclaration" ||
-    current.type === "FunctionExpression" ||
-    current.type === "ArrowFunctionExpression"
-  ) {
-    return current;
+function getObjectProperty(obj: ESTree.ObjectExpression, name: string): ESTree.Node | null {
+  for (const prop of obj.properties) {
+    if (prop.type === "Property" && propertyKey(prop) === name) return prop.value as ESTree.Node;
   }
   return null;
 }
 
+/** Evaluate a style object / expression without flattening inactive branches or ignoring spreads. */
+function evalStyleExpr(node: ESTree.Node | null | undefined, styleResolver: StyleResolver): StrokeLookup {
+  if (!node) return MISSING;
+  const expr = unwrapExpr(node);
+  switch (expr.type) {
+    case "ObjectExpression": {
+      let result: StrokeLookup = MISSING;
+      for (const prop of expr.properties) {
+        if (prop.type === "SpreadElement") {
+          const spreadVal = evalStyleExpr(prop.argument as ESTree.Node, styleResolver);
+          // An unknown spread after a static strokeWidth can override it.
+          result = spreadVal.kind === "missing" ? DYNAMIC : spreadVal;
+          continue;
+        }
+        const key = propertyKey(prop);
+        if (key !== "strokeWidth" && key !== "stroke-width") continue;
+        const val = unwrapExpr(prop.value as ESTree.Node);
+        if (val.type === "ObjectExpression") {
+          // StyleX conditional map (`{ default: 1.5, ":hover": 2 }`): only read `default`.
+          const def = getObjectProperty(val, "default");
+          result = def ? readStrokeExpr(def) : MISSING;
+        } else {
+          result = readStrokeExpr(val);
+        }
+      }
+      return result;
+    }
+    case "ConditionalExpression": {
+      const test = unwrapExpr(expr.test as ESTree.Node);
+      if (test.type === "Literal") {
+        return test.value
+          ? evalStyleExpr(expr.consequent as ESTree.Node, styleResolver)
+          : evalStyleExpr(expr.alternate as ESTree.Node, styleResolver);
+      }
+      return combineBranches(
+        evalStyleExpr(expr.consequent as ESTree.Node, styleResolver),
+        evalStyleExpr(expr.alternate as ESTree.Node, styleResolver),
+      );
+    }
+    case "LogicalExpression": {
+      if (expr.operator === "&&") {
+        const left = unwrapExpr(expr.left as ESTree.Node);
+        if (left.type === "Literal") return left.value ? evalStyleExpr(expr.right as ESTree.Node, styleResolver) : MISSING;
+        const right = evalStyleExpr(expr.right as ESTree.Node, styleResolver);
+        return right.kind === "missing" ? MISSING : DYNAMIC;
+      }
+      const left = evalStyleExpr(expr.left as ESTree.Node, styleResolver);
+      const right = evalStyleExpr(expr.right as ESTree.Node, styleResolver);
+      return combineBranches(left, right);
+    }
+    case "ArrayExpression": {
+      let result: StrokeLookup = MISSING;
+      for (const el of expr.elements) {
+        if (!el) continue;
+        result = mergeStroke(result, evalStyleExpr((el.type === "SpreadElement" ? el.argument : el) as ESTree.Node, styleResolver));
+      }
+      return result;
+    }
+    case "CallExpression": {
+      if (styleResolver.usesStylex) {
+        const objs = styleResolver.objectsOf(expr);
+        let result: StrokeLookup = MISSING;
+        for (const obj of objs) result = mergeStroke(result, evalStyleExpr(obj, styleResolver));
+        return result;
+      }
+      return MISSING;
+    }
+    case "MemberExpression": {
+      if (styleResolver.usesStylex) {
+        const objs = styleResolver.objectsOf(expr);
+        if (objs.length === 1) return evalStyleExpr(objs[0], styleResolver);
+        if (objs.length > 1) {
+          let first = evalStyleExpr(objs[0], styleResolver);
+          for (let i = 1; i < objs.length; i++) first = combineBranches(first, evalStyleExpr(objs[i], styleResolver));
+          return first;
+        }
+      }
+      return MISSING;
+    }
+    default:
+      return MISSING;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Unified condition-aware class expression evaluator
+// ---------------------------------------------------------------------------
+
+interface EvalContext {
+  module: ParsedModule;
+  settings: ResolveSettings;
+  callees: string[];
+  props: Map<string, StrokeLookup>;
+  hostHasSpread: boolean;
+  localToProp: Map<string, string>;
+  propsParam: string | null;
+  localConsts: Map<string, ESTree.Node>;
+  cssModules: Map<string, string>;
+  seen: ReadonlySet<ESTree.Node>;
+  depth: number;
+}
+
+const cssModulesCache = new WeakMap<ParsedModule, Map<string, string>>();
+
 function cssModuleImportsOf(module: ParsedModule, settings: ResolveSettings): Map<string, string> {
+  const cached = cssModulesCache.get(module);
+  if (cached) return cached;
   const map = new Map<string, string>();
   for (const stmt of module.program.body) {
     if (stmt.type !== "ImportDeclaration") continue;
@@ -388,6 +404,7 @@ function cssModuleImportsOf(module: ParsedModule, settings: ResolveSettings): Ma
     const resolved = resolveImport(module.file, source, settings);
     if (resolved) map.set(local, resolved);
   }
+  cssModulesCache.set(module, map);
   return map;
 }
 
@@ -402,11 +419,17 @@ function readStaticLiteral(node: ESTree.Node): StrokeLookup {
   return DYNAMIC;
 }
 
-function resolvePropExprValue(node: ESTree.Node, ctx: HostDeclEvalContext): StrokeLookup {
+function lookupHostProp(propName: string, ctx: EvalContext): StrokeLookup {
+  const found = ctx.props.get(propName);
+  if (found && found.kind !== "missing") return found;
+  return ctx.hostHasSpread ? DYNAMIC : MISSING;
+}
+
+function resolvePropExprValue(node: ESTree.Node, ctx: EvalContext): StrokeLookup {
   const expr = unwrapExpr(node);
   if (expr.type === "Identifier") {
     const propName = ctx.localToProp.get(expr.name);
-    if (propName) return ctx.props.get(propName) ?? MISSING;
+    if (propName) return lookupHostProp(propName, ctx);
     return DYNAMIC;
   }
   if (
@@ -416,14 +439,14 @@ function resolvePropExprValue(node: ESTree.Node, ctx: HostDeclEvalContext): Stro
     expr.object.name === ctx.propsParam &&
     expr.property.type === "Identifier"
   ) {
-    return ctx.props.get(expr.property.name) ?? MISSING;
+    return lookupHostProp(expr.property.name, ctx);
   }
   return readStaticLiteral(expr);
 }
 
-/** Evaluate simple conditions like `size === "lg"`, `size !== "sm"`, `Boolean` prop. */
-function evalCondition(node: ESTree.Node, ctx: HostDeclEvalContext): boolean | "unknown" {
+function evalCondition(node: ESTree.Node, ctx: EvalContext): boolean | "unknown" {
   const expr = unwrapExpr(node);
+  if (expr.type === "Literal" && !("regex" in expr)) return Boolean(expr.value);
   if (expr.type === "BinaryExpression" && (expr.operator === "===" || expr.operator === "==" || expr.operator === "!==" || expr.operator === "!=")) {
     const left = resolvePropExprValue(expr.left as ESTree.Node, ctx);
     const right = resolvePropExprValue(expr.right as ESTree.Node, ctx);
@@ -441,7 +464,7 @@ function evalCondition(node: ESTree.Node, ctx: HostDeclEvalContext): boolean | "
     return inner === "unknown" ? "unknown" : !inner;
   }
   if (expr.type === "Identifier" && ctx.localToProp.has(expr.name)) {
-    const val = ctx.props.get(ctx.localToProp.get(expr.name)!) ?? MISSING;
+    const val = lookupHostProp(ctx.localToProp.get(expr.name)!, ctx);
     if (val.kind === "missing") return false;
     if (val.kind === "static") return val.value !== "false" && val.value !== "0" && val.value !== "";
     return "unknown";
@@ -449,35 +472,39 @@ function evalCondition(node: ESTree.Node, ctx: HostDeclEvalContext): boolean | "
   return "unknown";
 }
 
-function getObjectProperty(obj: ESTree.ObjectExpression, name: string): ESTree.Node | null {
-  for (const prop of obj.properties) {
-    if (prop.type !== "Property") continue;
-    if (propertyKey(prop) === name) return prop.value as ESTree.Node;
-  }
-  return null;
-}
+function resolveIdentifierTarget(
+  name: string,
+  ctx: EvalContext,
+): { node: ESTree.Node; module: ParsedModule; isLocalConst: boolean } | null {
+  const localConst = ctx.localConsts.get(name);
+  if (localConst) return { node: localConst, module: ctx.module, isLocalConst: true };
 
-function resolveIdentifierTarget(name: string, ctx: HostDeclEvalContext): { node: ESTree.Node; module: ParsedModule } | null {
   const found = findLocal(ctx.module, name) ?? findImported(ctx.module, name, ctx.settings);
   if (!found) return null;
   if (found.node.type === "VariableDeclarator" && found.node.init) {
-    return { node: found.node.init as ESTree.Node, module: found.module };
-  }
-  if (found.node.type === "FunctionDeclaration") {
-    return { node: found.node, module: found.module };
+    return { node: found.node.init as ESTree.Node, module: found.module, isLocalConst: false };
   }
   return null;
 }
 
-function mergeStroke(current: StrokeLookup, next: StrokeLookup): StrokeLookup {
-  if (next.kind === "missing") return current;
-  return next;
+function childContext(ctx: EvalContext, targetNode: ESTree.Node, targetModule: ParsedModule, isLocalConst: boolean): EvalContext {
+  const seen = new Set(ctx.seen);
+  seen.add(targetNode);
+  const switched = targetModule !== ctx.module;
+  return {
+    ...ctx,
+    module: targetModule,
+    localConsts: switched || !isLocalConst ? new Map() : ctx.localConsts,
+    cssModules: switched ? cssModuleImportsOf(targetModule, ctx.settings) : ctx.cssModules,
+    seen,
+    depth: ctx.depth + 1,
+  };
 }
 
 function evalCvaOrTvCall(
   calleeDef: ESTree.CallExpression,
   callArgs: ESTree.CallExpression["arguments"],
-  ctx: HostDeclEvalContext,
+  ctx: EvalContext,
   mode: "icon" | "host",
 ): StrokeLookup {
   const calleeName = calleeDef.callee.type === "Identifier" ? calleeDef.callee.name : null;
@@ -501,22 +528,21 @@ function evalCvaOrTvCall(
 
   if (!configObj) return result;
 
-  // Determine variant arguments passed to `buttonVariants({ size, variant })`
   const passedVariants = new Map<string, StrokeLookup>();
   const firstCallArg = callArgs[0] ? unwrapExpr(callArgs[0] as ESTree.Node) : null;
   if (firstCallArg?.type === "ObjectExpression") {
     for (const prop of firstCallArg.properties) {
       if (prop.type !== "Property") continue;
       const key = propertyKey(prop);
-      if (!key) continue;
-      passedVariants.set(key, resolvePropExprValue(prop.value as ESTree.Node, ctx));
+      if (key) passedVariants.set(key, resolvePropExprValue(prop.value as ESTree.Node, ctx));
     }
   }
 
   const defaultsNode = getObjectProperty(configObj, "defaultVariants");
-  const defaultsObj = defaultsNode && unwrapExpr(defaultsNode).type === "ObjectExpression"
-    ? (unwrapExpr(defaultsNode) as ESTree.ObjectExpression)
-    : null;
+  const defaultsObj =
+    defaultsNode && unwrapExpr(defaultsNode).type === "ObjectExpression"
+      ? (unwrapExpr(defaultsNode) as ESTree.ObjectExpression)
+      : null;
 
   const variantsNode = getObjectProperty(configObj, "variants");
   if (variantsNode && unwrapExpr(variantsNode).type === "ObjectExpression") {
@@ -528,7 +554,7 @@ function evalCvaOrTvCall(
       const branchMap = unwrapExpr(variantProp.value as ESTree.Node);
       if (branchMap.type !== "ObjectExpression") continue;
 
-      let activeVal = passedVariants.get(variantKey) ?? MISSING;
+      let activeVal = passedVariants.get(variantKey) ?? (ctx.hostHasSpread ? DYNAMIC : MISSING);
       if (activeVal.kind === "missing" && defaultsObj) {
         const defVal = getObjectProperty(defaultsObj, variantKey);
         if (defVal) activeVal = readStaticLiteral(defVal);
@@ -538,20 +564,13 @@ function evalCvaOrTvCall(
         const branch = getObjectProperty(branchMap, activeVal.value);
         if (branch) result = mergeStroke(result, evalClassExpr(branch, ctx, mode));
       } else if (activeVal.kind === "dynamic") {
-        // Check if different branches produce different stroke widths.
-        let branchStroke: StrokeLookup | null = null;
-        let differs = false;
+        let combined: StrokeLookup | null = null;
         for (const entry of branchMap.properties) {
           if (entry.type !== "Property") continue;
           const s = evalClassExpr(entry.value as ESTree.Node, ctx, mode);
-          if (branchStroke === null) branchStroke = s;
-          else if (branchStroke.kind !== s.kind || (s.kind === "static" && branchStroke.kind === "static" && s.value !== branchStroke.value)) {
-            differs = true;
-            break;
-          }
+          combined = combined === null ? s : combineBranches(combined, s);
         }
-        if (differs) result = DYNAMIC;
-        else if (branchStroke && branchStroke.kind !== "missing") result = branchStroke;
+        if (combined && combined.kind !== "missing") result = mergeStroke(result, combined);
       }
     }
   }
@@ -559,7 +578,28 @@ function evalCvaOrTvCall(
   return result;
 }
 
-function evalClassExpr(node: ESTree.Node, ctx: HostDeclEvalContext, mode: "icon" | "host"): StrokeLookup {
+/** Check if a class expression is statically known to evaluate to a non-empty value (for `||` / `??`). */
+function isStaticallyNonEmptyString(node: ESTree.Node, ctx: EvalContext): boolean | "unknown" {
+  const expr = unwrapExpr(node);
+  if (expr.type === "Literal") return typeof expr.value === "string" ? expr.value.length > 0 : Boolean(expr.value);
+  if (expr.type === "MemberExpression" && expr.object.type === "Identifier") {
+    const key =
+      !expr.computed && expr.property.type === "Identifier"
+        ? ({ kind: "static", value: expr.property.name } as const)
+        : resolvePropExprValue(expr.property as ESTree.Node, ctx);
+    if (key.kind !== "static") return "unknown";
+    const target = resolveIdentifierTarget(expr.object.name, ctx);
+    if (!target || ctx.seen.has(target.node)) return "unknown";
+    const targetObj = unwrapExpr(target.node);
+    if (targetObj.type !== "ObjectExpression") return "unknown";
+    const branch = getObjectProperty(targetObj, key.value);
+    if (!branch) return false;
+    return isStaticallyNonEmptyString(branch, childContext(ctx, target.node, target.module, target.isLocalConst));
+  }
+  return "unknown";
+}
+
+function evalClassExpr(node: ESTree.Node, ctx: EvalContext, mode: "icon" | "host"): StrokeLookup {
   if (ctx.depth > 8) return MISSING;
   const expr = unwrapExpr(node);
   switch (expr.type) {
@@ -567,11 +607,10 @@ function evalClassExpr(node: ESTree.Node, ctx: HostDeclEvalContext, mode: "icon"
       return typeof expr.value === "string" ? extractStrokeWidthFromClasses(expr.value, mode) : MISSING;
     case "TemplateLiteral": {
       let result: StrokeLookup = MISSING;
-      for (const q of expr.quasis) {
-        result = mergeStroke(result, extractStrokeWidthFromClasses(q.value.cooked ?? q.value.raw, mode));
-      }
-      for (const inner of expr.expressions) {
-        result = mergeStroke(result, evalClassExpr(inner as ESTree.Node, ctx, mode));
+      for (let i = 0; i < expr.quasis.length; i++) {
+        result = mergeStroke(result, extractStrokeWidthFromClasses(expr.quasis[i]!.value.cooked ?? expr.quasis[i]!.value.raw, mode));
+        const inner = expr.expressions[i];
+        if (inner) result = mergeStroke(result, evalClassExpr(inner as ESTree.Node, ctx, mode));
       }
       return result;
     }
@@ -587,11 +626,10 @@ function evalClassExpr(node: ESTree.Node, ctx: HostDeclEvalContext, mode: "icon"
       const cond = evalCondition(expr.test as ESTree.Node, ctx);
       if (cond === true) return evalClassExpr(expr.consequent as ESTree.Node, ctx, mode);
       if (cond === false) return evalClassExpr(expr.alternate as ESTree.Node, ctx, mode);
-      const a = evalClassExpr(expr.consequent as ESTree.Node, ctx, mode);
-      const b = evalClassExpr(expr.alternate as ESTree.Node, ctx, mode);
-      if (a.kind === "static" && b.kind === "static" && a.value === b.value) return a;
-      if (a.kind !== "missing" || b.kind !== "missing") return DYNAMIC;
-      return MISSING;
+      return combineBranches(
+        evalClassExpr(expr.consequent as ESTree.Node, ctx, mode),
+        evalClassExpr(expr.alternate as ESTree.Node, ctx, mode),
+      );
     }
     case "LogicalExpression": {
       if (expr.operator === "&&") {
@@ -601,10 +639,13 @@ function evalClassExpr(node: ESTree.Node, ctx: HostDeclEvalContext, mode: "icon"
         const right = evalClassExpr(expr.right as ESTree.Node, ctx, mode);
         return right.kind === "missing" ? MISSING : DYNAMIC;
       }
-      return mergeStroke(
-        evalClassExpr(expr.left as ESTree.Node, ctx, mode),
-        evalClassExpr(expr.right as ESTree.Node, ctx, mode),
-      );
+      // `||` and `??`: right-hand side is a fallback only when left is empty/nullish.
+      const left = evalClassExpr(expr.left as ESTree.Node, ctx, mode);
+      const leftNonEmpty = left.kind === "static" ? true : isStaticallyNonEmptyString(expr.left as ESTree.Node, ctx);
+      if (leftNonEmpty === true) return left;
+      const right = evalClassExpr(expr.right as ESTree.Node, ctx, mode);
+      if (leftNonEmpty === false) return right;
+      return combineBranches(left, right);
     }
     case "ObjectExpression": {
       let result: StrokeLookup = MISSING;
@@ -615,15 +656,18 @@ function evalClassExpr(node: ESTree.Node, ctx: HostDeclEvalContext, mode: "icon"
         const cond = evalCondition(prop.value as ESTree.Node, ctx);
         if (cond === false) continue;
         const found = extractStrokeWidthFromClasses(key, mode);
-        if (found.kind !== "missing") {
-          result = cond === "unknown" ? DYNAMIC : found;
-        }
+        if (found.kind !== "missing") result = cond === "unknown" ? DYNAMIC : found;
       }
       return result;
     }
     case "CallExpression": {
       const callee = expr.callee;
-      const name = callee.type === "Identifier" ? callee.name : callee.type === "MemberExpression" && callee.property.type === "Identifier" ? callee.property.name : null;
+      const name =
+        callee.type === "Identifier"
+          ? callee.name
+          : callee.type === "MemberExpression" && callee.property.type === "Identifier"
+            ? callee.property.name
+            : null;
       if (name && ctx.callees.includes(name) && name !== "cva" && name !== "tv") {
         let result: StrokeLookup = MISSING;
         for (const arg of expr.arguments) {
@@ -635,15 +679,13 @@ function evalClassExpr(node: ESTree.Node, ctx: HostDeclEvalContext, mode: "icon"
       if (callee.type === "Identifier") {
         const target = resolveIdentifierTarget(callee.name, ctx);
         if (!target || ctx.seen.has(target.node)) return MISSING;
-        ctx.seen.add(target.node);
-        const innerCtx: HostDeclEvalContext = { ...ctx, module: target.module, depth: ctx.depth + 1 };
         const unwrapped = unwrapExpr(target.node);
         if (
           unwrapped.type === "CallExpression" &&
           unwrapped.callee.type === "Identifier" &&
           (unwrapped.callee.name === "cva" || unwrapped.callee.name === "tv")
         ) {
-          return evalCvaOrTvCall(unwrapped, expr.arguments, innerCtx, mode);
+          return evalCvaOrTvCall(unwrapped, expr.arguments, childContext(ctx, target.node, target.module, target.isLocalConst), mode);
         }
       }
       return MISSING;
@@ -651,47 +693,40 @@ function evalClassExpr(node: ESTree.Node, ctx: HostDeclEvalContext, mode: "icon"
     case "Identifier": {
       const target = resolveIdentifierTarget(expr.name, ctx);
       if (!target || ctx.seen.has(target.node)) return MISSING;
-      ctx.seen.add(target.node);
-      return evalClassExpr(target.node, { ...ctx, module: target.module, depth: ctx.depth + 1 }, mode);
+      return evalClassExpr(target.node, childContext(ctx, target.node, target.module, target.isLocalConst), mode);
     }
     case "MemberExpression": {
       if (expr.object.type !== "Identifier") return MISSING;
       const objName = expr.object.name;
-      const keyLookup: StrokeLookup = !expr.computed && expr.property.type === "Identifier"
-        ? { kind: "static", value: expr.property.name }
-        : resolvePropExprValue(expr.property as ESTree.Node, ctx);
+      const keyLookup: StrokeLookup =
+        !expr.computed && expr.property.type === "Identifier"
+          ? { kind: "static", value: expr.property.name }
+          : resolvePropExprValue(expr.property as ESTree.Node, ctx);
 
-      // CSS module lookup (`styles.button`)
       const cssFile = ctx.cssModules.get(objName);
       if (cssFile && keyLookup.kind === "static") {
         const sheet = loadSheet(cssFile);
         const rules = sheet?.byClass.get(keyLookup.value);
-        if (rules) return extractStrokeWidthFromSheetRules(rules, mode);
-        return MISSING;
+        return rules ? extractStrokeWidthFromSheetRules(rules, mode) : MISSING;
       }
 
-      // Local/imported object map (`sizeClasses[size]`)
       const target = resolveIdentifierTarget(objName, ctx);
       if (!target || ctx.seen.has(target.node)) return MISSING;
       const targetObj = unwrapExpr(target.node);
       if (targetObj.type !== "ObjectExpression") return MISSING;
-      ctx.seen.add(target.node);
-      const innerCtx: HostDeclEvalContext = { ...ctx, module: target.module, depth: ctx.depth + 1 };
+      const innerCtx = childContext(ctx, target.node, target.module, target.isLocalConst);
       if (keyLookup.kind === "static") {
         const branch = getObjectProperty(targetObj, keyLookup.value);
         return branch ? evalClassExpr(branch, innerCtx, mode) : MISSING;
       }
       if (keyLookup.kind === "dynamic") {
-        let branchStroke: StrokeLookup | null = null;
+        let combined: StrokeLookup | null = null;
         for (const prop of targetObj.properties) {
           if (prop.type !== "Property") continue;
           const s = evalClassExpr(prop.value as ESTree.Node, innerCtx, mode);
-          if (branchStroke === null) branchStroke = s;
-          else if (branchStroke.kind !== s.kind || (s.kind === "static" && branchStroke.kind === "static" && s.value !== branchStroke.value)) {
-            return DYNAMIC;
-          }
+          combined = combined === null ? s : combineBranches(combined, s);
         }
-        return branchStroke ?? MISSING;
+        return combined ?? MISSING;
       }
       return MISSING;
     }
@@ -700,108 +735,432 @@ function evalClassExpr(node: ESTree.Node, ctx: HostDeclEvalContext, mode: "icon"
   }
 }
 
-function evalInlineStrokeExpr(node: ESTree.Node, ctx: HostDeclEvalContext): StrokeLookup {
+// ---------------------------------------------------------------------------
+// Public API: Element, Global, and Host Declaration resolution
+// ---------------------------------------------------------------------------
+
+/**
+ * Extract stroke-width from a JSX element in the currently linted file, respecting attribute spreads:
+ * - In `"icon"` mode: inline `style` / StyleX > Tailwind `className` > CSS modules/sheets > `strokeWidth` JSX prop.
+ * - In `"host"` mode: Tailwind `className` (`[&_svg]:stroke-*`) > CSS modules/sheets (`.btn svg { stroke-width }`).
+ */
+export function extractStrokeWidthFromElement(
+  context: Context,
+  opening: ESTree.JSXOpeningElement,
+  mode: "icon" | "host",
+  styleResolver: StyleResolver,
+  cssLookup: CssLookup,
+  classAttributes: string[] = DEFAULT_ATTRIBUTES,
+  callees: string[] = DEFAULT_CALLEES,
+  styleAttributes: string[] = DEFAULT_STYLE_ATTRIBUTES,
+): StrokeLookup {
+  let lastSpreadIndex = -1;
+  for (let i = opening.attributes.length - 1; i >= 0; i--) {
+    if (opening.attributes[i]!.type === "JSXSpreadAttribute") {
+      lastSpreadIndex = i;
+      break;
+    }
+  }
+
+  const attrsAfterSpread: ESTree.JSXAttribute[] = [];
+  for (let i = lastSpreadIndex + 1; i < opening.attributes.length; i++) {
+    const attr = opening.attributes[i]!;
+    if (attr.type === "JSXAttribute") attrsAfterSpread.push(attr);
+  }
+
+  const mod = currentModule(context);
+  const settings = resolveSettings(context);
+  const evalCtx: EvalContext = {
+    module: mod,
+    settings,
+    callees,
+    props: new Map(),
+    hostHasSpread: false,
+    localToProp: new Map(),
+    propsParam: null,
+    localConsts: new Map(),
+    cssModules: cssModuleImportsOf(mod, settings),
+    seen: new Set(),
+    depth: 0,
+  };
+
+  // 1. Inline style / StyleX (icon mode only)
+  if (mode === "icon") {
+    let fromStyle: StrokeLookup = MISSING;
+    for (const attr of attrsAfterSpread) {
+      if (attr.name.type !== "JSXIdentifier" || !styleAttributes.includes(attr.name.name)) continue;
+      if (attr.value?.type === "JSXExpressionContainer") {
+        fromStyle = mergeStroke(fromStyle, evalStyleExpr(attr.value.expression as ESTree.Node, styleResolver));
+      }
+    }
+    if (fromStyle.kind !== "missing") return fromStyle;
+  }
+
+  // 2. Tailwind className / class (condition-aware)
+  let fromClass: StrokeLookup = MISSING;
+  for (const attr of attrsAfterSpread) {
+    if (attr.name.type !== "JSXIdentifier" || !classAttributes.includes(attr.name.name)) continue;
+    if (!attr.value) continue;
+    if (attr.value.type === "Literal" && typeof attr.value.value === "string") {
+      fromClass = mergeStroke(fromClass, extractStrokeWidthFromClasses(attr.value.value, mode));
+    } else if (attr.value.type === "JSXExpressionContainer") {
+      fromClass = mergeStroke(fromClass, evalClassExpr(attr.value.expression as ESTree.Node, evalCtx, mode));
+    }
+  }
+  if (fromClass.kind !== "missing") return fromClass;
+
+  // 3. CSS modules / global stylesheets matched by class on the element (only when no spread after className)
+  if (!cssLookup.isEmpty && lastSpreadIndex === -1) {
+    const elCss = cssLookup.ofElement(opening, classAttributes, callees);
+    const candidates: CssCandidate[] = [];
+    for (const decl of elCss.declarations) {
+      if (decl.prop !== "strokeWidth" || decl.atRuleConditional) continue;
+      const svgSpec = matchingSvgSelectorSpecificity(decl.selector);
+      if (mode === "host" && svgSpec === null) continue;
+      if (mode === "icon" && decl.conditional && svgSpec === null) continue;
+      const { stroke, important } = parseCssStrokeValue(decl.value);
+      if (stroke.kind === "missing") continue;
+      candidates.push({
+        stroke,
+        important: Boolean(decl.important) || important,
+        layered: Boolean(decl.layered),
+        specificity: svgSpec ?? selectorSpecificity(decl.selector),
+        order: decl.order ?? 0,
+      });
+    }
+    for (const applied of elCss.appliedFrom) {
+      if (applied.conditional) continue;
+      const svgSpec = matchingSvgSelectorSpecificity(applied.selector);
+      const applyMode = mode === "host" && svgSpec !== null ? "icon" : mode;
+      if (!tokenMatchesMode(applied.token, applyMode)) continue;
+      const parsed = parseStrokeWidthUtility(applied.token.utility);
+      if (parsed === null) continue;
+      candidates.push({
+        stroke: parsed === "dynamic" ? DYNAMIC : { kind: "static", value: parsed },
+        important: applied.token.important,
+        layered: applied.layered,
+        specificity: svgSpec ?? selectorSpecificity(applied.selector),
+        order: applied.order,
+      });
+    }
+    const fromCss = pickCssWinner(candidates);
+    if (fromCss.kind !== "missing") return fromCss;
+  }
+
+  // 4. Explicit JSX prop on icon (`strokeWidth={1.5}` / `stroke-width="1.5"`)
+  if (mode === "icon") {
+    let fromProp: StrokeLookup = MISSING;
+    for (const attr of attrsAfterSpread) {
+      if (attr.name.type !== "JSXIdentifier") continue;
+      if (attr.name.name !== "strokeWidth" && attr.name.name !== "stroke-width") continue;
+      if (!attr.value) continue;
+      if (attr.value.type === "Literal") {
+        fromProp = readStrokeExpr(attr.value as ESTree.Node);
+      } else if (attr.value.type === "JSXExpressionContainer") {
+        fromProp = readStrokeExpr(attr.value.expression as ESTree.Node);
+      }
+    }
+    if (fromProp.kind !== "missing") return fromProp;
+  }
+
+  // Any spread on an icon element can supply or override `style`, `className`, or `strokeWidth`.
+  if (mode === "icon" && lastSpreadIndex >= 0) return DYNAMIC;
+
+  return MISSING;
+}
+
+/** Extract global stroke-width from global stylesheets (`svg { stroke-width: ... }`, `button svg { ... }`) or `defaultStrokeWidth`. */
+export function extractGlobalStrokeWidth(
+  cssLookup: CssLookup,
+  hostTagName: string | null,
+  defaultStrokeWidth: string | null,
+): StrokeLookup {
+  const candidates: CssCandidate[] = [];
+  const sheets = cssLookup.globalSheets();
+  for (let sheetRank = 0; sheetRank < sheets.length; sheetRank++) {
+    const sheet = sheets[sheetRank]!;
+    const rankBase = sheetRank * 2 ** 32;
+    for (const rule of sheet.rules) {
+      if (rule.conditional) continue;
+      const spec = matchingGlobalSvgSpecificity(rule.selector, hostTagName);
+      if (spec === null) continue;
+      for (const decl of rule.declarations) {
+        if (decl.prop !== "strokeWidth") continue;
+        const { stroke, important } = parseCssStrokeValue(decl.value);
+        if (stroke.kind === "missing") continue;
+        candidates.push({
+          stroke,
+          important: Boolean(decl.important) || important,
+          layered: rule.layered,
+          specificity: spec,
+          order: rankBase + (decl.order ?? 0),
+        });
+      }
+      for (let i = 0; i < rule.applied.length; i++) {
+        const token = splitClasses(rule.applied[i]!)[0];
+        if (!token || !tokenMatchesMode(token, "icon")) continue;
+        const parsed = parseStrokeWidthUtility(token.utility);
+        if (parsed === null) continue;
+        candidates.push({
+          stroke: parsed === "dynamic" ? DYNAMIC : { kind: "static", value: parsed },
+          important: token.important,
+          layered: rule.layered,
+          specificity: spec,
+          order: rankBase + (rule.appliedAt[i] ?? 0),
+        });
+      }
+    }
+  }
+  const fromGlobalCss = pickCssWinner(candidates);
+  if (fromGlobalCss.kind !== "missing") return fromGlobalCss;
+
+  if (defaultStrokeWidth !== null) {
+    const norm = normalizeStrokeWidth(defaultStrokeWidth);
+    return { kind: "static", value: norm ?? defaultStrokeWidth };
+  }
+  return MISSING;
+}
+
+// ---------------------------------------------------------------------------
+// Host component declaration analysis (ancestor-aware)
+// ---------------------------------------------------------------------------
+
+export interface HostDeclarationStrokeResult {
+  strokeWidth: StrokeLookup;
+  /** Root HTML element rendered by the host (e.g. `"button"`), for matching global `button svg` CSS rules. */
+  rootTagName: string | null;
+}
+
+function unwrapComponentFunction(node: ESTree.Node): ESTree.Function | ESTree.ArrowFunctionExpression | null {
+  let current = unwrapExpr(node);
+  if (current.type === "VariableDeclarator") {
+    if (!current.init) return null;
+    current = unwrapExpr(current.init as ESTree.Node);
+  }
+  while (current.type === "CallExpression" && current.arguments.length > 0) {
+    const arg = current.arguments[0];
+    if (!arg || arg.type === "SpreadElement") break;
+    current = unwrapExpr(arg as ESTree.Node);
+  }
+  if (
+    current.type === "FunctionDeclaration" ||
+    current.type === "FunctionExpression" ||
+    current.type === "ArrowFunctionExpression"
+  ) {
+    return current;
+  }
+  return null;
+}
+
+function evalInlineStrokeExpr(node: ESTree.Node, ctx: EvalContext): StrokeLookup {
   const expr = unwrapExpr(node);
   if (expr.type === "ConditionalExpression") {
     const cond = evalCondition(expr.test as ESTree.Node, ctx);
     if (cond === true) return evalInlineStrokeExpr(expr.consequent as ESTree.Node, ctx);
     if (cond === false) return evalInlineStrokeExpr(expr.alternate as ESTree.Node, ctx);
-    return DYNAMIC;
+    return combineBranches(
+      evalInlineStrokeExpr(expr.consequent as ESTree.Node, ctx),
+      evalInlineStrokeExpr(expr.alternate as ESTree.Node, ctx),
+    );
   }
   return readStrokeExpr(expr);
 }
 
-/** Walk a component body to find host SVG stroke-width classes and optional icon-prop rendering. */
-function walkComponentBody(
-  node: ESTree.Node | null | undefined,
-  ctx: HostDeclEvalContext,
-  iconPropName: string | null,
-  state: { hostStroke: StrokeLookup; iconPropStroke: StrokeLookup; rootTagName: string | null },
-) {
-  if (!node || typeof node !== "object") return;
-
-  if (node.type === "JSXOpeningElement") {
-    const name = node.name;
-    if (name.type === "JSXIdentifier") {
-      const tag = name.name;
-      const code = tag.charCodeAt(0);
-      if (state.rootTagName === null && code >= 97 && code <= 122) {
-        state.rootTagName = tag;
-      }
-      // Check if this JSX element renders the icon prop (e.g. `<IconStart strokeWidth={1.5} />`)
-      if (iconPropName && ctx.localToProp.get(tag) === iconPropName) {
-        for (const attr of node.attributes) {
-          if (attr.type !== "JSXAttribute" || attr.name.type !== "JSXIdentifier") continue;
-          const attrName = attr.name.name;
-          if ((attrName === "strokeWidth" || attrName === "stroke-width") && attr.value) {
-            const val =
-              attr.value.type === "Literal"
-                ? readStrokeExpr(attr.value as ESTree.Node)
-                : attr.value.type === "JSXExpressionContainer"
-                  ? evalInlineStrokeExpr(attr.value.expression as ESTree.Node, ctx)
-                  : MISSING;
-            state.iconPropStroke = mergeStroke(state.iconPropStroke, val);
-          } else if (DEFAULT_ATTRIBUTES.includes(attrName) && attr.value) {
-            const val =
-              attr.value.type === "Literal" && typeof attr.value.value === "string"
-                ? extractStrokeWidthFromClasses(attr.value.value, "icon")
-                : attr.value.type === "JSXExpressionContainer"
-                  ? evalClassExpr(attr.value.expression as ESTree.Node, ctx, "icon")
-                  : MISSING;
-            state.iconPropStroke = mergeStroke(state.iconPropStroke, val);
-          }
-        }
-      }
+function openingHostStroke(opening: ESTree.JSXOpeningElement, ctx: EvalContext): StrokeLookup {
+  let result: StrokeLookup = MISSING;
+  for (const attr of opening.attributes) {
+    if (attr.type !== "JSXAttribute" || attr.name.type !== "JSXIdentifier") continue;
+    if (!DEFAULT_ATTRIBUTES.includes(attr.name.name) || !attr.value) continue;
+    if (attr.value.type === "Literal" && typeof attr.value.value === "string") {
+      result = mergeStroke(result, extractStrokeWidthFromClasses(attr.value.value, "host"));
+    } else if (attr.value.type === "JSXExpressionContainer") {
+      result = mergeStroke(result, evalClassExpr(attr.value.expression as ESTree.Node, ctx, "host"));
     }
+  }
+  return result;
+}
 
-    // Check host `className` / `class` for `[&_svg]:stroke-*` or CSS module SVG rules
-    for (const attr of node.attributes) {
-      if (attr.type !== "JSXAttribute" || attr.name.type !== "JSXIdentifier") continue;
-      if (!DEFAULT_ATTRIBUTES.includes(attr.name.name)) continue;
-      if (!attr.value) continue;
+function openingDirectIconStroke(opening: ESTree.JSXOpeningElement, ctx: EvalContext): StrokeLookup {
+  let result: StrokeLookup = MISSING;
+  for (const attr of opening.attributes) {
+    if (attr.type !== "JSXAttribute" || attr.name.type !== "JSXIdentifier") continue;
+    const name = attr.name.name;
+    if ((name === "strokeWidth" || name === "stroke-width") && attr.value) {
+      const val =
+        attr.value.type === "Literal"
+          ? readStrokeExpr(attr.value as ESTree.Node)
+          : attr.value.type === "JSXExpressionContainer"
+            ? evalInlineStrokeExpr(attr.value.expression as ESTree.Node, ctx)
+            : MISSING;
+      result = mergeStroke(result, val);
+    } else if (DEFAULT_ATTRIBUTES.includes(name) && attr.value) {
       const val =
         attr.value.type === "Literal" && typeof attr.value.value === "string"
-          ? extractStrokeWidthFromClasses(attr.value.value, "host")
+          ? extractStrokeWidthFromClasses(attr.value.value, "icon")
           : attr.value.type === "JSXExpressionContainer"
-            ? evalClassExpr(attr.value.expression as ESTree.Node, ctx, "host")
+            ? evalClassExpr(attr.value.expression as ESTree.Node, ctx, "icon")
             : MISSING;
-      state.hostStroke = mergeStroke(state.hostStroke, val);
+      result = mergeStroke(result, val);
     }
   }
+  return result;
+}
 
-  // Don't descend into nested function declarations/expressions (other helper components/callbacks).
+function isTargetPropRef(expr: ESTree.Node, targetProp: string, ctx: EvalContext): boolean {
+  const node = unwrapExpr(expr);
+  if (node.type === "Identifier") return ctx.localToProp.get(node.name) === targetProp;
   if (
-    node.type === "FunctionDeclaration" ||
-    node.type === "FunctionExpression" ||
-    node.type === "ArrowFunctionExpression"
+    node.type === "MemberExpression" &&
+    !node.computed &&
+    node.object.type === "Identifier" &&
+    node.object.name === ctx.propsParam &&
+    node.property.type === "Identifier"
   ) {
-    return;
+    return node.property.name === targetProp;
   }
+  return false;
+}
 
-  for (const key of Object.keys(node)) {
-    if (key === "parent" || key === "loc" || key === "range" || key === "start" || key === "end") continue;
-    const child = (node as unknown as Record<string, unknown>)[key];
-    if (Array.isArray(child)) {
-      for (const item of child) {
-        if (item && typeof item === "object" && "type" in item) {
-          walkComponentBody(item as ESTree.Node, ctx, iconPropName, state);
-        }
-      }
-    } else if (child && typeof child === "object" && "type" in child) {
-      walkComponentBody(child as ESTree.Node, ctx, iconPropName, state);
-    }
-  }
+interface JsxTargetMatch {
+  found: boolean;
+  stroke: StrokeLookup;
+  rootTagName: string | null;
+}
+
+const NOT_FOUND: JsxTargetMatch = { found: false, stroke: MISSING, rootTagName: null };
+
+function mergeJsxBranches(a: JsxTargetMatch, b: JsxTargetMatch): JsxTargetMatch {
+  if (!a.found) return b;
+  if (!b.found) return a;
+  return {
+    found: true,
+    stroke: combineBranches(a.stroke, b.stroke),
+    rootTagName: a.rootTagName ?? b.rootTagName,
+  };
 }
 
 /**
- * Inspect a host component's declaration (same file or imported across files) to determine whether it
- * sets `stroke-width` on descendant `<svg>` elements (via `[&_svg]:stroke-*`, `cva`/`tv`, object maps,
- * CSS modules) or passes `strokeWidth` directly when rendering an icon prop (`iconStart={Icon}`).
+ * Walk a JSX expression looking for where `targetProp` (`"children"` or an icon prop like `"iconStart"`)
+ * is rendered. Only applies `[&_svg]:stroke-*` from elements that actually wrap the target.
+ */
+function findTargetInJsx(
+  node: ESTree.Node | null | undefined,
+  targetProp: string,
+  inheritedStroke: StrokeLookup,
+  ctx: EvalContext,
+): JsxTargetMatch {
+  if (!node) return NOT_FOUND;
+  const expr = unwrapExpr(node);
+
+  if (expr.type === "JSXElement") {
+    const opening = expr.openingElement;
+    let tagName: string | null = null;
+    if (opening.name.type === "JSXIdentifier") {
+      const tag = opening.name.name;
+      const code = tag.charCodeAt(0);
+      if (code >= 97 && code <= 122) tagName = tag;
+
+      // Direct render of component-ref prop (`<IconStart strokeWidth={...} />`)
+      if (targetProp !== "children" && ctx.localToProp.get(tag) === targetProp) {
+        const direct = openingDirectIconStroke(opening, ctx);
+        return { found: true, stroke: direct.kind !== "missing" ? direct : inheritedStroke, rootTagName: null };
+      }
+    }
+
+    const ownHostStroke = openingHostStroke(opening, ctx);
+    const nextInherited = mergeStroke(inheritedStroke, ownHostStroke);
+
+    // Check if `{...props}` on this element forwards `children` (e.g. `<button {...props} />`)
+    const hasPropsSpread = opening.attributes.some((a) => a.type === "JSXSpreadAttribute");
+
+    // Search children for target
+    let childResult: JsxTargetMatch = NOT_FOUND;
+    for (const child of expr.children) {
+      let hit: JsxTargetMatch = NOT_FOUND;
+      if (child.type === "JSXElement" || child.type === "JSXFragment") {
+        hit = findTargetInJsx(child as ESTree.Node, targetProp, nextInherited, ctx);
+      } else if (child.type === "JSXExpressionContainer" && child.expression.type !== "JSXEmptyExpression") {
+        hit = findTargetInJsx(child.expression as ESTree.Node, targetProp, nextInherited, ctx);
+      }
+      if (hit.found) {
+        childResult = childResult.found ? mergeJsxBranches(childResult, hit) : hit;
+      }
+    }
+    if (childResult.found) {
+      return { found: true, stroke: childResult.stroke, rootTagName: tagName ?? childResult.rootTagName };
+    }
+
+    if (targetProp === "children" && hasPropsSpread && expr.children.length === 0) {
+      return { found: true, stroke: nextInherited, rootTagName: tagName };
+    }
+    return NOT_FOUND;
+  }
+
+  if (expr.type === "JSXFragment") {
+    let result: JsxTargetMatch = NOT_FOUND;
+    for (const child of expr.children) {
+      const inner = child.type === "JSXExpressionContainer" ? (child.expression as ESTree.Node) : (child as ESTree.Node);
+      const hit = findTargetInJsx(inner, targetProp, inheritedStroke, ctx);
+      if (hit.found) result = result.found ? mergeJsxBranches(result, hit) : hit;
+    }
+    return result;
+  }
+
+  if (isTargetPropRef(expr, targetProp, ctx)) {
+    return { found: true, stroke: inheritedStroke, rootTagName: null };
+  }
+
+  if (expr.type === "ConditionalExpression") {
+    const cond = evalCondition(expr.test as ESTree.Node, ctx);
+    if (cond === true) return findTargetInJsx(expr.consequent as ESTree.Node, targetProp, inheritedStroke, ctx);
+    if (cond === false) return findTargetInJsx(expr.alternate as ESTree.Node, targetProp, inheritedStroke, ctx);
+    return mergeJsxBranches(
+      findTargetInJsx(expr.consequent as ESTree.Node, targetProp, inheritedStroke, ctx),
+      findTargetInJsx(expr.alternate as ESTree.Node, targetProp, inheritedStroke, ctx),
+    );
+  }
+
+  if (expr.type === "LogicalExpression") {
+    if (expr.operator === "&&") {
+      return findTargetInJsx(expr.right as ESTree.Node, targetProp, inheritedStroke, ctx);
+    }
+    return mergeJsxBranches(
+      findTargetInJsx(expr.left as ESTree.Node, targetProp, inheritedStroke, ctx),
+      findTargetInJsx(expr.right as ESTree.Node, targetProp, inheritedStroke, ctx),
+    );
+  }
+
+  return NOT_FOUND;
+}
+
+function collectReturnExpressions(body: ESTree.Node, out: ESTree.Node[]) {
+  if (body.type !== "BlockStatement") {
+    out.push(body);
+    return;
+  }
+  const visit = (stmt: ESTree.Node) => {
+    if (stmt.type === "ReturnStatement") {
+      if (stmt.argument) out.push(stmt.argument as ESTree.Node);
+    } else if (stmt.type === "BlockStatement") {
+      for (const s of stmt.body) visit(s as ESTree.Node);
+    } else if (stmt.type === "IfStatement") {
+      visit(stmt.consequent as ESTree.Node);
+      if (stmt.alternate) visit(stmt.alternate as ESTree.Node);
+    }
+  };
+  for (const stmt of body.body) visit(stmt as ESTree.Node);
+}
+
+/**
+ * Inspect a host component's declaration (same file or imported across files) to determine whether
+ * an ancestor of the rendered icon/children sets `stroke-width` (via `[&_svg]:stroke-*`, `cva`/`tv`,
+ * local/module maps, CSS modules) or passes `strokeWidth` directly when rendering an icon prop.
  */
 export function extractStrokeWidthFromHostDeclaration(
   current: ParsedModule,
   localName: string,
   hostProps: Map<string, StrokeLookup>,
+  hostHasSpread: boolean,
   iconPropName: string | null,
   settings: ResolveSettings,
   callees: string[] = DEFAULT_CALLEES,
@@ -836,7 +1195,7 @@ export function extractStrokeWidthFromHostDeclaration(
           localToProp.set(value.name, propName);
         } else if (value.type === "AssignmentPattern" && value.left.type === "Identifier") {
           localToProp.set(value.left.name, propName);
-          if (!props.has(propName) || props.get(propName)?.kind === "missing") {
+          if (!hostHasSpread && (!props.has(propName) || props.get(propName)?.kind === "missing")) {
             const defVal = readStaticLiteral(value.right as ESTree.Node);
             if (defVal.kind === "static") props.set(propName, defVal);
           }
@@ -845,27 +1204,42 @@ export function extractStrokeWidthFromHostDeclaration(
     }
   }
 
-  const ctx: HostDeclEvalContext = {
+  // Collect local `const` declarations inside the component body (`const classes = "..."`).
+  const localConsts = new Map<string, ESTree.Node>();
+  if (fn.body.type === "BlockStatement") {
+    for (const stmt of fn.body.body) {
+      if (stmt.type !== "VariableDeclaration" || stmt.kind !== "const") continue;
+      for (const decl of stmt.declarations) {
+        if (decl.id.type === "Identifier" && decl.init) {
+          localConsts.set(decl.id.name, decl.init as ESTree.Node);
+        }
+      }
+    }
+  }
+
+  const ctx: EvalContext = {
     module: found.module,
     settings,
     callees,
     props,
+    hostHasSpread,
     localToProp,
     propsParam,
+    localConsts,
     cssModules: cssModuleImportsOf(found.module, settings),
     seen: new Set(),
     depth: 0,
   };
 
-  const state: { hostStroke: StrokeLookup; iconPropStroke: StrokeLookup; rootTagName: string | null } = {
-    hostStroke: MISSING,
-    iconPropStroke: MISSING,
-    rootTagName: null,
-  };
+  const returns: ESTree.Node[] = [];
+  collectReturnExpressions(fn.body as ESTree.Node, returns);
 
-  walkComponentBody(fn.body as ESTree.Node, ctx, iconPropName, state);
+  const targetProp = iconPropName ?? "children";
+  let result: JsxTargetMatch = NOT_FOUND;
+  for (const ret of returns) {
+    const hit = findTargetInJsx(ret, targetProp, MISSING, ctx);
+    if (hit.found) result = result.found ? mergeJsxBranches(result, hit) : hit;
+  }
 
-  // Direct prop passed to `<IconStart strokeWidth={...} />` takes precedence over `[&_svg]:stroke-*` on host.
-  const strokeWidth = state.iconPropStroke.kind !== "missing" ? state.iconPropStroke : state.hostStroke;
-  return { strokeWidth, rootTagName: state.rootTagName };
+  return { strokeWidth: result.stroke, rootTagName: result.rootTagName };
 }
