@@ -182,9 +182,12 @@ function matchingIconClassSelectorSpecificity(selector: string, className: strin
   for (const part of selector.split(",")) {
     const trimmed = part.trim();
     if (!trimmed || STATE_PSEUDO.test(trimmed)) continue;
-    const isExact = trimmed === exact;
-    const isDescendantSvg = trimmed.startsWith(exact) && CSS_SVG_TARGET.test(trimmed);
-    if (!isExact && !isDescendantSvg) continue;
+    const withoutSvg = /^svg(?=\.)/i.test(trimmed) ? trimmed.slice(3) : trimmed;
+    if (!withoutSvg.startsWith(exact)) continue;
+    const rest = withoutSvg.slice(exact.length);
+    const isExact = rest === "";
+    const isDescendant = /^[\s>]/.test(rest) && (CSS_SVG_TARGET.test(trimmed) || /(?:[\s>])(?:\*|path)$/i.test(trimmed));
+    if (!isExact && !isDescendant) continue;
     const spec = selectorSpecificity(trimmed);
     if (best === null || spec > best) best = spec;
   }
@@ -373,18 +376,27 @@ function evalStyleExpr(node: ESTree.Node | null | undefined, styleResolver: Styl
       let result: StrokeLookup = MISSING;
       for (const el of expr.elements) {
         if (!el) continue;
-        result = mergeStroke(result, evalStyleExpr((el.type === "SpreadElement" ? el.argument : el) as ESTree.Node, styleResolver));
+        if (el.type === "SpreadElement") {
+          result = DYNAMIC;
+          continue;
+        }
+        result = mergeStroke(result, evalStyleExpr(el as ESTree.Node, styleResolver));
       }
       return result;
     }
     case "CallExpression": {
-      if (styleResolver.usesStylex) {
-        const objs = styleResolver.objectsOf(expr);
+      if (styleResolver.usesStylex && isStylexProps(expr, styleResolver.imports)) {
         let result: StrokeLookup = MISSING;
-        for (const obj of objs) result = mergeStroke(result, evalStyleExpr(obj, styleResolver));
+        for (const arg of expr.arguments) {
+          if (arg.type === "SpreadElement") {
+            result = DYNAMIC;
+            continue;
+          }
+          result = mergeStroke(result, evalStyleExpr(arg as ESTree.Node, styleResolver));
+        }
         return result;
       }
-      return MISSING;
+      return DYNAMIC;
     }
     case "MemberExpression": {
       if (styleResolver.usesStylex) {
@@ -396,10 +408,16 @@ function evalStyleExpr(node: ESTree.Node | null | undefined, styleResolver: Styl
           return first;
         }
       }
-      return MISSING;
+      return DYNAMIC;
     }
-    default:
+    case "Literal":
       return MISSING;
+    case "Identifier":
+      return expr.name === "undefined" ? MISSING : DYNAMIC;
+    case "UnaryExpression":
+      return expr.operator === "void" ? MISSING : DYNAMIC;
+    default:
+      return DYNAMIC;
   }
 }
 

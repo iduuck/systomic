@@ -501,6 +501,26 @@ ruleTester.run("component-icons", rule, {
         <ForwardedIconBtn iconStart={PlusIcon} />
       `,
     },
+    // CSS module `svg.svgIcon { stroke-width: 1.5 }` matches `<PlusIcon className={styles.svgIcon} />`.
+    {
+      filename,
+      options: configOptions,
+      code: `
+        import styles from "./icon-hover.module.css";
+        import { PlusIcon } from "@heroicons/react/16/solid";
+        <Button><PlusIcon size={16} className={styles.svgIcon} /></Button>
+      `,
+    },
+    // Unknown trailing StyleX argument (`stylex.props(styles.icon, externalStyle)`) can override earlier width.
+    {
+      options: configOptions,
+      code: `
+        import * as stylex from "@stylexjs/stylex";
+        import { PlusIcon } from "@heroicons/react/16/solid";
+        const styles = stylex.create({ icon: { strokeWidth: 2 } });
+        <Button><PlusIcon size={16} {...stylex.props(styles.icon, externalStyle)} /></Button>
+      `,
+    },
   ],
   invalid: [
     // Wrong import source.
@@ -771,6 +791,17 @@ ruleTester.run("component-icons", rule, {
         import { PlusIcon } from "@heroicons/react/16/solid";
         const styles = stylex.create({ icon: { strokeWidth: 2 } });
         <Button><PlusIcon size={16} {...stylex.props(styles.icon)} /></Button>
+      `,
+      errors: [{ messageId: "notAllowed" }],
+    },
+    // Static StyleX width AFTER unknown argument still overrides it and is reported.
+    {
+      options: configOptions,
+      code: `
+        import * as stylex from "@stylexjs/stylex";
+        import { PlusIcon } from "@heroicons/react/16/solid";
+        const styles = stylex.create({ icon: { strokeWidth: 2 } });
+        <Button><PlusIcon size={16} {...stylex.props(externalStyle, styles.icon)} /></Button>
       `,
       errors: [{ messageId: "notAllowed" }],
     },
