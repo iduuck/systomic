@@ -458,6 +458,49 @@ ruleTester.run("component-icons", rule, {
         </>
       `,
     },
+    // StyleX `{...stylex.props(...)}` spread with matching `strokeWidth` passes.
+    {
+      options: configOptions,
+      code: `
+        import * as stylex from "@stylexjs/stylex";
+        import { PlusIcon } from "@heroicons/react/16/solid";
+        const styles = stylex.create({ icon: { strokeWidth: 1.5 } });
+        <Button><PlusIcon size={16} {...stylex.props(styles.icon)} /></Button>
+      `,
+    },
+    // CSS module hover-only rule (`.icon:hover { stroke-width: 2 }`) does not override base `strokeWidth={1.5}`.
+    {
+      filename,
+      options: configOptions,
+      code: `
+        import styles from "./icon-hover.module.css";
+        import { PlusIcon } from "@heroicons/react/16/solid";
+        <Button><PlusIcon size={16} strokeWidth={1.5} className={styles.icon} /></Button>
+      `,
+    },
+    // Returned local JSX variable preserves ancestor `[&_svg]:stroke-[1.5]`.
+    {
+      code: `
+        /** @systomic-icons from:@heroicons/react/16/outline strokeWidth=1.5 */
+        function VarReturnBtn({ children }: { children?: unknown }) {
+          const content = <button className="[&_svg]:stroke-[1.5]">{children}</button>;
+          return content;
+        }
+        import { PlusIcon } from "@heroicons/react/16/outline";
+        <VarReturnBtn><PlusIcon /></VarReturnBtn>
+      `,
+    },
+    // Forwarded icon rendered inside a JSX attribute (`<Layout icon={<IconStart strokeWidth={1.5} />} />`) is resolved.
+    {
+      code: `
+        /** @systomic-icons from:@heroicons/react/16/outline strokeWidth=1.5 */
+        function ForwardedIconBtn({ iconStart: IconStart }: { iconStart?: any }) {
+          return <Layout icon={IconStart && <IconStart strokeWidth={1.5} />} />;
+        }
+        import { PlusIcon } from "@heroicons/react/16/outline";
+        <ForwardedIconBtn iconStart={PlusIcon} />
+      `,
+    },
   ],
   invalid: [
     // Wrong import source.
@@ -718,6 +761,17 @@ ruleTester.run("component-icons", rule, {
     {
       options: configOptions,
       code: `import { PlusIcon } from "@heroicons/react/16/solid";\n<Button><PlusIcon size={16} {...iconProps} style={{ strokeWidth: 2 }} /></Button>`,
+      errors: [{ messageId: "notAllowed" }],
+    },
+    // StyleX `{...stylex.props(...)}` spread with disallowed `strokeWidth` is still reported.
+    {
+      options: configOptions,
+      code: `
+        import * as stylex from "@stylexjs/stylex";
+        import { PlusIcon } from "@heroicons/react/16/solid";
+        const styles = stylex.create({ icon: { strokeWidth: 2 } });
+        <Button><PlusIcon size={16} {...stylex.props(styles.icon)} /></Button>
+      `,
       errors: [{ messageId: "notAllowed" }],
     },
   ],

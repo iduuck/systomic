@@ -16,7 +16,7 @@ import {
   resolveImport,
   type ResolveSettings,
 } from "./modules.ts";
-import { DEFAULT_STYLE_ATTRIBUTES, propertyKey, type StyleResolver } from "./styles.ts";
+import { DEFAULT_STYLE_ATTRIBUTES, isStylexProps, propertyKey, type StyleResolver } from "./styles.ts";
 
 export type StrokeLookup = { kind: "missing" } | { kind: "dynamic" } | { kind: "static"; value: string };
 
@@ -172,13 +172,45 @@ function parseCssStrokeValue(value: string): { stroke: StrokeLookup; important: 
   return { stroke: norm !== null ? { kind: "static", value: norm } : MISSING, important };
 }
 
-function extractStrokeWidthFromSheetRules(rules: Sheet["rules"], mode: "icon" | "host", baseOrder = 0): StrokeLookup {
+function cssEscapeClass(name: string): string {
+  return name.replace(/[^\w-]/g, (ch) => `\\${ch}`);
+}
+
+function matchingIconClassSelectorSpecificity(selector: string, className: string): number | null {
+  const exact = `.${cssEscapeClass(className)}`;
+  let best: number | null = null;
+  for (const part of selector.split(",")) {
+    const trimmed = part.trim();
+    if (!trimmed || STATE_PSEUDO.test(trimmed)) continue;
+    const isExact = trimmed === exact;
+    const isDescendantSvg = trimmed.startsWith(exact) && CSS_SVG_TARGET.test(trimmed);
+    if (!isExact && !isDescendantSvg) continue;
+    const spec = selectorSpecificity(trimmed);
+    if (best === null || spec > best) best = spec;
+  }
+  return best;
+}
+
+function extractStrokeWidthFromSheetRules(
+  rules: Sheet["rules"],
+  mode: "icon" | "host",
+  className?: string,
+  baseOrder = 0,
+): StrokeLookup {
   const candidates: CssCandidate[] = [];
   for (const rule of rules) {
     if (rule.conditional) continue;
     const svgSpec = matchingSvgSelectorSpecificity(rule.selector);
     const isSvgSelector = svgSpec !== null;
-    const baseSpec = svgSpec ?? selectorSpecificity(rule.selector);
+
+    let baseSpec: number;
+    if (mode === "icon" && className) {
+      const iconSpec = matchingIconClassSelectorSpecificity(rule.selector, className);
+      if (iconSpec === null) continue;
+      baseSpec = iconSpec;
+    } else {
+      baseSpec = svgSpec ?? selectorSpecificity(rule.selector);
+    }
 
     if (mode === "host" && !isSvgSelector) {
       // Only `@apply [&_svg]:stroke-*` on the host class rule itself counts.
@@ -707,7 +739,7 @@ function evalClassExpr(node: ESTree.Node, ctx: EvalContext, mode: "icon" | "host
       if (cssFile && keyLookup.kind === "static") {
         const sheet = loadSheet(cssFile);
         const rules = sheet?.byClass.get(keyLookup.value);
-        return rules ? extractStrokeWidthFromSheetRules(rules, mode) : MISSING;
+        return rules ? extractStrokeWidthFromSheetRules(rules, mode, keyLookup.value) : MISSING;
       }
 
       const target = resolveIdentifierTarget(objName, ctx);
@@ -756,16 +788,21 @@ export function extractStrokeWidthFromElement(
 ): StrokeLookup {
   let lastSpreadIndex = -1;
   for (let i = opening.attributes.length - 1; i >= 0; i--) {
-    if (opening.attributes[i]!.type === "JSXSpreadAttribute") {
+    const attr = opening.attributes[i]!;
+    if (attr.type === "JSXSpreadAttribute" && !isStylexProps(attr.argument as ESTree.Node, styleResolver.imports)) {
       lastSpreadIndex = i;
       break;
     }
   }
 
   const attrsAfterSpread: ESTree.JSXAttribute[] = [];
+  const stylexSpreadsAfterSpread: ESTree.JSXSpreadAttribute[] = [];
   for (let i = lastSpreadIndex + 1; i < opening.attributes.length; i++) {
     const attr = opening.attributes[i]!;
     if (attr.type === "JSXAttribute") attrsAfterSpread.push(attr);
+    else if (attr.type === "JSXSpreadAttribute" && isStylexProps(attr.argument as ESTree.Node, styleResolver.imports)) {
+      stylexSpreadsAfterSpread.push(attr);
+    }
   }
 
   const mod = currentModule(context);
@@ -784,10 +821,17 @@ export function extractStrokeWidthFromElement(
     depth: 0,
   };
 
-  // 1. Inline style / StyleX (icon mode only)
+  // 1. Inline style / StyleX (icon mode only, including `{...stylex.props(...)}` spreads)
   if (mode === "icon") {
     let fromStyle: StrokeLookup = MISSING;
-    for (const attr of attrsAfterSpread) {
+    for (let i = lastSpreadIndex + 1; i < opening.attributes.length; i++) {
+      const attr = opening.attributes[i]!;
+      if (attr.type === "JSXSpreadAttribute") {
+        if (stylexSpreadsAfterSpread.includes(attr)) {
+          fromStyle = mergeStroke(fromStyle, evalStyleExpr(attr.argument as ESTree.Node, styleResolver));
+        }
+        continue;
+      }
       if (attr.name.type !== "JSXIdentifier" || !styleAttributes.includes(attr.name.name)) continue;
       if (attr.value?.type === "JSXExpressionContainer") {
         fromStyle = mergeStroke(fromStyle, evalStyleExpr(attr.value.expression as ESTree.Node, styleResolver));
@@ -1073,8 +1117,14 @@ function findTargetInJsx(
     // Check if `{...props}` on this element forwards `children` (e.g. `<button {...props} />`)
     const hasPropsSpread = opening.attributes.some((a) => a.type === "JSXSpreadAttribute");
 
-    // Search children for target
+    // Search JSX attribute expressions (e.g. `<Layout icon={<IconStart strokeWidth={1.5} />} />`) and children
     let childResult: JsxTargetMatch = NOT_FOUND;
+    for (const attr of opening.attributes) {
+      if (attr.type !== "JSXAttribute" || attr.value?.type !== "JSXExpressionContainer") continue;
+      if (attr.value.expression.type === "JSXEmptyExpression") continue;
+      const hit = findTargetInJsx(attr.value.expression as ESTree.Node, targetProp, nextInherited, ctx);
+      if (hit.found) childResult = childResult.found ? mergeJsxBranches(childResult, hit) : hit;
+    }
     for (const child of expr.children) {
       let hit: JsxTargetMatch = NOT_FOUND;
       if (child.type === "JSXElement" || child.type === "JSXFragment") {
@@ -1108,6 +1158,14 @@ function findTargetInJsx(
 
   if (isTargetPropRef(expr, targetProp, ctx)) {
     return { found: true, stroke: inheritedStroke, rootTagName: null };
+  }
+
+  // Follow local JSX variable references (`const content = <button className="...">{children}</button>; return content;`)
+  if (expr.type === "Identifier" && ctx.depth < 8) {
+    const localInit = ctx.localConsts.get(expr.name);
+    if (localInit && !ctx.seen.has(localInit)) {
+      return findTargetInJsx(localInit, targetProp, inheritedStroke, childContext(ctx, localInit, ctx.module, true));
+    }
   }
 
   if (expr.type === "ConditionalExpression") {
