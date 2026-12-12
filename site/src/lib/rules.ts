@@ -75,6 +75,26 @@ export const rules: Rule[] = [
     },
   },
   {
+    id: "prefer-component",
+    title: "Prefer component",
+    group: "components",
+    preset: "rule",
+    severity: "error",
+    stylelint: false,
+    fix: null,
+    summary: "Raw HTML elements where the design system has a component that replaces them.",
+    lede: "A raw button next to the design system's Button misses its focus ring, sizes and states. Declare which element a component replaces once, and every raw use is reported.",
+    related: ["component-overrides", "required-parent", "required-parts"],
+    demo: {
+      before: `<button type="submit">
+  Sign up
+</button>`,
+      after: `<Button type="submit">
+  Sign up
+</Button>`,
+    },
+  },
+  {
     id: "required-parent",
     title: "Required parent",
     group: "components",
