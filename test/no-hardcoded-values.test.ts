@@ -16,8 +16,11 @@ ruleTester.run("no-hardcoded-values", rule, {
     `const config = { padding: 12, color: "#fff" };`,
     // Token definitions.
     stylex + `export const colors = stylex.defineVars({ primary: "#2563eb", gap: "12px" });`,
-    // allow / ignore.
+    // allow / ignore / ignoreElements.
     { code: `<div className="h-[1px] bg-[#000]" />`, options: [{ allow: ["h-[1px]", "#000"] }] },
+    { code: `<svg><path fill="#000" stroke="#fff" /><stop stopColor="#123456" /></svg>`, options: [{ allow: ['fill="#000"', 'stroke="*"', "stopColor=*"] }] },
+    { code: `<svg className="w-[18px]" style={{ color: "#fff" }}><path fill="#000" style={{ stroke: "#111" }} /><defs><stop stopColor="#fff" /></defs></svg>`, options: [{ ignoreElements: ["svg"] }] },
+    { code: `<motion.svg className={cn("w-[18px]")}><path fill="#000" /></motion.svg>`, options: [{ ignoreElements: ["*.svg"] }] },
     { code: `<div className="p-[12px]" />`, options: [{ ignore: ["**/*.tsx"] }] },
     { code: `<div className="bg-[#fff]" style={{ color: "#fff" }} />`, options: [{ colors: false }] },
     { code: `<div className="p-[13px]" style={{ padding: 13 }} />`, options: [{ lengths: false }] },
@@ -131,6 +134,19 @@ ruleTester.run("no-hardcoded-values", rule, {
     {
       code: `<svg><circle fill="#ff0000" stroke="currentColor" /></svg>`,
       errors: [{ messageId: "color", data: { found: 'fill="#ff0000"' } }],
+    },
+    // `allow` only skips matching color attributes, not others.
+    {
+      code: `<svg><circle fill="#ff0000" stroke="#00ff00" /></svg>`,
+      options: [{ allow: ['fill="*"'] }],
+      errors: [{ messageId: "color", data: { found: 'stroke="#00ff00"' } }],
+    },
+    // `ignoreElements` only skips matching elements and their descendants; siblings and shared classes still report.
+    {
+      code: `const cls = "p-[12px]"; const x = <><svg className={cls}><path fill="#000" /></svg><div className={cls} /></>;`,
+      options: [{ ignoreElements: ["svg"] }],
+      output: `const cls = "p-3"; const x = <><svg className={cls}><path fill="#000" /></svg><div className={cls} /></>;`,
+      errors: [{ messageId: "lengthOnScale", data: { found: "p-[12px]", px: "12", replacement: "p-3", scale: "spacing" } }],
     },
   ],
 });

@@ -42,10 +42,10 @@ Not reported:
 - Keywords: `currentColor`, `transparent`, `inherit`, `none`.
 - Plain objects that aren't styles (`const config = { padding: 12 }`).
 
-The design system itself has to define raw values somewhere. Exclude it with `ignore`:
+The design system itself has to define raw values somewhere. Exclude files with `ignore`, or JSX subtrees (such as inline `<svg>` illustrations) with `ignoreElements`:
 
 ```jsonc
-"systomic/no-hardcoded-values": ["warn", { "ignore": ["src/design-system/**"], "allow": ["h-[1px]"] }]
+"systomic/no-hardcoded-values": ["warn", { "ignore": ["src/design-system/**"], "ignoreElements": ["svg"], "allow": ["h-[1px]"] }]
 ```
 
 `ignore` globs are relative to the nearest `package.json`, so in a monorepo `src/design-system/**` matches in every package. To exclude a folder in one package only, set the option in an Oxlint `overrides` entry for that package (see [Configuration](https://systomic.dev/configuration#ignoring-files)).
@@ -57,7 +57,8 @@ The design system itself has to define raw values somewhere. Exclude it with `ig
 | `fontSizes` | `{}`, merged over Tailwind's font sizes; its names win for the same value |
 | `extendTailwind` | `true`; `false` drops Tailwind's radius and font size scales and uses only `radii` and `fontSizes` |
 | `lengths` / `colors` | `true` |
-| `allow` | `[]`: classes or values, `*` wildcards |
+| `allow` | `[]`: classes, style declarations, color attributes (`fill="*"`), or raw values; `*` wildcards |
+| `ignoreElements` | `[]`: JSX element names (and their descendants) to skip, e.g. `["svg"]`; `*` wildcards |
 | `ignore` | `[]`: file globs relative to the nearest `package.json`; see [monorepos](https://systomic.dev/configuration#ignoring-files) |
 | `attributes`, `callees`, `styleAttributes` | see [styling](../styling.md) |
 

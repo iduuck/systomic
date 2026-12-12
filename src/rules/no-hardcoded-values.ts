@@ -18,8 +18,10 @@ interface Options extends ClassOptions, StyleOptions {
   lengths?: boolean;
   /** Report colors. Default `true`. */
   colors?: boolean;
-  /** Classes or values that are fine, for example `["h-[1px]", "#000"]`. `*` works as a wildcard. */
+  /** Classes or values that are fine, for example `["h-[1px]", "#000", 'fill="*"']`. `*` works as a wildcard. */
   allow?: string[];
+  /** JSX elements (and their descendants) where hardcoded values are fine, for example `["svg"]`. `*` works as a wildcard. */
+  ignoreElements?: string[];
   /** Files where hardcoded values are fine (globs relative to the package root), for example the design system itself. */
   ignore?: string[];
 }
@@ -80,6 +82,17 @@ function globToRegExp(glob: string): RegExp {
   return new RegExp(`^${glob.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`);
 }
 
+function jsxName(name: ESTree.JSXElementName): string {
+  switch (name.type) {
+    case "JSXIdentifier":
+      return name.name;
+    case "JSXNamespacedName":
+      return `${name.namespace.name}:${name.name.name}`;
+    case "JSXMemberExpression":
+      return `${jsxName(name.object as ESTree.JSXElementName)}.${name.property.name}`;
+  }
+}
+
 const stepName = (steps: number) => String(steps);
 
 /** Scale entries for value lookup: configured names first, so they win over Tailwind's names for the same value. */
@@ -113,6 +126,7 @@ export default defineRule({
           lengths: { type: "boolean" },
           colors: { type: "boolean" },
           allow: { type: "array", items: { type: "string" } },
+          ignoreElements: { type: "array", items: { type: "string" } },
           ignore: { type: "array", items: { type: "string" } },
           attributes: { type: "array", items: { type: "string" } },
           callees: { type: "array", items: { type: "string" } },
@@ -133,6 +147,17 @@ export default defineRule({
     const checkColors = options.colors ?? true;
     const allow = (options.allow ?? []).map(globToRegExp);
     const allowed = (...candidates: string[]) => candidates.some((candidate) => allow.some((pattern) => pattern.test(candidate)));
+    const ignoreElements = (options.ignoreElements ?? []).map(globToRegExp);
+    const inIgnoredElement = (node: ESTree.Node): boolean => {
+      if (ignoreElements.length === 0) return false;
+      for (let current: ESTree.Node | null | undefined = node; current; current = current.parent as ESTree.Node | undefined) {
+        if (current.type === "JSXElement") {
+          const name = jsxName(current.openingElement.name);
+          if (ignoreElements.some((pattern) => pattern.test(name))) return true;
+        }
+      }
+      return false;
+    };
     const styleAttributes = options.styleAttributes ?? DEFAULT_STYLE_ATTRIBUTES;
     const styles = new StyleResolver(context.sourceCode.ast as unknown as ESTree.Program);
 
@@ -225,8 +250,12 @@ export default defineRule({
     }
 
     return {
-      ...classes,
+      CallExpression(node: ESTree.CallExpression) {
+        if (inIgnoredElement(node)) return;
+        classes.CallExpression(node);
+      },
       Property(node: ESTree.ObjectProperty) {
+        if (inIgnoredElement(node)) return;
         const key = propertyKey(node);
         // Pseudo / media blocks and StyleX `default:` branches are checked through their declaration.
         if (!key || key === "default" || /^[:@]/.test(key)) return;
@@ -240,12 +269,14 @@ export default defineRule({
         checkLeaves(toCamelCase(key), node.value);
       },
       JSXAttribute(node: ESTree.JSXAttribute) {
+        if (inIgnoredElement(node)) return;
         classes.JSXAttribute(node);
         if (!checkColors || node.name.type !== "JSXIdentifier" || !COLOR_ATTRIBUTES.has(node.name.name)) return;
         const value = node.value;
         if (value?.type !== "Literal" || typeof value.value !== "string") return;
-        if (!COLOR.test(value.value) || allowed(value.value)) return;
-        context.report({ messageId: "color", data: { found: `${node.name.name}="${value.value}"` }, node: value });
+        const found = `${node.name.name}="${value.value}"`;
+        if (!COLOR.test(value.value) || allowed(value.value, found)) return;
+        context.report({ messageId: "color", data: { found }, node: value });
       },
     };
   },
