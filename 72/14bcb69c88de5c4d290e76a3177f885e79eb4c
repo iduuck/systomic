@@ -1,0 +1,21 @@
+src/stylelint/index.ts
+  s_b27f4838ede7db::t_d9d2ce28cc6b10 883
+test/stylelint.test.ts
+  s_b27f4838ede7db::t_6d1d9c30504fd5 403,428
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7214bcb69c88de5c4d290e76a3177f885e79eb4c",
+  "prompts": {},
+  "sessions": {
+    "s_b27f4838ede7db": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "71e65b96-c15e-4c93-aa4d-e61cb5ae06f4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

@@ -1,0 +1,45 @@
+src/rules/hit-slop.ts
+  s_9bd110c4ba0cdb::t_3fde000e9455a8 1-198
+src/utils/hit-slop.ts
+  s_9bd110c4ba0cdb::t_776024a8e871d4 1-215
+README.md
+  s_9bd110c4ba0cdb::t_a7d6efa280eb0f 50
+configs/recommended.json
+  s_9bd110c4ba0cdb::t_fb3351649061a3 13
+configs/stylelint.mjs
+  s_9bd110c4ba0cdb::t_3648a7cc2fa9b4 14
+docs/rules/hit-slop.md
+  s_9bd110c4ba0cdb::t_189ad7cb2535aa 1-48
+examples/src/rules/hit-slop/invalid.css
+  s_9bd110c4ba0cdb::t_7fb846ea176742 1-6
+examples/src/rules/hit-slop/invalid.tsx
+  s_9bd110c4ba0cdb::t_1f765ef31d49c1 1-24
+examples/src/rules/hit-slop/valid.css
+  s_9bd110c4ba0cdb::t_305e1e1ddef5f9 1-11
+examples/src/rules/hit-slop/valid.tsx
+  s_9bd110c4ba0cdb::t_4fd314b67bfb24 1-30
+src/index.ts
+  s_9bd110c4ba0cdb::t_797742b06122d3 8,28
+src/stylelint/index.ts
+  s_9bd110c4ba0cdb::t_c1c9dd676da7da 29-40,482-566,575
+test/hit-slop.test.ts
+  s_9bd110c4ba0cdb::t_3328e2c0972663 1-76
+test/stylelint.test.ts
+  s_9bd110c4ba0cdb::t_0963200c5f43fc 174-193
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b114ce3871f7d866dd4c24b771d684863af1f4ff",
+  "prompts": {},
+  "sessions": {
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

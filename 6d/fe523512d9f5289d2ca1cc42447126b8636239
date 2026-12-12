@@ -1,0 +1,24 @@
+src/rules/hit-slop.ts
+  s_6f18a302cda35b::t_9bdfccc9f011b5 178
+  s_6f18a302cda35b::t_b54f948446abd5 156-173,176-177,179
+test/hit-slop.test.ts
+  s_6f18a302cda35b::t_dc585a761c68e0 34,97-101
+docs/rules/hit-slop.md
+  s_6f18a302cda35b::t_c6aa2bd9343e9a 31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6dfe523512d9f5289d2ca1cc42447126b8636239",
+  "prompts": {},
+  "sessions": {
+    "s_6f18a302cda35b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6d60daea-d764-4fad-84f8-0b6a113d3de3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

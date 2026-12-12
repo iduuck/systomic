@@ -1,0 +1,26 @@
+src/rules/no-hardcoded-values.ts
+  s_f4569d00a4137b::t_931dea0454cc0a 87-88
+  s_f4569d00a4137b::t_8404369b34314c 11,13,15-16,85-86,89-92,113,130-132,157,161
+test/no-hardcoded-values.test.ts
+  s_f4569d00a4137b::t_8fd3783fde08d8 54-84
+.changeset/no-hardcoded-values-scale-precedence.md
+  s_f4569d00a4137b::t_931dea0454cc0a 1-5
+docs/rules/no-hardcoded-values.md
+  s_f4569d00a4137b::t_931dea0454cc0a 32-37,54-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "efaee292c34224a3efb83f7015cc544289ef4029",
+  "prompts": {},
+  "sessions": {
+    "s_f4569d00a4137b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "617be03e-3abe-47e4-95b7-f575ad971c4a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

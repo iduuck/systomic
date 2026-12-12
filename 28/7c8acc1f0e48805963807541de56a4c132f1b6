@@ -1,0 +1,244 @@
+site/src/components/Search.astro
+  s_f369162ac41443::t_3a4a0d15156c12 7
+test/fixtures/src/design-system/components/card.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 1
+examples/src/rules/no-hardcoded-values/invalid.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 5,7,15,17,20
+site/package.json
+  s_f369162ac41443::t_3a4a0d15156c12 2
+src/rules/concentric-radius.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 111
+docs/rules/component-overrides.md
+  s_f369162ac41443::t_7e8cda42c5ae1a 1,13-15,25,52
+src/rules/hit-slop.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 73
+docs/rules/hit-slop.md
+  s_f369162ac41443::t_7e8cda42c5ae1a 1
+src/rules/no-conditional-overlay.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 21,114
+src/utils/packages.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 6
+src/rules/animated-icon-swap.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 62
+examples/src/rules/hit-slop/invalid.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 5,14,21
+examples/src/rules/input-font-size/invalid.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 4,6
+examples/src/rules/max-blur/invalid.css
+  s_f369162ac41443::t_7e8cda42c5ae1a 2
+site/src/components/Logo.astro
+  s_f369162ac41443::t_3a4a0d15156c12 2
+examples/src/rules/dropdown-scroll-padding/invalid.css
+  s_f369162ac41443::t_7e8cda42c5ae1a 1
+site/src/lib/markdown.ts
+  s_f369162ac41443::t_3a4a0d15156c12 17,91,102,145,148,152,196
+docs/rules/tabular-nums.md
+  s_f369162ac41443::t_7e8cda42c5ae1a 1
+examples/src/rules/required-parts/invalid.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 5
+docs/rules/prefer-temporal-over-libraries.md
+  s_f369162ac41443::t_7e8cda42c5ae1a 1
+src/rules/input-font-size.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 73
+examples/src/rules/hit-slop/invalid.css
+  s_f369162ac41443::t_7e8cda42c5ae1a 1
+examples/src/rules/focus-visible/invalid.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 5,13
+test/fixtures/src/design-system/components/confirm.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 4
+test/fixtures/src/design-system/components/surface.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 2-3
+docs/rules/enforce-skeleton.md
+  s_f369162ac41443::t_7e8cda42c5ae1a 1
+src/rules/animation-duration.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 55
+src/suggestions/prefer-dvh.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 33
+examples/src/rules/concentric-radius/invalid.css
+  s_f369162ac41443::t_7e8cda42c5ae1a 7
+docs/rules/focus-visible.md
+  s_f369162ac41443::t_7e8cda42c5ae1a 1
+examples/src/rules/component-overrides/invalid.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 6,8
+examples/src/rules/origin-aware-scale/invalid.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 6
+docs/rules/animated-icon-swap.md
+  s_f369162ac41443::t_7e8cda42c5ae1a 1
+configs/stylelint.mjs
+  s_f369162ac41443::t_7e8cda42c5ae1a 2,8-14,16-17
+docs/rules/input-font-size.md
+  s_f369162ac41443::t_7e8cda42c5ae1a 1
+examples/src/rules/animation-duration/invalid.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 7,15,18,22,26
+src/rules/enforce-skeleton.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 110
+src/rules/origin-aware-scale.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 124
+src/rules/required-parts.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 14,100,136
+src/utils/annotations.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 6-8,13,17
+docs/rules/prefer-dvh.md
+  s_f369162ac41443::t_7e8cda42c5ae1a 1
+examples/src/rules/concentric-radius/invalid.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 6,16,28
+src/utils/class-groups.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 2,36,50,70
+src/utils/components.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 11,22,34
+docs/rules/prefer-temporal.md
+  s_f369162ac41443::t_7e8cda42c5ae1a 1,38
+examples/src/rules/dropdown-scroll-padding/invalid.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 6,16
+examples/src/rules/origin-aware-scale/invalid.css
+  s_f369162ac41443::t_7e8cda42c5ae1a 5
+examples/src/rules/prefer-temporal-over-libraries/invalid.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 1,3
+scripts/check-examples.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 5-7,28,65,105,110
+src/rules/prefer-temporal-over-libraries.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 49
+src/stylelint/index.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 45,56,58,126,129,131,171,174,176,244,247,249,290,293,295,358,361,363,409,412,414,481,484,486,566,569,571,630,633,635,696
+test/required-parts.test.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 50,81
+site/src/components/demos/AnimatedIconSwap.astro
+  s_f369162ac41443::t_3a4a0d15156c12 13,27
+src/rules/prefer-temporal.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 35
+examples/src/rules/input-font-size/invalid.css
+  s_f369162ac41443::t_7e8cda42c5ae1a 2
+examples/src/rules/enforce-skeleton/invalid.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 11,19,26
+docs/rules/no-hardcoded-values.md
+  s_f369162ac41443::t_7e8cda42c5ae1a 1,42
+src/suggestions/max-blur.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 31
+docs/rules/origin-aware-scale.md
+  s_f369162ac41443::t_7e8cda42c5ae1a 1
+test/stylelint.test.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 20,23,36,40,45,57-59,79-80,84,97-100,105,119-122,128,133,145-148,153,168-170,175,188-190,195,203,215,227-228,232,234
+site/src/lib/agent-prompt.ts
+  s_f369162ac41443::t_3a4a0d15156c12 10,23-25,30-32,35
+configs/suggestions.json
+  s_f369162ac41443::t_7e8cda42c5ae1a 4-5
+examples/src/rules/interactive-cursor/invalid.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 3,13
+configs/recommended.json
+  s_f369162ac41443::t_7e8cda42c5ae1a 4-20
+examples/src/rules/prefer-temporal/invalid.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 1,3,5,7
+src/rules/no-hardcoded-values.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 87
+site/src/components/LogoMark.astro
+  s_f369162ac41443::t_3a4a0d15156c12 2
+site/src/components/Sidebar.astro
+  s_f369162ac41443::t_3a4a0d15156c12 12,14,47
+package.json
+  s_f369162ac41443::t_7e8cda42c5ae1a 2
+docs/rules/concentric-radius.md
+  s_f369162ac41443::t_7e8cda42c5ae1a 1
+src/rules/focus-visible.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 36
+docs/styling.md
+  s_f369162ac41443::t_7e8cda42c5ae1a 10,32,45,50-53
+examples/src/design-system/button.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 2-3
+examples/src/rules/prefer-dvh/invalid.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 4,6
+examples/src/rules/max-blur/invalid.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 4,11
+src/rules/interactive-cursor.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 52
+examples/.oxlintrc.json
+  s_f369162ac41443::t_7e8cda42c5ae1a 7,11,15
+test/fixtures/src/design-system/components/badge.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 1
+examples/src/rules/no-conditional-overlay/invalid.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 6,8
+test/component-overrides.test.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 13,37,45,85,122
+site/src/layouts/DocsLayout.astro
+  s_f369162ac41443::t_3a4a0d15156c12 21,36,43,61,63
+examples/src/design-system/accordion.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 3
+examples/src/rules/animated-icon-swap/invalid.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 7,16
+docs/rules/interactive-cursor.md
+  s_f369162ac41443::t_7e8cda42c5ae1a 1,12-13,55
+src/utils/css.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 12
+docs/rules/required-parts.md
+  s_f369162ac41443::t_7e8cda42c5ae1a 1,23,27,32,39
+test/fixtures/src/design-system/components/button.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 6-8
+site/src/lib/remark-rule-docs.mjs
+  s_f369162ac41443::t_3a4a0d15156c12 23
+site/src/pages/annotations.md
+  s_f369162ac41443::t_3a4a0d15156c12 7,13-15,31,37,41,45,50
+site/src/pages/configuration.md
+  s_f369162ac41443::t_3a4a0d15156c12 4,12,14,39-41,55-56,67,69
+site/src/pages/index.astro
+  s_f369162ac41443::t_3a4a0d15156c12 16,20,37
+docs/rules/animation-duration.md
+  s_f369162ac41443::t_7e8cda42c5ae1a 1,53
+docs/rules/max-blur.md
+  s_f369162ac41443::t_7e8cda42c5ae1a 1
+site/src/pages/installation.md
+  s_f369162ac41443::t_3a4a0d15156c12 4,10,29-30,44,56
+site/src/pages/rules/[id].astro
+  s_f369162ac41443::t_3a4a0d15156c12 31,126-128
+src/rules/component-overrides.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 38,40,68
+examples/src/rules/prefer-dvh/invalid.css
+  s_f369162ac41443::t_7e8cda42c5ae1a 2
+src/rules/tabular-nums.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 39,71
+docs/rules/dropdown-scroll-padding.md
+  s_f369162ac41443::t_7e8cda42c5ae1a 1
+src/utils/classes.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 166
+test/stylesheets.test.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 7,12
+examples/src/rules/focus-visible/invalid.css
+  s_f369162ac41443::t_7e8cda42c5ae1a 1
+examples/src/rules/animation-duration/invalid.css
+  s_f369162ac41443::t_7e8cda42c5ae1a 2,6
+examples/src/rules/tabular-nums/invalid.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 5,7
+README.md
+  s_f369162ac41443::t_e5cbeba2d2bd9c 2
+  s_f369162ac41443::t_7e8cda42c5ae1a 5,9,16,19,26,38,42,71,87
+docs/rules/no-conditional-overlay.md
+  s_f369162ac41443::t_7e8cda42c5ae1a 1,32,35
+src/index.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 23
+src/rules/dropdown-scroll-padding.ts
+  s_f369162ac41443::t_7e8cda42c5ae1a 47
+test/fixtures/src/design-system/components/tabs.tsx
+  s_f369162ac41443::t_7e8cda42c5ae1a 3
+test/fixtures/node_modules/@acme/published/dist/index.d.ts
+  s_f369162ac41443::t_d06e3a37bc2ec5 1
+test/fixtures/node_modules/@acme/source-ui/src/chip.tsx
+  s_f369162ac41443::t_d516b2f43adf76 1
+test/fixtures/node_modules/@acme/ui/dist/components/button.d.ts
+  s_f369162ac41443::t_a2655d2ba0cb58 2
+test/fixtures/node_modules/legacy-ui/index.d.ts
+  s_f369162ac41443::t_e9fcacf21ec7cc 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "287c8acc1f0e48805963807541de56a4c132f1b6",
+  "prompts": {},
+  "sessions": {
+    "s_f369162ac41443": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b30e1ee5-bc1a-4c94-a9b8-5636c2610885",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

@@ -1,0 +1,52 @@
+test/fixtures/src/app/overlays/dialog.tsx
+  s_2b9b610cde48e0::t_956dce57586484 1-13
+src/rules/no-conditional-overlay.ts
+  s_2b9b610cde48e0::t_0476df4b62ead5 4,7,16-17,22-28,57-102,104-121,271-272,275-279,281-284,288-291,293-298,300-301,305,307-317,324-325,362,364-366,369-372,376-377,380,382,389,393-397,402
+  s_9bd110c4ba0cdb::t_5e546f70bee4ad 103,387
+  s_2b9b610cde48e0::t_e90a99f26dc071 122-136,138-166,168-194,280,292,299,302-304,306,318-323,326-332,334-361,363,367-368,373-375,378-379,381,383-386,388,446,467,476
+  s_2b9b610cde48e0::t_d10ed745f44c79 285-287
+test/no-conditional-overlay.test.ts
+  s_2b9b610cde48e0::t_38b5d07c8377a7 28-32,35-40,46,106-127,154-166,168
+  s_2b9b610cde48e0::t_ebedc249143116 41-44,131-152
+  s_2b9b610cde48e0::t_0476df4b62ead5 45
+  s_2b9b610cde48e0::t_0af10d74d263d6 167
+  s_2b9b610cde48e0::t_afab536a4a4165 33-34,128-130,153
+test/fixtures/src/app/overlays/pumps-dialog.tsx
+  s_2b9b610cde48e0::t_956dce57586484 1-13
+test/fixtures/src/app/overlays/memo-details.tsx
+  s_2b9b610cde48e0::t_ebedc249143116 1-12
+test/fixtures/src/app/overlays/pump-details.tsx
+  s_2b9b610cde48e0::t_956dce57586484 1-10
+test/fixtures/src/app/overlays/hover-card.tsx
+  s_2b9b610cde48e0::t_956dce57586484 1-4
+docs/rules/no-conditional-overlay.md
+  s_2b9b610cde48e0::t_bdea1d8f7e4ba9 28,32-36,43-50,55
+test/fixtures/src/app/overlays/index.ts
+  s_2b9b610cde48e0::t_956dce57586484 1-2
+.changeset/no-conditional-overlay-origin.md
+  s_2b9b610cde48e0::t_bdea1d8f7e4ba9 1-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5948bf6e451ffc6e16829a233368ff2b152f35e9",
+  "prompts": {},
+  "sessions": {
+    "s_2b9b610cde48e0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a8234efb-bc1d-4e20-b819-1f623a576585",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    },
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

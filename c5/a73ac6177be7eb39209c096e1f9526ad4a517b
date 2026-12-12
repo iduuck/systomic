@@ -1,0 +1,26 @@
+site/src/components/RuleTraits.astro
+  s_afc7493a5de871::t_459a97a92debdd 1-155
+site/src/lib/badges.ts
+  s_afc7493a5de871::t_4146d3111cf84b 6-7
+  s_afc7493a5de871::t_4c0e77917b5477 1-5,8-36
+site/src/components/RuleGrid.astro
+  s_afc7493a5de871::t_3fa0975fffdc87 2,25,95
+site/src/components/Badge.astro
+  s_afc7493a5de871::t_4c0e77917b5477 5,7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c5a73ac6177be7eb39209c096e1f9526ad4a517b",
+  "prompts": {},
+  "sessions": {
+    "s_afc7493a5de871": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3da923de-d06b-4c52-9b06-9c0a83a37d12",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

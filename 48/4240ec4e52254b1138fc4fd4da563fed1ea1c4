@@ -1,0 +1,31 @@
+src/stylelint/index.ts
+  s_b27f4838ede7db::t_1b4febfa932554 862-864
+  s_b27f4838ede7db::t_e00ea650c11103 46,860-861
+src/utils/keyframes.ts
+  s_b27f4838ede7db::t_e5c0b3954b05a7 1,11-12,15-16,19-21,25,27-29,39-46,53-54,57,61-72,75-76,78
+test/stylelint.test.ts
+  s_b27f4838ede7db::t_1b4febfa932554 393-394,409-410,427-428
+src/suggestions/prefer-transition.ts
+  s_b27f4838ede7db::t_e00ea650c11103 4-5,107-136,178,185,191
+test/prefer-transition.test.ts
+  s_b27f4838ede7db::t_1b4febfa932554 31-34,84-87
+  s_b27f4838ede7db::t_9a53200b2ffa11 88
+docs/rules/prefer-transition.md
+  s_b27f4838ede7db::t_9f163b52853d74 27,29,35,52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "484240ec4e52254b1138fc4fd4da563fed1ea1c4",
+  "prompts": {},
+  "sessions": {
+    "s_b27f4838ede7db": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "71e65b96-c15e-4c93-aa4d-e61cb5ae06f4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

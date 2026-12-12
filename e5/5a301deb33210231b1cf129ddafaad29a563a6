@@ -1,0 +1,19 @@
+site/src/pages/configuration.md
+  s_7a82fc788dabe2::t_8eaed8ba2879d3 103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e55a301deb33210231b1cf129ddafaad29a563a6",
+  "prompts": {},
+  "sessions": {
+    "s_7a82fc788dabe2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "583ac507-50f5-48ca-ad43-7a352426bdf5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

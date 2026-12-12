@@ -1,0 +1,23 @@
+test/animated-icon-swap.test.ts
+  s_9bd110c4ba0cdb::t_18915761273bdf 1-52
+src/rules/animated-icon-swap.ts
+  s_9bd110c4ba0cdb::t_b23b21e29534b4 1-148
+src/index.ts
+  s_9bd110c4ba0cdb::t_8555b35aeb6f20 2,8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2051f97e85933591ec1a08a8ab428e775e999011",
+  "prompts": {},
+  "sessions": {
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

@@ -1,0 +1,36 @@
+src/utils/keyframes.ts
+  s_b27f4838ede7db::t_755e42658610a4 17-25,72-96,98-99
+test/prefer-transition.test.ts
+  s_b27f4838ede7db::t_d44e120378a23e 65
+  s_b27f4838ede7db::t_0ab207da860b43 8-14,62-64,66-76
+test/stylelint.test.ts
+  s_b27f4838ede7db::t_8f1e5a62dfbe06 404-405,431-432
+  s_b27f4838ede7db::t_0ab207da860b43 441-444
+src/stylelint/index.ts
+  s_b27f4838ede7db::t_afae8eb8cddb35 924
+  s_b27f4838ede7db::t_d69ec4068085bc 861-889,896-898,910,920,923,925
+src/suggestions/prefer-transition.ts
+  s_b27f4838ede7db::t_4cdbcd6becc500 103-108,115-119,124-135,137-179,185,189-190,197,202-206,208-212,214-215,271-272,275
+src/utils/classes.ts
+  s_b27f4838ede7db::t_06dbf5b316b592 380-381,386,388-392
+.changeset/prefer-transition-greptile.md
+  s_b27f4838ede7db::t_b5c053009adf21 1-5
+docs/rules/prefer-transition.md
+  s_b27f4838ede7db::t_c90d7c2439a054 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d2a2a4c5fbc7fdfb0c5055cf75b12f3c2c2dd9db",
+  "prompts": {},
+  "sessions": {
+    "s_b27f4838ede7db": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "71e65b96-c15e-4c93-aa4d-e61cb5ae06f4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

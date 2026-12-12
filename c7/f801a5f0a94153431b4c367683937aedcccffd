@@ -1,0 +1,19 @@
+wrangler.jsonc
+  s_f4ab439331f73b::t_0efc6cbfe2f9af 10-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c7f801a5f0a94153431b4c367683937aedcccffd",
+  "prompts": {},
+  "sessions": {
+    "s_f4ab439331f73b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "96443ca5-449d-432c-a833-1de56dc67ec6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

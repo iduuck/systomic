@@ -1,0 +1,55 @@
+README.md
+  s_9bd110c4ba0cdb::t_f57a7eecb1f1d5 27-29,32,34-35,37,39-47,49,51-53,55,57,59,65,67-68
+docs/rules/animated-icon-swap.md
+  s_9bd110c4ba0cdb::t_61cede5d467294 1-17
+docs/rules/component-overrides.md
+  s_9bd110c4ba0cdb::t_fcf7c44d82b18a 1-65
+docs/rules/focus-visible.md
+  s_9bd110c4ba0cdb::t_b372b732ac44fe 1-25
+docs/rules/input-font-size.md
+  s_9bd110c4ba0cdb::t_d98de7c453c043 1-36
+docs/rules/no-conditional-overlay.md
+  s_9bd110c4ba0cdb::t_5de54ca563a3b8 1-45
+docs/rules/origin-aware-scale.md
+  s_9bd110c4ba0cdb::t_f867d71d793ff3 1-47
+docs/rules/prefer-dvh.md
+  s_9bd110c4ba0cdb::t_9b48dccdda4d5d 1-27
+docs/rules/tabular-nums.md
+  s_9bd110c4ba0cdb::t_b9ac6dcb14ddac 1-38
+docs/styling.md
+  s_9bd110c4ba0cdb::t_9526ad6e9c6ab0 1-53
+src/rules/animated-icon-swap.ts
+  s_9bd110c4ba0cdb::t_7e1ba13f58fdab 62
+src/rules/component-overrides.ts
+  s_9bd110c4ba0cdb::t_eb4518bf64342a 38
+src/rules/focus-visible.ts
+  s_9bd110c4ba0cdb::t_ff547080ebbd6f 36
+src/rules/input-font-size.ts
+  s_9bd110c4ba0cdb::t_0cf3c4ad52bfdd 73
+src/rules/no-conditional-overlay.ts
+  s_9bd110c4ba0cdb::t_672f49259848f6 114
+src/rules/origin-aware-scale.ts
+  s_9bd110c4ba0cdb::t_fe1605ce5b961a 124
+src/rules/tabular-nums.ts
+  s_9bd110c4ba0cdb::t_1bc05ac839374e 39
+src/stylelint/index.ts
+  s_9bd110c4ba0cdb::t_eeeef6c6f99a35 90,135,208,254
+src/suggestions/prefer-dvh.ts
+  s_9bd110c4ba0cdb::t_39b3881dfd2f40 33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0271ed78616dfc278413f6b6afed723d2b9ef4e8",
+  "prompts": {},
+  "sessions": {
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

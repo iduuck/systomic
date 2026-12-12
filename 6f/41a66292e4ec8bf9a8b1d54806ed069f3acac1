@@ -1,0 +1,19 @@
+README.md
+  s_9bd110c4ba0cdb::t_22f286970a6e96 5,9-10,12-106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6f41a66292e4ec8bf9a8b1d54806ed069f3acac1",
+  "prompts": {},
+  "sessions": {
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

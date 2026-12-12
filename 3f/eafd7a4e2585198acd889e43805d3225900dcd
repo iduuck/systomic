@@ -1,0 +1,52 @@
+src/rules/concentric-radius.ts
+  s_9bd110c4ba0cdb::t_9575da5a975d8e 1-214
+  s_9bd110c4ba0cdb::t_a2e45ebd8215e6 215-216
+test/concentric-radius.test.ts
+  s_9bd110c4ba0cdb::t_47e7f4ccda819b 1-76
+  s_9bd110c4ba0cdb::t_d96d89614c1eb5 77
+src/utils/radius.ts
+  s_9bd110c4ba0cdb::t_0115203e331423 1-210,213-223
+  s_9bd110c4ba0cdb::t_ba6f48199e1d7c 211-212
+README.md
+  s_9bd110c4ba0cdb::t_15f6a3a1815c6f 48
+configs/recommended.json
+  s_9bd110c4ba0cdb::t_873156a12a9c02 11
+configs/stylelint.mjs
+  s_9bd110c4ba0cdb::t_220ab904b14bc1 13
+docs/rules/concentric-radius.md
+  s_9bd110c4ba0cdb::t_cd295887015ca5 1-55
+examples/src/rules/concentric-radius/invalid.css
+  s_9bd110c4ba0cdb::t_bb72dd2d6b3161 1-9
+examples/src/rules/concentric-radius/invalid.tsx
+  s_9bd110c4ba0cdb::t_56ca2bdad3bc68 1-32
+examples/src/rules/concentric-radius/valid.css
+  s_9bd110c4ba0cdb::t_1bf9dc4743836d 1-8
+examples/src/rules/concentric-radius/valid.tsx
+  s_9bd110c4ba0cdb::t_f05114bfe10eac 1-39
+src/index.ts
+  s_9bd110c4ba0cdb::t_25fc905000cf85 4,24
+src/rules/no-hardcoded-values.ts
+  s_9bd110c4ba0cdb::t_8ec613363198be 4
+src/stylelint/index.ts
+  s_9bd110c4ba0cdb::t_abcb9aff4a39a2 1,4,17-28,398-469,477
+src/utils/css.ts
+  s_9bd110c4ba0cdb::t_d2fefe984f0184 57,67
+test/stylelint.test.ts
+  s_9bd110c4ba0cdb::t_28c75db4001636 152-173
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3feafd7a4e2585198acd889e43805d3225900dcd",
+  "prompts": {},
+  "sessions": {
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

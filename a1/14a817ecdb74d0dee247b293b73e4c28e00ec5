@@ -1,0 +1,49 @@
+src/stylelint/index.ts
+  s_5619a2813fca68::t_c6b46a842d994b 507,511-518,526,548
+test/hit-slop.test.ts
+  s_5619a2813fca68::t_c6b46a842d994b 100
+  s_5619a2813fca68::t_55b024b5420ad8 24-26,95-99,101-106
+docs/styling.md
+  s_5619a2813fca68::t_207310d15afcaf 39
+test/fixtures/src/styles/hit-area.css
+  s_5619a2813fca68::t_55b024b5420ad8 1-38
+test/stylelint.test.ts
+  s_5619a2813fca68::t_55b024b5420ad8 205-213
+docs/rules/hit-slop.md
+  s_5619a2813fca68::t_7968b659b701c4 25,34-62,77
+src/rules/hit-slop.ts
+  s_5619a2813fca68::t_91edd26fcfc12c 130
+  s_5619a2813fca68::t_0bede0953949c4 3,27-28,95,111,116-129,131-133,152-153
+src/utils/css.ts
+  s_5619a2813fca68::t_387eddee1fd5ff 179-195,201-202,341
+  s_5619a2813fca68::t_d3cc4f91b9b9d3 41-42,85-109,115-119
+  s_5619a2813fca68::t_02c20f2932db99 58-63,66-67
+.changeset/hit-slop-hit-area-classes.md
+  s_5619a2813fca68::t_7968b659b701c4 1-5
+test/fixtures/src/app/tap-target.css
+  s_5619a2813fca68::t_55b024b5420ad8 1-12
+  s_5619a2813fca68::t_91edd26fcfc12c 13-15
+src/utils/hit-slop.ts
+  s_5619a2813fca68::t_02c20f2932db99 73-87,99-100
+test/stylesheets.test.ts
+  s_5619a2813fca68::t_55b024b5420ad8 3,73-83,86-91,94-110
+  s_5619a2813fca68::t_928cdf25261e85 111
+  s_5619a2813fca68::t_cd89cb22a3d062 92-93
+  s_5619a2813fca68::t_91edd26fcfc12c 84-85
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a114a817ecdb74d0dee247b293b73e4c28e00ec5",
+  "prompts": {},
+  "sessions": {
+    "s_5619a2813fca68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "48317a37-752e-4125-9e6d-bf1f61fbf28b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}

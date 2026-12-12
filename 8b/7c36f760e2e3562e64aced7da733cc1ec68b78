@@ -1,0 +1,29 @@
+README.md
+  s_9bd110c4ba0cdb::t_4778cda33cf345 61
+configs/stylelint.mjs
+  s_9bd110c4ba0cdb::t_826fbbf60e174e 15
+configs/suggestions.json
+  s_9bd110c4ba0cdb::t_15636f2de881a4 4
+docs/rules/max-blur.md
+  s_9bd110c4ba0cdb::t_57e0bbfc6edf5b 7
+src/index.ts
+  s_9bd110c4ba0cdb::t_6e81937e928888 10
+test/max-blur.test.ts
+  s_9bd110c4ba0cdb::t_09ac863205d56d 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8b7c36f760e2e3562e64aced7da733cc1ec68b78",
+  "prompts": {},
+  "sessions": {
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

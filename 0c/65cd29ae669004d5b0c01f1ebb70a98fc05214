@@ -1,0 +1,19 @@
+site/src/components/LogoMark.astro
+  s_3f067936da09db::t_1c78c2ddb81787 11-20,25-33,38-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0c65cd29ae669004d5b0c01f1ebb70a98fc05214",
+  "prompts": {},
+  "sessions": {
+    "s_3f067936da09db": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9f389dbc-5fb1-474a-a187-99f86a70b46b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

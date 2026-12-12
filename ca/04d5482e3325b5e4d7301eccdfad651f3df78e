@@ -1,0 +1,22 @@
+site/src/lib/brand-logos.ts
+  s_afc7493a5de871::t_71cb0955ac6ad0 1-11
+site/src/pages/index.astro
+  s_afc7493a5de871::t_bd9476e3d5547e 7,10-15,122-128,389-393,397-405,407-408
+  s_afc7493a5de871::t_f5fafceab41741 406,409
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ca04d5482e3325b5e4d7301eccdfad651f3df78e",
+  "prompts": {},
+  "sessions": {
+    "s_afc7493a5de871": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3da923de-d06b-4c52-9b06-9c0a83a37d12",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

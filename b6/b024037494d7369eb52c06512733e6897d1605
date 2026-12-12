@@ -1,0 +1,51 @@
+examples/src/design-system/banner.tsx
+  s_e0974edbfb6652::t_65c887bd54aa41 1-9
+test/fixtures/src/design-system/index.ts
+  s_e0974edbfb6652::t_156f3a737b1063 8
+docs/rules/component-overrides.md
+  s_e0974edbfb6652::t_5ad402d0743937 25,27-42,44-50,52-58,60,62
+test/fixtures/src/design-system/components/panel.tsx
+  s_e0974edbfb6652::t_156f3a737b1063 1-17
+test/component-overrides.test.ts
+  s_e0974edbfb6652::t_000640d339547c 59-62,69
+  s_e0974edbfb6652::t_728dc693b2dc6b 14-25,35-58,63-68,71-74
+  s_e0974edbfb6652::t_f5358be12eb2db 70
+src/utils/class-groups.ts
+  s_e0974edbfb6652::t_b4b0b32264d073 1-2,4,38-47,51,71-73
+site/src/lib/agent-prompt.ts
+  s_e0974edbfb6652::t_5ad402d0743937 35
+site/src/pages/annotations.md
+  s_e0974edbfb6652::t_5ad402d0743937 7,9,25-50,52-68
+examples/src/rules/component-overrides/invalid.tsx
+  s_e0974edbfb6652::t_65c887bd54aa41 1,3,15-26
+  s_e0974edbfb6652::t_06a97b58a66bf6 27-29
+examples/src/rules/component-overrides/valid.tsx
+  s_e0974edbfb6652::t_65c887bd54aa41 1,3,13-22
+  s_e0974edbfb6652::t_8856ae6e5d98ab 23-25
+src/utils/annotations.ts
+  s_e0974edbfb6652::t_122c4daa626393 9,14-15,17-24,26,30-33,37-40,45-78
+  s_e0974edbfb6652::t_9aae23bde94d75 79
+README.md
+  s_e0974edbfb6652::t_5ad402d0743937 38,71
+examples/src/design-system/card.tsx
+  s_e0974edbfb6652::t_65c887bd54aa41 1-8
+src/rules/component-overrides.ts
+  s_e0974edbfb6652::t_386a909b3eed17 44,46
+  s_e0974edbfb6652::t_ca82d90dd4b317 3,39,89,92-93,106,119,123-125,130,152-154,158,162-163,165,171-172,180,184,191,196,200
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b6b024037494d7369eb52c06512733e6897d1605",
+  "prompts": {},
+  "sessions": {
+    "s_e0974edbfb6652": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c0423d51-32fc-4155-8f29-85b4b0998844",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

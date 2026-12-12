@@ -1,0 +1,31 @@
+docs/rules/dropdown-scroll-padding.md
+  s_5c6dee62f4e337::t_4bb1c7132a7d2d 20-24,26-31,33,35
+src/utils/durations.ts
+  s_5c6dee62f4e337::t_4bb1c7132a7d2d 64-72
+test/stylelint.test.ts
+  s_5c6dee62f4e337::t_4bb1c7132a7d2d 168,170,177
+src/rules/dropdown-scroll-padding.ts
+  s_5c6dee62f4e337::t_4bb1c7132a7d2d 3-4,18-30,49-65,69-91,94-95,108-111,132-133,136-137,139-153,155-156,159-224,229-258,262-267,269-270,272-273,276,279-282,284-319,321,323-327,329-334
+test/dropdown-scroll-padding.test.ts
+  s_5c6dee62f4e337::t_4bb1c7132a7d2d 18-35,58-74,76-77,80-106
+src/stylelint/index.ts
+  s_5c6dee62f4e337::t_4bb1c7132a7d2d 14,403-405
+.changeset/dropdown-scroll-padding-popovers.md
+  s_5c6dee62f4e337::t_2dc5c3da95a59a 1-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f444090fb305de2065d5dc4ee4cbd6d6a207ae9d",
+  "prompts": {},
+  "sessions": {
+    "s_5c6dee62f4e337": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b3e74a01-0d6c-49d4-8c7a-b8a0598076d4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

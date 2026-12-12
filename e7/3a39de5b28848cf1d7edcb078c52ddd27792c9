@@ -1,0 +1,71 @@
+.changeset/prefer-transition.md
+  s_b27f4838ede7db::t_333e9021c6d7cd 1-5
+site/src/components/demos/RequiredParts.astro
+  s_b27f4838ede7db::t_09b730c8db8b8c 145
+test/stylelint.test.ts
+  s_b27f4838ede7db::t_b8657c94a71606 391,401-402
+  s_b27f4838ede7db::t_0b8394c23e0313 378-390,392-400,403-418
+examples/.oxlintrc.json
+  s_b27f4838ede7db::t_f245008ac7b7ef 5,7,17-19
+  s_b27f4838ede7db::t_c498b86e69c2aa 20
+examples/src/rules/prefer-transition/valid.tsx
+  s_b27f4838ede7db::t_8a173439347872 1-12
+docs/rules/prefer-transition.md
+  s_b27f4838ede7db::t_64972c0fff514f 1-37,40-54
+  s_b27f4838ede7db::t_19b951f4eb8ce6 38-39
+docs/styling.md
+  s_b27f4838ede7db::t_333e9021c6d7cd 54
+site/src/components/demos/PreferTransition.astro
+  s_b27f4838ede7db::t_5e0270f325c24f 1-17,19-30,32-110,112-139,141-144,146-238
+  s_b27f4838ede7db::t_09b730c8db8b8c 18,31,111,140,145
+site/src/pages/installation.md
+  s_b27f4838ede7db::t_333e9021c6d7cd 40
+src/stylelint/index.ts
+  s_b27f4838ede7db::t_711ec7aa15b6a6 46,846
+  s_b27f4838ede7db::t_311c79a0f7c932 832-845,847-876,887
+configs/suggestions.json
+  s_b27f4838ede7db::t_56de7728bb391b 6-7
+test/prefer-transition.test.ts
+  s_b27f4838ede7db::t_6c8fd8cb123a79 1-98
+examples/src/rules/prefer-transition/invalid.tsx
+  s_b27f4838ede7db::t_f245008ac7b7ef 1
+  s_b27f4838ede7db::t_8a173439347872 2-14
+src/index.ts
+  s_b27f4838ede7db::t_56de7728bb391b 23,46
+examples/src/rules/prefer-transition/invalid.css
+  s_b27f4838ede7db::t_8a173439347872 1-8
+examples/src/rules/prefer-transition/valid.css
+  s_b27f4838ede7db::t_8a173439347872 1-9
+site/src/components/Search.astro
+  s_b27f4838ede7db::t_09b730c8db8b8c 66,68,73
+configs/stylelint.mjs
+  s_b27f4838ede7db::t_56de7728bb391b 18
+site/src/lib/rules.ts
+  s_b27f4838ede7db::t_333e9021c6d7cd 164-178
+  s_b27f4838ede7db::t_ee2f809f100485 163
+README.md
+  s_b27f4838ede7db::t_333e9021c6d7cd 72
+src/utils/keyframes.ts
+  s_b27f4838ede7db::t_7cffcc1a769ff3 1-31,39-45
+  s_b27f4838ede7db::t_711ec7aa15b6a6 32-38
+src/suggestions/prefer-transition.ts
+  s_b27f4838ede7db::t_506b53714c48de 23,25,58,60,135
+  s_b27f4838ede7db::t_711ec7aa15b6a6 4,126-127,141,143-144
+  s_b27f4838ede7db::t_73c795d0ceb307 1-3,5-22,24,26-57,59,61-125,128-134,136-140,142,145-174
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e73a39de5b28848cf1d7edcb078c52ddd27792c9",
+  "prompts": {},
+  "sessions": {
+    "s_b27f4838ede7db": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "71e65b96-c15e-4c93-aa4d-e61cb5ae06f4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

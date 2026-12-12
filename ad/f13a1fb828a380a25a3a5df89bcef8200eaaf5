@@ -1,0 +1,19 @@
+site/src/lib/rules.ts
+  s_0fbbe2d8e7ee81::t_b0e4f2f86a7729 417-422
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "adf13a1fb828a380a25a3a5df89bcef8200eaaf5",
+  "prompts": {},
+  "sessions": {
+    "s_0fbbe2d8e7ee81": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8f1c2185-876a-4248-a81c-6edf9a6bcb3a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+.changeset/no-conditional-overlay-origin.md
+  s_38da19ae66626f::t_5284c70fa5c26b 5
+.changeset/no-conditional-overlay-review-followups.md
+  s_38da19ae66626f::t_9ac7c1b41a86a6 1-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "83d0fb79a0808df49bcd529d4f4cdc30394f661d",
+  "prompts": {},
+  "sessions": {
+    "s_38da19ae66626f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "98adbcd9-947f-4273-96a0-19b21bcc4b05",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

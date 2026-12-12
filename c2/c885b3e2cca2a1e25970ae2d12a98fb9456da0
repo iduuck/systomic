@@ -1,0 +1,34 @@
+src/rules/loading-skeleton.ts
+  s_9bd110c4ba0cdb::t_4141858826598f 1-291
+  s_9bd110c4ba0cdb::t_57c738cf796e35 292-295
+test/loading-skeleton.test.ts
+  s_9bd110c4ba0cdb::t_094b50aa3dc13a 1-51
+README.md
+  s_9bd110c4ba0cdb::t_236cc4e7d83faf 53
+configs/recommended.json
+  s_9bd110c4ba0cdb::t_7e8118ca992b74 17
+docs/rules/loading-skeleton.md
+  s_9bd110c4ba0cdb::t_2beeb8abdba98e 1-47
+examples/src/rules/loading-skeleton/invalid.tsx
+  s_9bd110c4ba0cdb::t_09d9a21dd85c01 1-31
+examples/src/rules/loading-skeleton/valid.tsx
+  s_9bd110c4ba0cdb::t_090f4c2539835c 1-25
+src/index.ts
+  s_9bd110c4ba0cdb::t_1394b94687015a 11,34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c2c885b3e2cca2a1e25970ae2d12a98fb9456da0",
+  "prompts": {},
+  "sessions": {
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "unknown"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

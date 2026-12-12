@@ -1,0 +1,23 @@
+src/rules/no-hardcoded-values.ts
+  s_f4569d00a4137b::t_a370df2208565b 87,157-159,162
+test/no-hardcoded-values.test.ts
+  s_f4569d00a4137b::t_a370df2208565b 73,75,77,79-80
+docs/rules/no-hardcoded-values.md
+  s_f4569d00a4137b::t_49fbda1d467f39 32,35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "51b23e88bd90da49aeaf16efecc144a8be98f1e7",
+  "prompts": {},
+  "sessions": {
+    "s_f4569d00a4137b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "617be03e-3abe-47e4-95b7-f575ad971c4a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

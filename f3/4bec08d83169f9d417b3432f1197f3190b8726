@@ -1,0 +1,25 @@
+src/rules/component-overrides.ts
+  s_9bd110c4ba0cdb::t_bd1c511cbda07b 146-147
+src/utils/classes.ts
+  s_9bd110c4ba0cdb::t_30530392164946 1-2,20,22-25,105-112,114-123,125-128,131-245,248,251-252,255-256,259-260,263,268,272,274,279-294,297-316,321-349,356,361,365,367,383-390,394,407,413,415
+test/class-references.test.ts
+  s_9bd110c4ba0cdb::t_b7a533b732eb74 1-77
+test/fixtures/src/design-system/styles/classes.ts
+  s_9bd110c4ba0cdb::t_c0f9038d4cc28a 1-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f34bec08d83169f9d417b3432f1197f3190b8726",
+  "prompts": {},
+  "sessions": {
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+assets/header-dark.svg
+  s_42fe1c0312be61::t_ec640c00658ef5 1-66
+assets/header-light.svg
+  s_42fe1c0312be61::t_dce678e3c1fd42 1-66
+README.md
+  s_42fe1c0312be61::t_ec640c00658ef5 1-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6fe9fcaa09dd04d47076eb3ba3360df432e18586",
+  "prompts": {},
+  "sessions": {
+    "s_42fe1c0312be61": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fd5d3b39-3004-4fc4-872b-40eb01fc4765",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

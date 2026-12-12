@@ -1,0 +1,26 @@
+src/rules/enforce-skeleton.ts
+  s_3a2ecc5053cce8::t_d6ffd044ec6aaa 230,237
+  s_3a2ecc5053cce8::t_90379ae465f5bb 19-26,167,199
+.changeset/enforce-skeleton-error-state.md
+  s_3a2ecc5053cce8::t_8d9a8052d925b9 1-5
+test/enforce-skeleton.test.ts
+  s_3a2ecc5053cce8::t_96d4812239e29a 17-22,44-45
+docs/rules/enforce-skeleton.md
+  s_3a2ecc5053cce8::t_d3bfd5aee76f62 26,38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d4922681ea177c373b0e283426e25d439d7b9a61",
+  "prompts": {},
+  "sessions": {
+    "s_3a2ecc5053cce8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "55647862-87bd-4a5d-8dc9-e2c61f712d81",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

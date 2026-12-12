@@ -1,0 +1,33 @@
+test/smoke.test.ts
+  s_9bd110c4ba0cdb::t_25b253db94acd7 1-30
+configs/recommended.json
+  s_9bd110c4ba0cdb::t_32d656842328e4 1-8
+configs/suggestions.json
+  s_9bd110c4ba0cdb::t_5d8c8513cd95cd 1-6
+examples/.oxlintrc.json
+  s_9bd110c4ba0cdb::t_23780767fc0236 1-3
+examples/package.json
+  s_9bd110c4ba0cdb::t_c1da473ac199cd 1
+examples/src/app/page.tsx
+  s_9bd110c4ba0cdb::t_99e82890b256e8 1-12
+examples/src/design-system/button.tsx
+  s_9bd110c4ba0cdb::t_fd2f4bb5061340 1-7
+package.json
+  s_9bd110c4ba0cdb::t_33767729024032 15-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8f5cd5e0deccc7f47ff0ca7351cd8604566c867e",
+  "prompts": {},
+  "sessions": {
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

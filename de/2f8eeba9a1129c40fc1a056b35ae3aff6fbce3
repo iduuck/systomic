@@ -1,0 +1,25 @@
+package.json
+  s_0c4e17ccb4d51b::t_7eb8037faac181 44
+  s_0c4e17ccb4d51b::t_1c6781c34a9eea 45
+scripts/prerelease.ts
+  s_0c4e17ccb4d51b::t_8a5ff1e224a426 1-51
+.github/workflows/release.yml
+  s_0c4e17ccb4d51b::t_7eb8037faac181 7,39-51
+  s_0c4e17ccb4d51b::t_1c6781c34a9eea 52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "de2f8eeba9a1129c40fc1a056b35ae3aff6fbce3",
+  "prompts": {},
+  "sessions": {
+    "s_0c4e17ccb4d51b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d046da55-8c45-4b46-9e51-95d8e0d4f9c7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

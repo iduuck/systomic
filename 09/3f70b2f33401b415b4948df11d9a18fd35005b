@@ -1,0 +1,33 @@
+test/hit-slop.test.ts
+  s_6c606fe0415093::t_480cacc21592dc 95-100
+test/stylelint.test.ts
+  s_6c606fe0415093::t_48747b283d7d62 206-214
+src/utils/css.ts
+  s_6c606fe0415093::t_0fa3b884cc1f39 30-31,40-41,93-94,104,107-109,187-189,191,193,196-197,199,202,210-214,328-329,347,353,356-357,359
+test/stylesheets.test.ts
+  s_6c606fe0415093::t_480cacc21592dc 76,89-90,111-114
+test/fixtures/src/app/hit-cases.css
+  s_6c606fe0415093::t_480cacc21592dc 1-34
+src/rules/hit-slop.ts
+  s_6c606fe0415093::t_0fa3b884cc1f39 3,122-123,125-136,138-149,151
+src/utils/hit-slop.ts
+  s_6c606fe0415093::t_afcbd86d9d0e0e 32-33,51,118-122,157-159,217
+docs/rules/hit-slop.md
+  s_6c606fe0415093::t_b3dfe476249a85 53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "093f70b2f33401b415b4948df11d9a18fd35005b",
+  "prompts": {},
+  "sessions": {
+    "s_6c606fe0415093": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1993807b-8ca1-4162-8436-198519945e4a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

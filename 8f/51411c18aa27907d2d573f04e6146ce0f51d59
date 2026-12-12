@@ -1,0 +1,41 @@
+.changeset/hit-slop-indicator.md
+  s_07515e1d7cc37a::t_952859d40051c9 5
+docs/rules/hit-slop.md
+  s_07515e1d7cc37a::t_f67c9b768d9e9f 31
+src/rules/hit-slop.ts
+  s_07515e1d7cc37a::t_c73fded82ec4e7 3,33-36,56-61,123-124,126-128,130-158
+test/hit-slop.test.ts
+  s_07515e1d7cc37a::t_99b1856321b630 24-32,77-95
+docs/rules/enforce-skeleton.md
+  s_f66944773b43a6::t_b6e9670699ee99 26,38
+docs/rules/no-hardcoded-values.md
+  s_f66944773b43a6::t_d2d4e0ccbf75e1 48-49
+src/rules/enforce-skeleton.ts
+  s_f66944773b43a6::t_7c79b2f236ec45 159,191,222,229
+src/rules/no-hardcoded-values.ts
+  s_f66944773b43a6::t_92ddcef7e1c59a 11,13,119-120,145-146,149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8f51411c18aa27907d2d573f04e6146ce0f51d59",
+  "prompts": {},
+  "sessions": {
+    "s_07515e1d7cc37a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "083fc9f9-d22e-4f7d-aea0-2e569fad3b3a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    },
+    "s_f66944773b43a6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e28e172-7b18-4d1d-b46a-bd01a587aa45",
+        "model": "unknown"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

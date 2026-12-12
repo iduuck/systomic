@@ -1,0 +1,23 @@
+src/utils/css.ts
+  s_6c606fe0415093::t_7ae6c004c8e051 30-31,39-40,84-93,106,108,120,231,381
+test/stylesheets.test.ts
+  s_6c606fe0415093::t_61ba9128aedc2f 87-88,120-121
+src/rules/hit-slop.ts
+  s_6c606fe0415093::t_7ae6c004c8e051 118-125,128,134,144,148,158-162,182-183,185
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dbced7d64ede5b8861d2ea801d81d0e7d412a597",
+  "prompts": {},
+  "sessions": {
+    "s_6c606fe0415093": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1993807b-8ca1-4162-8436-198519945e4a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

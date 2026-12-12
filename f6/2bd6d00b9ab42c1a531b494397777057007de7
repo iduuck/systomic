@@ -1,0 +1,19 @@
+docs/rules/no-hardcoded-values.md
+  s_f4569d00a4137b::t_9f105bd1245acc 32,35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f62bd6d00b9ab42c1a531b494397777057007de7",
+  "prompts": {},
+  "sessions": {
+    "s_f4569d00a4137b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "617be03e-3abe-47e4-95b7-f575ad971c4a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

@@ -1,0 +1,22 @@
+wrangler.jsonc
+  s_f369162ac41443::t_530f7ae33afcf3 2-11
+  s_f369162ac41443::t_28d09a4d407eb8 1
+.gitignore
+  s_f369162ac41443::t_91dd70266def91 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "03da02f56d7fb2cf5d60d824bb2c613f6eaaff17",
+  "prompts": {},
+  "sessions": {
+    "s_f369162ac41443": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b30e1ee5-bc1a-4c94-a9b8-5636c2610885",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

@@ -1,0 +1,31 @@
+src/index.ts
+  s_9bd110c4ba0cdb::t_7387ab1e80ba19 1-8
+.gitignore
+  s_9bd110c4ba0cdb::t_a8d765c6ae0b08 1-3
+.oxlintrc.json
+  s_9bd110c4ba0cdb::t_823782958ae328 1-4
+package.json
+  s_9bd110c4ba0cdb::t_eed20760286592 1-28
+pnpm-lock.yaml
+  s_9bd110c4ba0cdb::t_d36b0e064f265a 1-1498
+tsconfig.json
+  s_9bd110c4ba0cdb::t_8821e522d3f3e6 1-15
+vitest.config.ts
+  s_9bd110c4ba0cdb::t_6b2bb51bcee6e6 1-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "26a7387bdb11bdcbc3b3a9a7bb41d6021b4d6438",
+  "prompts": {},
+  "sessions": {
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

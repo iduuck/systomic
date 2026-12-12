@@ -1,0 +1,30 @@
+test/fixtures/src/design-system/components/popover.tsx
+  s_8aae1d2c44afc8::t_b0f3b2dbc675b1 1-13
+.changeset/required-parts-anchor.md
+  s_8aae1d2c44afc8::t_98d7482457ab49 1-5
+docs/rules/required-parts.md
+  s_8aae1d2c44afc8::t_98d7482457ab49 36-48,56-57
+test/required-parts.test.ts
+  s_8aae1d2c44afc8::t_b0f3b2dbc675b1 10,14,54-59,95-110
+test/fixtures/src/design-system/index.ts
+  s_8aae1d2c44afc8::t_b0f3b2dbc675b1 9
+src/rules/required-parts.ts
+  s_8aae1d2c44afc8::t_08e46692058afb 6-9,23-38,184,211,233-236,238-239,242
+  s_8aae1d2c44afc8::t_e87e230d4f131d 241
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0d057f8d472060ee674246568a9d7114923d121a",
+  "prompts": {},
+  "sessions": {
+    "s_8aae1d2c44afc8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "68e49066-a358-459e-b81a-001bb924ed5a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

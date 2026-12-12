@@ -1,0 +1,75 @@
+README.md
+  s_9bd110c4ba0cdb::t_b9f4cfa962f377 12,21,24,43,61-65,80,89-94,100,102,108-110,120,147,160,174,186,211,214,226,262,287
+configs/recommended.json
+  s_9bd110c4ba0cdb::t_8b8cc3ca0df08a 4-10
+configs/stylelint.mjs
+  s_9bd110c4ba0cdb::t_e5ce532b9131ae 8-10,12
+configs/suggestions.json
+  s_9bd110c4ba0cdb::t_f85478ba0fb3cb 4
+examples/src/design-system/button.tsx
+  s_9bd110c4ba0cdb::t_b09adb0e261925 2-3
+src/index.ts
+  s_9bd110c4ba0cdb::t_aac7582062834d 12
+src/rules/component-overrides.ts
+  s_9bd110c4ba0cdb::t_77950c6c3f79ba 39,67
+src/rules/no-conditional-overlay.ts
+  s_9bd110c4ba0cdb::t_9c447e56560667 21
+src/rules/tabular-nums.ts
+  s_9bd110c4ba0cdb::t_468b803ea66eda 70
+src/stylelint/index.ts
+  s_9bd110c4ba0cdb::t_c105a7a3808c62 9,20,22,90,93,95,135,138,140,208,211,213,254
+src/utils/annotations.ts
+  s_9bd110c4ba0cdb::t_59d9148ef85df0 6-8,13,17
+src/utils/class-groups.ts
+  s_9bd110c4ba0cdb::t_b975cca91dd66e 2,36,50,70
+src/utils/classes.ts
+  s_9bd110c4ba0cdb::t_68bc5333b7a91f 166
+src/utils/components.ts
+  s_9bd110c4ba0cdb::t_ccdbb682e0d61f 11,22
+src/utils/css.ts
+  s_9bd110c4ba0cdb::t_567f8effb2ca05 12
+src/utils/packages.ts
+  s_9bd110c4ba0cdb::t_0ab75211436f7f 6
+test/component-overrides.test.ts
+  s_9bd110c4ba0cdb::t_1c73a4f2580eaa 13,37,45,85,122
+test/fixtures/node_modules/@acme/published/dist/index.d.ts
+  s_9bd110c4ba0cdb::t_b6ec444f7e55ff 1
+test/fixtures/node_modules/@acme/source-ui/src/chip.tsx
+  s_9bd110c4ba0cdb::t_c400abc329f76e 1
+test/fixtures/node_modules/@acme/ui/dist/components/button.d.ts
+  s_9bd110c4ba0cdb::t_d4b48f11f9eafc 2
+test/fixtures/node_modules/legacy-ui/index.d.ts
+  s_9bd110c4ba0cdb::t_aad53a1a3b69e6 1
+test/fixtures/src/design-system/components/badge.tsx
+  s_9bd110c4ba0cdb::t_0bacc64b936fa5 1
+test/fixtures/src/design-system/components/button.tsx
+  s_9bd110c4ba0cdb::t_1f425d66fc3f6b 6-8
+test/fixtures/src/design-system/components/card.tsx
+  s_9bd110c4ba0cdb::t_6e195fca08966f 1
+test/fixtures/src/design-system/components/confirm.tsx
+  s_9bd110c4ba0cdb::t_4c92303bfb5fc5 4
+test/fixtures/src/design-system/components/surface.tsx
+  s_9bd110c4ba0cdb::t_3ffdda9b91d668 2-3
+test/smoke.test.ts
+  s_9bd110c4ba0cdb::t_5d55e7ac87c575 22-32,48-51
+test/stylelint.test.ts
+  s_9bd110c4ba0cdb::t_70481827b68069 20,23,36,40,45,57-59,79-80,84,97-100
+test/stylesheets.test.ts
+  s_9bd110c4ba0cdb::t_118ccc13c2c757 7,12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "18eda41d9c82256b4ece730f91a1005e4061045e",
+  "prompts": {},
+  "sessions": {
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

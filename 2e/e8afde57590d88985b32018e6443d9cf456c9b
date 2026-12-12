@@ -1,0 +1,26 @@
+src/stylelint/index.ts
+  s_5c6dee62f4e337::t_0ce4ff55db92a9 407-416
+test/dropdown-scroll-padding.test.ts
+  s_5c6dee62f4e337::t_68bb21b94afb17 284-286
+  s_5c6dee62f4e337::t_ada082f8c16603 287-288
+src/rules/dropdown-scroll-padding.ts
+  s_5c6dee62f4e337::t_54786128c7e7af 195-196,198,204
+test/stylelint.test.ts
+  s_5c6dee62f4e337::t_0ce4ff55db92a9 175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2ee8afde57590d88985b32018e6443d9cf456c9b",
+  "prompts": {},
+  "sessions": {
+    "s_5c6dee62f4e337": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b3e74a01-0d6c-49d4-8c7a-b8a0598076d4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

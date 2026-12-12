@@ -1,0 +1,44 @@
+src/rules/dropdown-scroll-padding.ts
+  s_9bd110c4ba0cdb::t_c89b81a4bab907 1-144,150-154,157-162
+  s_9bd110c4ba0cdb::t_8efd16cb3a13fc 145-149,155-156
+README.md
+  s_9bd110c4ba0cdb::t_67c4d574207762 48,71-72
+configs/recommended.json
+  s_9bd110c4ba0cdb::t_0f66ec37afa262 11
+configs/stylelint.mjs
+  s_9bd110c4ba0cdb::t_24ff4a1c4449ba 12
+docs/rules/dropdown-scroll-padding.md
+  s_9bd110c4ba0cdb::t_25885ff5ce395b 1-36
+examples/src/rules/dropdown-scroll-padding/invalid.css
+  s_9bd110c4ba0cdb::t_5b59119d7b6299 1-6
+examples/src/rules/dropdown-scroll-padding/invalid.tsx
+  s_9bd110c4ba0cdb::t_92a28823439408 1-21
+examples/src/rules/dropdown-scroll-padding/valid.css
+  s_9bd110c4ba0cdb::t_235997a2b2ad34 1-6
+examples/src/rules/dropdown-scroll-padding/valid.tsx
+  s_9bd110c4ba0cdb::t_de46f15a7ebb8b 1-24
+src/index.ts
+  s_9bd110c4ba0cdb::t_c2659b6d4417c7 5,23
+src/stylelint/index.ts
+  s_9bd110c4ba0cdb::t_d6dff610290d15 12,335-385,392
+test/dropdown-scroll-padding.test.ts
+  s_9bd110c4ba0cdb::t_5f51887e6ac660 1-56
+test/stylelint.test.ts
+  s_9bd110c4ba0cdb::t_0b82e5c7490c05 132-151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d50968636676bb2eb529236375e7e40dcbc49488",
+  "prompts": {},
+  "sessions": {
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

@@ -1,0 +1,24 @@
+site/src/components/demos/InteractiveCursor.astro
+  s_6d56e415b33773::t_6340178c5b2c93 1-198
+site/src/lib/rules.ts
+  s_6d56e415b33773::t_b662ca3e3b1dda 83-98,173,179-194
+site/src/components/demos/EnforceSkeleton.astro
+  s_6d56e415b33773::t_a2aafa00aea861 175,180-190
+  s_6d56e415b33773::t_aea5284fe75c6e 1-174,176-179,191-283
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cd692287ecd055581b31a37d0f19f7c159c178e5",
+  "prompts": {},
+  "sessions": {
+    "s_6d56e415b33773": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "78873e21-acc7-464f-9441-68d3234c19a9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

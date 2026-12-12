@@ -1,0 +1,48 @@
+test/hit-slop.test.ts
+  s_6f18a302cda35b::t_2058dbf548c744 110
+  s_6f18a302cda35b::t_623ff6d000c918 38
+  s_6f18a302cda35b::t_2f6470ebac06ea 24,112
+  s_07515e1d7cc37a::t_31aa3b241f4adf 25-33,84-101,116
+  s_6f18a302cda35b::t_8d531cfef9d666 39,111,113
+  s_6f18a302cda35b::t_dc585a761c68e0 34,104-106,114-115
+  s_6f18a302cda35b::t_74d176fce7c99d 35-37,107-109
+  s_6f18a302cda35b::t_255383bb3ec0c9 102-103
+docs/rules/hit-slop.md
+  s_6f18a302cda35b::t_2f6470ebac06ea 31
+.changeset/hit-slop-indicator.md
+  s_07515e1d7cc37a::t_8c318a38a7b43b 1-4
+  s_6f18a302cda35b::t_255383bb3ec0c9 5
+src/rules/hit-slop.ts
+  s_07515e1d7cc37a::t_11a6d25e9116f0 3,33-36,58-63,125-126,128-130,132-139,141-145,149,159-162,184-185
+  s_6f18a302cda35b::t_9bdfccc9f011b5 188
+  s_6f18a302cda35b::t_d577acd763837b 181
+  s_6f18a302cda35b::t_255383bb3ec0c9 169-171
+  s_6f18a302cda35b::t_623ff6d000c918 140
+  s_6f18a302cda35b::t_8d531cfef9d666 147-148,150-158
+  s_6f18a302cda35b::t_2f6470ebac06ea 37-38,146
+  s_6f18a302cda35b::t_b54f948446abd5 163-168,172-180,182-183,186-187,189
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "94f9063cc5c870d7c900960a06631769b0b4a94d",
+  "prompts": {},
+  "sessions": {
+    "s_07515e1d7cc37a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "083fc9f9-d22e-4f7d-aea0-2e569fad3b3a",
+        "model": "unknown"
+      },
+      "human_author": "nick <n@nick.qa>"
+    },
+    "s_6f18a302cda35b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6d60daea-d764-4fad-84f8-0b6a113d3de3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

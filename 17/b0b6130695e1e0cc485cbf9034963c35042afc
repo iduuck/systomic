@@ -1,0 +1,23 @@
+docs/rules/prefer-transition.md
+  s_b27f4838ede7db::t_97894f63bb030f 49-50
+src/stylelint/index.ts
+  s_b27f4838ede7db::t_97894f63bb030f 875-886
+test/stylelint.test.ts
+  s_b27f4838ede7db::t_97894f63bb030f 402,426,450
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "17b0b6130695e1e0cc485cbf9034963c35042afc",
+  "prompts": {},
+  "sessions": {
+    "s_b27f4838ede7db": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "71e65b96-c15e-4c93-aa4d-e61cb5ae06f4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

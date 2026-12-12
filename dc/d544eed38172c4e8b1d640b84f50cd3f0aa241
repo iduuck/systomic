@@ -1,0 +1,21 @@
+src/rules/animation-duration.ts
+  s_c01b8387a1a424::t_e76b04ad0e013b 193,221-222
+test/animation-duration.test.ts
+  s_c01b8387a1a424::t_3f9a6b83ed1a60 69,204-208
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dcd544eed38172c4e8b1d640b84f50cd3f0aa241",
+  "prompts": {},
+  "sessions": {
+    "s_c01b8387a1a424": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "746f45c2-a70e-442a-90e9-d3b5769e498c",
+        "model": "unknown"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

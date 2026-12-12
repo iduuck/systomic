@@ -1,0 +1,48 @@
+site/src/components/demos/EnforceSkeleton.astro
+  s_81d165f3abe149::t_beab9eda54550c 174
+package.json
+  s_81d165f3abe149::t_2c7ddd933b0777 31
+  s_84135c822d5c97::t_19e71f1af1e471 16-17
+site/src/components/Logo.astro
+  s_81d165f3abe149::t_115138697225a1 62,76,170,178
+.oxlintrc.json
+  s_81d165f3abe149::t_ddaddcc3228a0a 3-5
+site/src/components/RuleExamples.astro
+  s_81d165f3abe149::t_beab9eda54550c 160
+site/src/components/demos/PreferTemporal.astro
+  s_81d165f3abe149::t_beab9eda54550c 175,185
+site/src/components/demos/FocusVisible.astro
+  s_81d165f3abe149::t_beab9eda54550c 70
+site/src/components/demos/PreferTemporalOverLibraries.astro
+  s_81d165f3abe149::t_beab9eda54550c 147,157
+site/stylelint.config.mjs
+  s_81d165f3abe149::t_2c7ddd933b0777 1-12
+site/src/lib/remark-rule-docs.mjs
+  s_81d165f3abe149::t_beab9eda54550c 57
+pnpm-lock.yaml
+  s_81d165f3abe149::t_de809ed9e46a59 207-209,806-822,851-853,861-863,987-992,1468-1487,1505-1511,1516-1517,1634-1640
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "26c680eae95901c336fae43271df89cbe6aafac9",
+  "prompts": {},
+  "sessions": {
+    "s_81d165f3abe149": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f1fb73e-632c-430d-9445-3257246d511a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    },
+    "s_84135c822d5c97": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "32246a0c-7d40-4b29-8d73-38e170ed9c6e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

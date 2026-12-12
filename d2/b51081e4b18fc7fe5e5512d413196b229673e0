@@ -1,0 +1,45 @@
+src/utils/blur.ts
+  s_9bd110c4ba0cdb::t_54d5fa516280ae 1-53
+src/rules/max-blur.ts
+  s_9bd110c4ba0cdb::t_1ba6ccb3463813 1-131
+README.md
+  s_9bd110c4ba0cdb::t_3d0be72e14c58c 52
+configs/recommended.json
+  s_9bd110c4ba0cdb::t_fb1754ba1a3d13 16
+configs/stylelint.mjs
+  s_9bd110c4ba0cdb::t_6e59aca5fd4491 15
+docs/rules/max-blur.md
+  s_9bd110c4ba0cdb::t_1dc31495508bbd 1-34
+examples/src/rules/max-blur/invalid.css
+  s_9bd110c4ba0cdb::t_09bf27a7839155 1-4
+examples/src/rules/max-blur/invalid.tsx
+  s_9bd110c4ba0cdb::t_00f7e56394fa11 1-18
+examples/src/rules/max-blur/valid.css
+  s_9bd110c4ba0cdb::t_7470d2f007e2de 1-3
+examples/src/rules/max-blur/valid.tsx
+  s_9bd110c4ba0cdb::t_b9e139abb9a668 1-14
+src/index.ts
+  s_9bd110c4ba0cdb::t_9a614ad4d7e953 10,31
+src/stylelint/index.ts
+  s_9bd110c4ba0cdb::t_fc83f23684dbc0 29,568-631,641
+test/max-blur.test.ts
+  s_9bd110c4ba0cdb::t_6892890def44ec 1-54
+test/stylelint.test.ts
+  s_9bd110c4ba0cdb::t_7da93a14dfae34 194-213
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d2b51081e4b18fc7fe5e5512d413196b229673e0",
+  "prompts": {},
+  "sessions": {
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

@@ -1,0 +1,31 @@
+README.md
+  s_9bd110c4ba0cdb::t_e73627f5dcf2ab 50
+configs/recommended.json
+  s_9bd110c4ba0cdb::t_1f69b223c6f2f8 13,19-20
+docs/rules/enforce-skeleton.md
+  s_9bd110c4ba0cdb::t_de95c4c37017c3 1
+examples/src/rules/enforce-skeleton/invalid.tsx
+  s_9bd110c4ba0cdb::t_cb8b0692962e62 11,19,26
+src/index.ts
+  s_9bd110c4ba0cdb::t_82814872ec7b9c 7,30
+src/rules/enforce-skeleton.ts
+  s_9bd110c4ba0cdb::t_6e84dcc3f13bee 110
+test/enforce-skeleton.test.ts
+  s_9bd110c4ba0cdb::t_a65b77e4c0e843 1,7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d594bfd091c5505901d6fc6ce146d6b620596bc5",
+  "prompts": {},
+  "sessions": {
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

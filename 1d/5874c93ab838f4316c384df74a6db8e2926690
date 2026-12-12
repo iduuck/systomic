@@ -1,0 +1,31 @@
+README.md
+  s_9bd110c4ba0cdb::t_d9f75f7de819c2 64,93,262-286
+configs/stylelint.mjs
+  s_9bd110c4ba0cdb::t_3d9ce08c9c7816 10
+examples/src/app/form.tsx
+  s_9bd110c4ba0cdb::t_fadb70fc772970 1-3
+examples/src/app/menu.css
+  s_9bd110c4ba0cdb::t_3428e2d779e684 13-15
+src/stylelint/index.ts
+  s_9bd110c4ba0cdb::t_bbb87519bd7ad8 5,210-255,257
+test/smoke.test.ts
+  s_9bd110c4ba0cdb::t_c977701c733708 22,49
+test/stylelint.test.ts
+  s_9bd110c4ba0cdb::t_007b4b66e8db96 83-103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1d5874c93ab838f4316c384df74a6db8e2926690",
+  "prompts": {},
+  "sessions": {
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

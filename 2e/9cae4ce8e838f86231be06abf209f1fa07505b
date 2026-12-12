@@ -1,0 +1,40 @@
+src/rules/interactive-cursor.ts
+  s_9bd110c4ba0cdb::t_234a5cba0b4321 1-104,112-183
+  s_9bd110c4ba0cdb::t_2b3a0a31ecd8fc 105-111
+test/interactive-cursor.test.ts
+  s_9bd110c4ba0cdb::t_c515614d4e6621 1-63
+README.md
+  s_9bd110c4ba0cdb::t_4ef908ef29d0f0 52
+configs/recommended.json
+  s_9bd110c4ba0cdb::t_23f82f74fef7d4 16
+docs/rules/interactive-cursor.md
+  s_9bd110c4ba0cdb::t_c23759e75bdaa6 1-65
+examples/.oxlintrc.json
+  s_9bd110c4ba0cdb::t_eb2682477c3511 5,7,12-15
+examples/src/rules/interactive-cursor/invalid.tsx
+  s_9bd110c4ba0cdb::t_cfd9beecd0d128 1-19
+examples/src/rules/interactive-cursor/valid.tsx
+  s_9bd110c4ba0cdb::t_678dc20a162719 1-27
+src/index.ts
+  s_9bd110c4ba0cdb::t_06812d9a0920c3 9,32
+src/stylelint/index.ts
+  s_9bd110c4ba0cdb::t_1ca1219e80a80b 1,632-697,708
+test/stylelint.test.ts
+  s_9bd110c4ba0cdb::t_d90b8ea50a6132 214-239
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2e9cae4ce8e838f86231be06abf209f1fa07505b",
+  "prompts": {},
+  "sessions": {
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

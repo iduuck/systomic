@@ -1,0 +1,36 @@
+site/src/components/PageScripts.astro
+  s_dbeb55fe7ccaf8::t_e9f2212bb84077 18
+site/src/pages/index.astro
+  s_dbeb55fe7ccaf8::t_23c88ba8f8c4e7 5
+  s_dbeb55fe7ccaf8::t_85a05630db2906 89-94
+site/src/lib/remark-rule-docs.mjs
+  s_dbeb55fe7ccaf8::t_23c88ba8f8c4e7 9,61
+site/src/lib/agent-prompt.ts
+  s_dbeb55fe7ccaf8::t_09d4a6db8b6843 85-86,88
+  s_dbeb55fe7ccaf8::t_e9f2212bb84077 44-45,48-50,53-58,60-69
+  s_dbeb55fe7ccaf8::t_bd2af90f073761 52,59
+  s_dbeb55fe7ccaf8::t_23c88ba8f8c4e7 87
+  s_dbeb55fe7ccaf8::t_6e670020e9f1a0 46-47
+  s_dbeb55fe7ccaf8::t_99f64fd74c9302 51,70,89-90
+site/src/styles/global.css
+  s_dbeb55fe7ccaf8::t_e9f2212bb84077 719,721,736-738,743-744,746-749,751-753,758
+  s_dbeb55fe7ccaf8::t_09d4a6db8b6843 720,731-733,735
+  s_dbeb55fe7ccaf8::t_23c88ba8f8c4e7 726-730,742,745,750,754-757
+  s_dbeb55fe7ccaf8::t_2746c68a63a7f9 722-725,734,739-741
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9270f4386020a6618e3135458ccb7ec4f04d2285",
+  "prompts": {},
+  "sessions": {
+    "s_dbeb55fe7ccaf8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a3631ea8-9c69-46e0-89d5-b913423b38c4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

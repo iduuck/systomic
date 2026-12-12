@@ -1,0 +1,19 @@
+site/src/styles/global.css
+  s_d2102e183ea744::t_f751efb4594640 219,221-222
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f0a88133e0b9e69e3ee8a73db336b23e2c3ae508",
+  "prompts": {},
+  "sessions": {
+    "s_d2102e183ea744": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "30ed0918-da34-422f-b5b1-0ca666c85f38",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+test/stylelint.test.ts
+  s_b27f4838ede7db::t_83855d85fbe14c 385,433-435
+test/prefer-transition.test.ts
+  s_b27f4838ede7db::t_83855d85fbe14c 38-39
+src/utils/keyframes.ts
+  s_b27f4838ede7db::t_83855d85fbe14c 34-36,39,48-49,54
+docs/rules/prefer-transition.md
+  s_b27f4838ede7db::t_83855d85fbe14c 29,35,53
+src/stylelint/index.ts
+  s_b27f4838ede7db::t_83855d85fbe14c 885-888
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fc64e9c4aa2684788c8fc76862f4b5f2c1a13f58",
+  "prompts": {},
+  "sessions": {
+    "s_b27f4838ede7db": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "71e65b96-c15e-4c93-aa4d-e61cb5ae06f4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

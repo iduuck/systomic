@@ -1,0 +1,28 @@
+src/stylelint/index.ts
+  s_da01045d41f1dc::t_66396c124356ed 4,537-541,546-549,551,568
+  s_da01045d41f1dc::t_04053ea53b25ae 528-529,532,545
+test/stylelint.test.ts
+  s_da01045d41f1dc::t_077d483cbba762 232-240
+src/utils/hit-slop.ts
+  s_da01045d41f1dc::t_66396c124356ed 49-50,110-111
+test/hit-slop.test.ts
+  s_da01045d41f1dc::t_077d483cbba762 30-31
+.changeset/hit-slop-review-followups.md
+  s_da01045d41f1dc::t_02152b12eafe8f 1-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "43d5c767e7d85fccf255ad830dddf86ddb37cd66",
+  "prompts": {},
+  "sessions": {
+    "s_da01045d41f1dc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2b8b1567-78ab-4fbe-ac77-9d54da0f8524",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

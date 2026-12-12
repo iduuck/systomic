@@ -1,0 +1,37 @@
+src/stylelint/index.ts
+  s_9bd110c4ba0cdb::t_5a158a8ca42384 1-213
+configs/stylelint.d.mts
+  s_9bd110c4ba0cdb::t_b3aa91e11bfa8e 1-3
+configs/stylelint.mjs
+  s_9bd110c4ba0cdb::t_bc6027efbd04b5 1-13
+examples/src/app/menu.css
+  s_9bd110c4ba0cdb::t_22fa1e0f69b8d4 1-12
+examples/stylelint.config.mjs
+  s_9bd110c4ba0cdb::t_ba8367fded5fde 1
+package.json
+  s_9bd110c4ba0cdb::t_566eb5a17ad267 10,17-18,29,32-39
+pnpm-lock.yaml
+  s_9bd110c4ba0cdb::t_8263d94cba29ae 207-209,219-262,777-779,788-798,803-806,831-841,919-921,961-966,973-979,989-992,1000-1004,1025-1027,1117-1120,1123-1150,1416-1417,1422-1433,1436-1437,1453-1460,1514-1515,1573-1576,1581-1586,1615-1616,1621-1642,1677-1678,1713-1716
+src/utils/css.ts
+  s_9bd110c4ba0cdb::t_ef344bc421f85d 4,28-29,32,38-39,41,44,76-130,145
+test/smoke.test.ts
+  s_9bd110c4ba0cdb::t_5cc833c519bcdd 33-50
+test/stylelint.test.ts
+  s_9bd110c4ba0cdb::t_e227919a13d27d 1-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fc0646dd89c99d480deb77dc544302538478221c",
+  "prompts": {},
+  "sessions": {
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

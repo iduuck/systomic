@@ -1,0 +1,19 @@
+site/src/pages/index.astro
+  s_3f90e9fddfeab6::t_952dc8ec3ee701 456-458,462
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2882ba6e8a9acdc01346b0565747129aa59b2a71",
+  "prompts": {},
+  "sessions": {
+    "s_3f90e9fddfeab6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "620a96e8-da95-4bcd-8aa5-9ceba3a73d26",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

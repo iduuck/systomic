@@ -1,0 +1,47 @@
+configs/suggestions.json
+  s_84135c822d5c97::t_b3f5cd29a9ca40 4
+src/index.ts
+  s_84135c822d5c97::t_b3f5cd29a9ca40 3,27
+site/src/components/demos/AnimatedTextSwap.astro
+  s_84135c822d5c97::t_b3a93f073e21c9 1-146
+examples/src/rules/animated-text-swap/invalid.tsx
+  s_84135c822d5c97::t_c96455631e2a90 1-14
+site/package.json
+  s_84135c822d5c97::t_107fd209b3ddfa 15-16
+examples/src/rules/animated-text-swap/valid.tsx
+  s_84135c822d5c97::t_c96455631e2a90 1-16
+src/suggestions/animated-text-swap.ts
+  s_84135c822d5c97::t_27f5d28eb37e98 1-128,131,133-145
+  s_84135c822d5c97::t_8c900634d3034c 129-130,132
+docs/rules/animated-text-swap.md
+  s_84135c822d5c97::t_b3f5cd29a9ca40 1-33,35,37-43
+  s_84135c822d5c97::t_21074bc40d933c 34,36
+site/src/components/PageActions.astro
+  s_84135c822d5c97::t_a9db4f8f43ce9d 305-306,333-343,345,347-349,351,353
+README.md
+  s_84135c822d5c97::t_b3f5cd29a9ca40 60
+site/src/lib/rules.ts
+  s_84135c822d5c97::t_b3f5cd29a9ca40 141,147-160
+  s_84135c822d5c97::t_ebe84a37311635 161-162
+test/animated-text-swap.test.ts
+  s_84135c822d5c97::t_21074bc40d933c 22-23,44
+  s_84135c822d5c97::t_c96455631e2a90 1-21,24-43,45-48
+site/pnpm-lock.yaml
+  s_84135c822d5c97::t_6f0f1aeb0addff 23-25,1625-1641,3861-3862
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "880a21d28a98d736ed74fec0f28fd92d35f5f85c",
+  "prompts": {},
+  "sessions": {
+    "s_84135c822d5c97": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "32246a0c-7d40-4b29-8d73-38e170ed9c6e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

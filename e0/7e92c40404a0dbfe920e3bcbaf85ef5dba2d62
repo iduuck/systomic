@@ -1,0 +1,38 @@
+src/utils/styles.ts
+  s_9bd110c4ba0cdb::t_2a1474467a8a05 1-233
+src/rules/focus-visible.ts
+  s_9bd110c4ba0cdb::t_a84399fd319d31 10,13,22-24,36-37,58,60,81-99
+  s_9bd110c4ba0cdb::t_7aa1cad74f2366 1
+src/suggestions/prefer-dvh.ts
+  s_9bd110c4ba0cdb::t_95fe27164af0f1 1,10-17,26-28,34,47,54-56,58,72-114
+src/rules/component-overrides.ts
+  s_9bd110c4ba0cdb::t_ae6b85299c6aa3 3,7,12,44,53,63-64,79-108,119-129,154,156-157
+src/utils/class-groups.ts
+  s_9bd110c4ba0cdb::t_ad55bcf7a55567 48-81
+test/component-overrides.test.ts
+  s_9bd110c4ba0cdb::t_0362efa2cf8c2e 127-169
+test/fixtures/src/design-system/components/surface.tsx
+  s_9bd110c4ba0cdb::t_045226023089b6 1-7
+test/fixtures/src/design-system/index.ts
+  s_9bd110c4ba0cdb::t_a6e642d024e487 5
+test/focus-visible.test.ts
+  s_9bd110c4ba0cdb::t_fc14e205dcbed8 37-60
+test/prefer-dvh.test.ts
+  s_9bd110c4ba0cdb::t_75c158a15a19af 36-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e07e92c40404a0dbfe920e3bcbaf85ef5dba2d62",
+  "prompts": {},
+  "sessions": {
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

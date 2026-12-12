@@ -1,0 +1,56 @@
+README.md
+  s_9bd110c4ba0cdb::t_13c68eb297fc35 71-91
+src/utils/packages.ts
+  s_9bd110c4ba0cdb::t_a0fcd2c5ea87df 1-133
+  s_9bd110c4ba0cdb::t_c5bd7d0dd3e53f 134-145
+.gitignore
+  s_9bd110c4ba0cdb::t_fa2350ac40aa74 4
+src/utils/components.ts
+  s_9bd110c4ba0cdb::t_bac1062e945d51 6,8-11,38-41,87-94,104,114-116,139-144
+test/component-overrides.test.ts
+  s_9bd110c4ba0cdb::t_bcc4c723c4c1cd 39,41-48,51-87
+test/fixtures/node_modules/@acme/published/dist/index.d.ts
+  s_9bd110c4ba0cdb::t_07aa93fce80bd3 1-2
+test/fixtures/node_modules/@acme/published/package.json
+  s_9bd110c4ba0cdb::t_54bcbd93c7c268 1
+test/fixtures/node_modules/@acme/source-ui/package.json
+  s_9bd110c4ba0cdb::t_f169fdfa834842 1-4
+test/fixtures/node_modules/@acme/source-ui/src/chip.tsx
+  s_9bd110c4ba0cdb::t_dc141fa8169f68 1-2
+test/fixtures/node_modules/@acme/source-ui/src/index.ts
+  s_9bd110c4ba0cdb::t_3fcaad15901b23 1
+test/fixtures/node_modules/@acme/ui/dist/components/button.d.ts
+  s_9bd110c4ba0cdb::t_8f532eaf9a377c 1-4
+test/fixtures/node_modules/@acme/ui/dist/components/button.js
+  s_9bd110c4ba0cdb::t_ae30ec4feceb1a 1
+test/fixtures/node_modules/@acme/ui/dist/index.d.ts
+  s_9bd110c4ba0cdb::t_3102463e399872 1
+test/fixtures/node_modules/@acme/ui/dist/index.js
+  s_9bd110c4ba0cdb::t_4c275f09e76b42 1
+test/fixtures/node_modules/@acme/ui/package.json
+  s_9bd110c4ba0cdb::t_7fbb789318198d 1-8
+test/fixtures/node_modules/legacy-ui/index.d.ts
+  s_9bd110c4ba0cdb::t_161277d3ad64e4 1-3
+test/fixtures/node_modules/legacy-ui/index.js
+  s_9bd110c4ba0cdb::t_9214ff56247641 1
+test/fixtures/node_modules/legacy-ui/package.json
+  s_9bd110c4ba0cdb::t_b5f13164bc4c98 1
+test/packages.test.ts
+  s_9bd110c4ba0cdb::t_7969d000bf9a2e 1-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "47bff2bbdcf94fc36e01f49e0cb9981e11e7594e",
+  "prompts": {},
+  "sessions": {
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

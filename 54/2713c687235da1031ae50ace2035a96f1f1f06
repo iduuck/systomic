@@ -1,0 +1,21 @@
+src/rules/no-conditional-overlay.ts
+  s_38da19ae66626f::t_f3d31abd47eac9 40-41,423,488-489
+test/no-conditional-overlay.test.ts
+  s_38da19ae66626f::t_9fd904259fec3e 27-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "542713c687235da1031ae50ace2035a96f1f1f06",
+  "prompts": {},
+  "sessions": {
+    "s_38da19ae66626f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "98adbcd9-947f-4273-96a0-19b21bcc4b05",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

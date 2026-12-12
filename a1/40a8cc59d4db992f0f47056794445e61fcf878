@@ -1,0 +1,34 @@
+test/stylelint.test.ts
+  s_c2b3438c52c06f::t_f301e0c72ff79a 118-119,125
+src/rules/animation-duration.ts
+  s_c2b3438c52c06f::t_901e27ae1b2017 4,9,15,213-224,233
+src/stylelint/index.ts
+  s_c2b3438c52c06f::t_89d0f20d50a089 6,10,16,330-334
+  s_c2b3438c52c06f::t_901e27ae1b2017 356
+  s_c2b3438c52c06f::t_3549c07b29017e 335-336
+src/utils/durations.ts
+  s_c2b3438c52c06f::t_901e27ae1b2017 116-124
+test/animation-duration.test.ts
+  s_c2b3438c52c06f::t_f301e0c72ff79a 43-45,109-112
+  s_c2b3438c52c06f::t_af16cf845d5ff8 113
+.changeset/animation-duration-infinite-longhand.md
+  s_c2b3438c52c06f::t_13d673dda42dd6 1-5
+docs/rules/animation-duration.md
+  s_c2b3438c52c06f::t_34755e765eb4d7 40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a140a8cc59d4db992f0f47056794445e61fcf878",
+  "prompts": {},
+  "sessions": {
+    "s_c2b3438c52c06f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f809f915-9bf4-4f88-a79a-c616bc04c450",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

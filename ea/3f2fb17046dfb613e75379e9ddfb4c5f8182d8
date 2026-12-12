@@ -1,0 +1,85 @@
+scripts/check-examples.ts
+  s_9bd110c4ba0cdb::t_88701063fefc90 1-139
+.github/workflows/ci.yml
+  s_9bd110c4ba0cdb::t_8b65cfe289f2b2 30-43
+README.md
+  s_9bd110c4ba0cdb::t_0d4fd5d933c75b 67-68,74-83
+examples/src/rules/animated-icon-swap/invalid.tsx
+  s_9bd110c4ba0cdb::t_639dd75e0cd65e 1-20
+examples/src/rules/animated-icon-swap/valid.tsx
+  s_9bd110c4ba0cdb::t_75083252c8d77a 1-20
+examples/src/rules/component-overrides/invalid.tsx
+  s_9bd110c4ba0cdb::t_8a41ee34fd2d84 3,5-10
+examples/src/rules/component-overrides/valid.tsx
+  s_9bd110c4ba0cdb::t_202305ee2c0891 1-10
+examples/src/rules/focus-visible/invalid.css
+  s_9bd110c4ba0cdb::t_5f90749a2b8f79 1-4
+examples/src/rules/focus-visible/invalid.tsx
+  s_9bd110c4ba0cdb::t_62ca9a538906ec 1-18
+examples/src/rules/focus-visible/valid.css
+  s_9bd110c4ba0cdb::t_9b2fda713eedb2 1-3
+examples/src/rules/focus-visible/valid.tsx
+  s_9bd110c4ba0cdb::t_236d557a42876d 1-16
+examples/src/rules/input-font-size/invalid.css
+  s_9bd110c4ba0cdb::t_762a7fa5b62614 1-4
+examples/src/rules/input-font-size/invalid.tsx
+  s_9bd110c4ba0cdb::t_5478e0293e4e22 1-10
+examples/src/rules/input-font-size/valid.css
+  s_9bd110c4ba0cdb::t_37bfccb4e59145 1-8
+examples/src/rules/input-font-size/valid.tsx
+  s_9bd110c4ba0cdb::t_4b7075d0a5e47a 2-8
+examples/src/rules/no-conditional-overlay/invalid.tsx
+  s_9bd110c4ba0cdb::t_fa52e193d536dc 1-12
+examples/src/rules/no-conditional-overlay/valid.tsx
+  s_9bd110c4ba0cdb::t_80acfe208454e1 1-10
+examples/src/rules/origin-aware-scale/invalid.css
+  s_9bd110c4ba0cdb::t_3e6035bdc9e4e2 5
+examples/src/rules/origin-aware-scale/invalid.tsx
+  s_9bd110c4ba0cdb::t_f02d27bee2dc46 3,6
+examples/src/rules/origin-aware-scale/valid.css
+  s_9bd110c4ba0cdb::t_064c66a476bfca 1-7
+examples/src/rules/origin-aware-scale/valid.tsx
+  s_9bd110c4ba0cdb::t_170e4fdb348ab2 1-11
+examples/src/rules/prefer-dvh/invalid.css
+  s_9bd110c4ba0cdb::t_fc505283b47fb7 1-4
+examples/src/rules/prefer-dvh/invalid.tsx
+  s_9bd110c4ba0cdb::t_412cbed934cbbe 1-10
+examples/src/rules/prefer-dvh/valid.css
+  s_9bd110c4ba0cdb::t_93a0bf096684f3 1-3
+examples/src/rules/prefer-dvh/valid.tsx
+  s_9bd110c4ba0cdb::t_98d98dbb4035c7 1-8
+examples/src/rules/prefer-temporal-over-libraries/invalid.ts
+  s_9bd110c4ba0cdb::t_e7b5446d69bbf4 1-6
+examples/src/rules/prefer-temporal-over-libraries/valid.ts
+  s_9bd110c4ba0cdb::t_230ea8034a824e 1-4
+examples/src/rules/prefer-temporal/invalid.ts
+  s_9bd110c4ba0cdb::t_d24851b12d0e34 1,3-8
+examples/src/rules/prefer-temporal/valid.ts
+  s_9bd110c4ba0cdb::t_a2c15483d161c3 1-6
+examples/src/rules/tabular-nums/invalid.tsx
+  s_9bd110c4ba0cdb::t_8503feac66cabc 1-11
+examples/src/rules/tabular-nums/valid.tsx
+  s_9bd110c4ba0cdb::t_dace750fe96ce2 1-9
+package.json
+  s_9bd110c4ba0cdb::t_61e00c6565fb82 16-17
+test/smoke.test.ts
+  s_9bd110c4ba0cdb::t_2f09e923bd2c8a 2-9
+tsconfig.json
+  s_9bd110c4ba0cdb::t_614e9bf779ea38 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ea3f2fb17046dfb613e75379e9ddfb4c5f8182d8",
+  "prompts": {},
+  "sessions": {
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

@@ -1,0 +1,28 @@
+test/no-conditional-exit-content.test.ts
+  s_9b42c249ce6d8d::t_26b84a7c3dd55c 44-46,48-60,62-64,153-176,178-184,186-197,199-205
+  s_9b42c249ce6d8d::t_461355d1ad3fca 47,61,177,185,198
+src/rules/no-conditional-exit-content.ts
+  s_9b42c249ce6d8d::t_2548fa6ea877aa 26-31,39-54,62-68,70-74,77,86,99-118,284,293-296,304-305,311,327-338,367,401-403,405-406,409,417,419,426-438
+  s_9b42c249ce6d8d::t_1ce5d1f6e83ca7 404,414-416
+  s_9b42c249ce6d8d::t_443445fe5548d2 283,285
+  s_9b42c249ce6d8d::t_c7d9cdd45e6570 369-371,373
+  s_9b42c249ce6d8d::t_a098757643a028 439
+docs/rules/no-conditional-exit-content.md
+  s_9b42c249ce6d8d::t_247fcb1ab95357 38-39,44-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8169d58605c2c567e0f6c6d5b0cc9ca6a2d76a14",
+  "prompts": {},
+  "sessions": {
+    "s_9b42c249ce6d8d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "78f0837c-6cb8-42b9-a0e6-3a0d855a79e1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

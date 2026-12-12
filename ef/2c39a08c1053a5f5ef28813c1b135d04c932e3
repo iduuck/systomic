@@ -1,0 +1,32 @@
+test/origin-aware-scale.test.ts
+  s_9bd110c4ba0cdb::t_beda267ce2a75e 1-120
+  s_9bd110c4ba0cdb::t_26a9cbfe759fe7 121-123
+src/rules/origin-aware-scale.ts
+  s_9bd110c4ba0cdb::t_e6707ddc84482a 1-355
+README.md
+  s_9bd110c4ba0cdb::t_5da1a0624c4d2d 43,137-172
+configs/recommended.json
+  s_9bd110c4ba0cdb::t_35fd9a045e65f5 6
+examples/src/app/menu.tsx
+  s_9bd110c4ba0cdb::t_0f4bb87034ff15 1-10
+src/index.ts
+  s_9bd110c4ba0cdb::t_0e11a5789e51f3 5,15
+test/smoke.test.ts
+  s_9bd110c4ba0cdb::t_9c291212bb47a7 15,18,22-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ef2c39a08c1053a5f5ef28813c1b135d04c932e3",
+  "prompts": {},
+  "sessions": {
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

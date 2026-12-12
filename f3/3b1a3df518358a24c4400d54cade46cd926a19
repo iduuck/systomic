@@ -1,0 +1,43 @@
+src/utils/components.ts
+  s_9bd110c4ba0cdb::t_39746211fababa 1-207
+src/rules/component-overrides.ts
+  s_9bd110c4ba0cdb::t_e1ff6016e49853 1-141
+test/component-overrides.test.ts
+  s_9bd110c4ba0cdb::t_0fc306e7167df8 1-81
+src/utils/class-groups.ts
+  s_9bd110c4ba0cdb::t_97020491ef3c13 1-47
+src/utils/annotations.ts
+  s_9bd110c4ba0cdb::t_ba37f854053ccd 1-54
+src/index.ts
+  s_9bd110c4ba0cdb::t_fc302c045adcdd 3,11
+test/fixtures/package.json
+  s_9bd110c4ba0cdb::t_8aa4f49919fdfc 1
+test/fixtures/src/design-system/components/badge.tsx
+  s_9bd110c4ba0cdb::t_a9e35860fede6c 1-6
+test/fixtures/src/design-system/components/button.tsx
+  s_9bd110c4ba0cdb::t_1e2ab3060f6473 1-12
+test/fixtures/src/design-system/components/card.tsx
+  s_9bd110c4ba0cdb::t_579cadaf47e5bb 1-4
+test/fixtures/src/design-system/components/input.tsx
+  s_9bd110c4ba0cdb::t_f527004d981f06 1-2
+test/fixtures/src/design-system/index.ts
+  s_9bd110c4ba0cdb::t_f5cfe84f19c99e 1-4
+tsconfig.json
+  s_9bd110c4ba0cdb::t_d7227316a74c9f 14-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f33b1a3df518358a24c4400d54cade46cd926a19",
+  "prompts": {},
+  "sessions": {
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

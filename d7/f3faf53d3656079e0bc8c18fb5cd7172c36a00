@@ -1,0 +1,23 @@
+test/prefer-dvh.test.ts
+  s_9bd110c4ba0cdb::t_f45aca057eb2d0 1-35
+src/suggestions/prefer-dvh.ts
+  s_9bd110c4ba0cdb::t_567133bad79042 1-59
+src/index.ts
+  s_9bd110c4ba0cdb::t_bf7f2aa6c69ea0 4,11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d7f3faf53d3656079e0bc8c18fb5cd7172c36a00",
+  "prompts": {},
+  "sessions": {
+    "s_9bd110c4ba0cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "94de1a24-79d6-4671-8058-1de7bd4ea1e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

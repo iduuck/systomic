@@ -1,0 +1,46 @@
+scripts/build.ts
+  s_b2456744192d97::t_4268ce77440cd9 1-55
+.gitignore
+  s_b2456744192d97::t_c133235b39f3f1 6
+package.json
+  s_b2456744192d97::t_c133235b39f3f1 3,6-22,25-27,34,41
+  s_b2456744192d97::t_a02cf11ac57924 42-44,53-54
+LICENSE
+  s_b2456744192d97::t_c133235b39f3f1 1-21
+.github/workflows/ci.yml
+  s_b2456744192d97::t_8e0be10b5ff739 44-58
+tsconfig.build.json
+  s_b2456744192d97::t_749aa2b509d080 1-14
+README.md
+  s_b2456744192d97::t_8e0be10b5ff739 13-18,88-89,103-106,108
+  s_b2456744192d97::t_02cb938a5220f9 107,109-113
+scripts/smoke-package.ts
+  s_b2456744192d97::t_868a197f2b3a48 1-50
+.changeset/README.md
+  s_b2456744192d97::t_ae9048408283e5 1-11
+.github/workflows/release.yml
+  s_b2456744192d97::t_e901613b04e924 1-37
+.changeset/config.json
+  s_b2456744192d97::t_a574f704f4d661 2
+  s_b2456744192d97::t_ae9048408283e5 1,3-12
+scripts/release.ts
+  s_b2456744192d97::t_4b607748071a24 1-33
+pnpm-lock.yaml
+  s_b2456744192d97::t_6de2fba88348e6 201-206,224,228-304,359-370,625-628,886-889,905-907,943-951,969-972,980-982,990-995,1108-1110,1152-1160,1165-1168,1297-1301,1304-1430,1468-1482,1603-1604,1730,1737,1745-1746,1761-1762,1795-1804,1819-1820,1825-1826,1833-1839,1948-1949,2003-2006,2009-2010,2073,2084,2086,2089,2100,2112-2113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3196c64f78397f5e4c6a5a2914a3c83ca1274c6b",
+  "prompts": {},
+  "sessions": {
+    "s_b2456744192d97": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b208c04-80c2-441c-84b6-5d3084691967",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

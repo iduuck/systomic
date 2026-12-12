@@ -1,0 +1,27 @@
+test/interactive-select-none.test.ts
+  s_96e46d7b3dc976::t_e381f29a893ade 52
+src/stylelint/index.ts
+  s_96e46d7b3dc976::t_e381f29a893ade 710-712,714-719,737-740
+docs/rules/interactive-select-none.md
+  s_96e46d7b3dc976::t_e381f29a893ade 35
+src/rules/interactive-select-none.ts
+  s_96e46d7b3dc976::t_e381f29a893ade 62,64,67-69
+test/stylelint.test.ts
+  s_96e46d7b3dc976::t_e381f29a893ade 287-292
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "be17573f5669ec49990799be458c5e10d6ddc6a7",
+  "prompts": {},
+  "sessions": {
+    "s_96e46d7b3dc976": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7162ed72-5bb1-4ff4-ba95-a9c95b2b4295",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+.changeset/no-hardcoded-values-scale-precedence.md
+  s_f4569d00a4137b::t_c120de9690a976 1-5
+docs/rules/no-hardcoded-values.md
+  s_f4569d00a4137b::t_189f6b3b597bd2 32-37,54-56
+src/rules/no-hardcoded-values.ts
+  s_f4569d00a4137b::t_293824554bb9e6 11,13,15-16,85-91,112,129-131,156-159,162
+test/no-hardcoded-values.test.ts
+  s_f4569d00a4137b::t_c7076e92cd2c39 54-85
+wrangler.jsonc
+  s_f66944773b43a6::t_11e608453af303 10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "df367d63d1bcb391ab8004f1eca58fb0a35e7e02",
+  "prompts": {},
+  "sessions": {
+    "s_f4569d00a4137b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "617be03e-3abe-47e4-95b7-f575ad971c4a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    },
+    "s_f66944773b43a6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e28e172-7b18-4d1d-b46a-bd01a587aa45",
+        "model": "unknown"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

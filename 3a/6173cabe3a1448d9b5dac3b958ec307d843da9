@@ -1,0 +1,188 @@
+site/src/components/demos/AnimatedIconSwap.astro
+  s_6d56e415b33773::t_b57870ff23a684 1-19,21-33,35-182
+  s_6d56e415b33773::t_83deb5348a56a5 20,34
+site/src/styles/global.css
+  s_6d56e415b33773::t_b8fe5fcaec7b43 1-638,640-697
+  s_6d56e415b33773::t_184024d281a335 639
+site/src/components/LogoMark.astro
+  s_6d56e415b33773::t_8d1b1c507e2155 1-29
+site/astro.config.mjs
+  s_6d56e415b33773::t_01e38b450c7da0 1-22
+site/src/components/Sidebar.astro
+  s_6d56e415b33773::t_8f8c063a6f95a2 1,3-11,14-84,88-108,114-144,147-262
+  s_6d56e415b33773::t_a40df417d5075d 12
+  s_6d56e415b33773::t_dc0ffd1e92f957 145-146
+  s_6d56e415b33773::t_fa7ecce6fff87d 85-87,109-113
+  s_6d56e415b33773::t_8d1b1c507e2155 2,13
+site/src/components/RuleExamples.astro
+  s_6d56e415b33773::t_e398442fc00f39 30-31
+  s_6d56e415b33773::t_81e5492baaa160 1-5,7-12,19-26,28,33,36,52-62,64-68,83-85,101-117,119-128,132-137,140-141,143-152,171-176,197-204
+  s_6d56e415b33773::t_9c0f6645244fda 34-35
+  s_6d56e415b33773::t_185acc15dcc2ec 118,129-131,138-139,142
+  s_6d56e415b33773::t_48bab62f16b85d 29,32,86-100,153-170
+  s_6d56e415b33773::t_8c9c1c510f8f17 27,63
+  s_6d56e415b33773::t_d2e1c11fde230b 6,13-18,37-51,69-82,177-196
+site/src/lib/copy-line.ts
+  s_6d56e415b33773::t_b57870ff23a684 1-7,9-19
+  s_6d56e415b33773::t_64d048f3834b69 8
+site/src/components/Badge.astro
+  s_6d56e415b33773::t_c21f59c1ed0a37 1-3,6-19,28-81,83-162,169-203
+  s_6d56e415b33773::t_3df290e2f8726d 4-5,20-27,82,163-168
+site/src/layouts/DocsLayout.astro
+  s_6d56e415b33773::t_8d1b1c507e2155 6,62
+  s_6d56e415b33773::t_8f8c063a6f95a2 1-5,7-21,25-33,45,47-60,63-176,184-185,187-198,200-313
+  s_6d56e415b33773::t_dc8ddc0127befb 177-179,181,186,199
+  s_6d56e415b33773::t_5032a7e48ae19e 22-24,34-44
+  s_6d56e415b33773::t_a40df417d5075d 46,61
+  s_6d56e415b33773::t_5168b71d123960 180,182-183
+site/src/lib/agent-prompt.ts
+  s_6d56e415b33773::t_def2625c45e10a 42
+  s_6d56e415b33773::t_83deb5348a56a5 45
+  s_6d56e415b33773::t_b57870ff23a684 1-37,39-41,43-44,46-52,54-60
+  s_6d56e415b33773::t_b48a6a5d260b2d 38,53
+site/src/lib/brand-icons.ts
+  s_6d56e415b33773::t_b48a6a5d260b2d 1-7
+site/src/components/Toc.astro
+  s_6d56e415b33773::t_bce04ebf5b5bb8 1-3,8-20,40-45,47-54,96-97,110-125,127-129,131-145,180-181,202-203
+  s_6d56e415b33773::t_db9140311e00ce 4-7,21-39,46,55-64,66-82,84-95,98-109,126,130,146-161,163-179,182-201
+  s_6d56e415b33773::t_41d7e752cbf948 65,83,162
+site/src/components/PageActions.astro
+  s_6d56e415b33773::t_d1f162e5d8b7cd 1-6,8-29,32-402
+  s_6d56e415b33773::t_b48a6a5d260b2d 7,30-31
+site/src/lib/rules.ts
+  s_6d56e415b33773::t_2429d7e27d8f04 1-322
+site/src/components/demos/DropdownScrollPadding.astro
+  s_6d56e415b33773::t_f5f6bd07fa679f 1-134
+site/src/components/demos/HitSlop.astro
+  s_6d56e415b33773::t_ad9dcb4dd27f1f 1-177,180-181,184,186-250
+  s_6d56e415b33773::t_d03642b10f00b7 178-179,182-183,185
+site/src/lib/examples.ts
+  s_6d56e415b33773::t_d2e1c11fde230b 1-157
+site/src/components/RuleGrid.astro
+  s_6d56e415b33773::t_bce04ebf5b5bb8 1-124
+site/src/lib/code.ts
+  s_6d56e415b33773::t_885bbd2708b245 66-68
+  s_6d56e415b33773::t_1cf4f22477b9f0 71-72
+  s_6d56e415b33773::t_d15c519d5f7ff7 75
+  s_6d56e415b33773::t_b3c9c62f9449b3 76
+  s_6d56e415b33773::t_c6e3ea4f4f9bf4 1-30,33-62,73-74,77-161,163-172,176-182
+  s_6d56e415b33773::t_64d048f3834b69 31-32,162,173-175
+  s_6d56e415b33773::t_cbc92b54bdd715 63-65,69-70
+site/src/layouts/GuideLayout.astro
+  s_6d56e415b33773::t_e2c7a6dd0edc1b 1-80,82-83
+  s_6d56e415b33773::t_dc8ddc0127befb 81
+site/public/favicon.svg
+  s_6d56e415b33773::t_8d1b1c507e2155 1
+site/src/pages/rules/[id].astro
+  s_6d56e415b33773::t_e2c7a6dd0edc1b 6,46-49,140-145
+  s_6d56e415b33773::t_5168b71d123960 146-147
+  s_6d56e415b33773::t_dc8ddc0127befb 237
+  s_6d56e415b33773::t_64d048f3834b69 11-12,32-40,52-57,174-183,186-192
+  s_6d56e415b33773::t_d2e1c11fde230b 1-5,7-10,13-31,41-45,50,65-139,148-166,195-202,205-236,238-333
+  s_6d56e415b33773::t_f9c90d83edfdd2 51,58,63-64,167-173,184-185,193-194,203-204
+  s_6d56e415b33773::t_c21f59c1ed0a37 59-62
+site/src/components/demos/NoConditionalOverlay.astro
+  s_6d56e415b33773::t_2150568c6a6137 1-53,65-137,144-155,157-305,307-358
+  s_6d56e415b33773::t_329bdda4858825 54-64,156
+  s_6d56e415b33773::t_fa37eda94f3f14 138-143,306
+site/src/components/demos/ConcentricRadius.astro
+  s_6d56e415b33773::t_1868491eaae05e 1-106
+site/src/pages/index.astro
+  s_6d56e415b33773::t_bce04ebf5b5bb8 1-6,8-179
+  s_6d56e415b33773::t_6d4c781870bd82 7
+site/src/lib/markdown.ts
+  s_6d56e415b33773::t_d2e1c11fde230b 1-197
+site/src/components/demos/MaxBlur.astro
+  s_6d56e415b33773::t_818be4a77be6cd 1-4,8-21,46-52,59-60,62-71,73-105,107,117-119,121,124-132,157-159,184
+  s_6d56e415b33773::t_822dacd877795b 5-7,160,162-164,168,171,173-174,179-181
+  s_6d56e415b33773::t_4cad99361a4150 122-123
+  s_6d56e415b33773::t_33972d58b94dd5 22-45,53-58,61,72,106,108-116,120,133-156,161,165-167,169-170,172,175-178,182-183
+site/.gitignore
+  s_6d56e415b33773::t_e83ff5784420e0 1-2
+site/package.json
+  s_6d56e415b33773::t_e28482b6b84523 1-17
+site/pnpm-lock.yaml
+  s_6d56e415b33773::t_0b08c2db2cfb93 1-3968
+site/pnpm-workspace.yaml
+  s_6d56e415b33773::t_86d408b18e1e4b 1-2
+site/src/components/BeforeAfter.astro
+  s_6d56e415b33773::t_034770861339ab 1-238
+site/src/components/CodeFile.astro
+  s_6d56e415b33773::t_4999b6a5b38da7 1-8
+site/src/components/CopyLine.astro
+  s_6d56e415b33773::t_64c7ab14c4bde9 1-14
+site/src/components/LintTooltip.astro
+  s_6d56e415b33773::t_1cbe32f13fd5db 1-152
+site/src/components/Logo.astro
+  s_6d56e415b33773::t_046cb2ad3c09ea 1-217
+site/src/components/Pager.astro
+  s_6d56e415b33773::t_0b196cd495a403 1-70
+site/src/components/Search.astro
+  s_6d56e415b33773::t_ad65a262e9cac7 1-307
+site/src/components/ThemeToggle.astro
+  s_6d56e415b33773::t_3548e6c409cf24 1-103
+site/src/components/demos/AnimationDuration.astro
+  s_6d56e415b33773::t_65e9356d27877a 1-241
+site/src/components/demos/ComponentOverrides.astro
+  s_6d56e415b33773::t_e43618760e3155 1-95
+site/src/components/demos/FocusVisible.astro
+  s_6d56e415b33773::t_bad891bc31b596 1-130
+site/src/components/demos/InputFontSize.astro
+  s_6d56e415b33773::t_5b80ccb059a7b2 1-272
+site/src/components/demos/NoHardcodedValues.astro
+  s_6d56e415b33773::t_6b2eb2e11187c2 1-275
+site/src/components/demos/OriginAwareScale.astro
+  s_6d56e415b33773::t_0ce88e8cc40b2a 1-210
+site/src/components/demos/PreferDvh.astro
+  s_6d56e415b33773::t_5e02284cf20b00 1-272
+site/src/components/demos/PreferTemporal.astro
+  s_6d56e415b33773::t_a0fa9d61dd3728 1-214
+site/src/components/demos/PreferTemporalOverLibraries.astro
+  s_6d56e415b33773::t_599c04990b823f 1-163
+site/src/components/demos/RequiredParts.astro
+  s_6d56e415b33773::t_12709f48262302 1-206
+site/src/components/demos/TabularNums.astro
+  s_6d56e415b33773::t_87199a5a612a1d 1-120
+site/src/components/demos/index.ts
+  s_6d56e415b33773::t_edd03b3ef7805e 1-11
+site/src/content.config.ts
+  s_6d56e415b33773::t_86a8817ee44fee 1-14
+site/src/lib/inline-code.ts
+  s_6d56e415b33773::t_5f710dfafd0588 1-7
+site/src/lib/nav.ts
+  s_6d56e415b33773::t_591a039ee279a3 1-42
+site/src/lib/rehype-table-wrap.mjs
+  s_6d56e415b33773::t_aa45e493e1eebf 1-37
+site/src/lib/remark-rule-docs.mjs
+  s_6d56e415b33773::t_fe6fe1505bdd1e 1-96
+site/src/pages/[...slug].md.ts
+  s_6d56e415b33773::t_4d375df6272e60 1-11
+site/src/pages/annotations.md
+  s_6d56e415b33773::t_9e59f8c91f15f7 1-61
+site/src/pages/configuration.md
+  s_6d56e415b33773::t_d20009f407cdd2 1-72
+site/src/pages/installation.md
+  s_6d56e415b33773::t_25dc8d8fb79324 1-56
+site/src/pages/llms.txt.ts
+  s_6d56e415b33773::t_7d7c4c9bda5d21 1-5
+site/src/pages/rules/index.astro
+  s_6d56e415b33773::t_81956e595c5d18 1-13
+site/src/pages/styling.astro
+  s_6d56e415b33773::t_bfb4d20ee3fd2e 1-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3a6173cabe3a1448d9b5dac3b958ec307d843da9",
+  "prompts": {},
+  "sessions": {
+    "s_6d56e415b33773": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "78873e21-acc7-464f-9441-68d3234c19a9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

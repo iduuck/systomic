@@ -1,0 +1,24 @@
+test/no-conditional-overlay.test.ts
+  s_38da19ae66626f::t_80d03d8678aa0d 25-34,37-39,438-455
+  s_38da19ae66626f::t_25c2d68c937eab 35-36
+src/rules/no-conditional-overlay.ts
+  s_38da19ae66626f::t_eb548f892b0fe6 321-355,357,360,363-364,370-371,373,395-397,407,413,419-420,422,424,427,432-433,435,439,441,445-462,465,468-477
+  s_38da19ae66626f::t_25c2d68c937eab 828-844
+  s_38da19ae66626f::t_80b1f7b4102c31 780,795-796,804,847,849,858,860
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bcad39e5e5dd78e9bbb90765bce83de2a8bab518",
+  "prompts": {},
+  "sessions": {
+    "s_38da19ae66626f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "98adbcd9-947f-4273-96a0-19b21bcc4b05",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

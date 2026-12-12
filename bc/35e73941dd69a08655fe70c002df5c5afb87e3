@@ -1,0 +1,29 @@
+site/src/lib/markdown.ts
+  s_274f8ca84dc0c8::t_f49b4d4db8cae7 17
+site/src/pages/index.astro
+  s_274f8ca84dc0c8::t_f49b4d4db8cae7 63,78
+site/src/layouts/HomeLayout.astro
+  s_274f8ca84dc0c8::t_f49b4d4db8cae7 16
+site/src/layouts/DocsLayout.astro
+  s_274f8ca84dc0c8::t_f49b4d4db8cae7 18
+README.md
+  s_274f8ca84dc0c8::t_f49b4d4db8cae7 7
+package.json
+  s_274f8ca84dc0c8::t_f49b4d4db8cae7 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bc35e73941dd69a08655fe70c002df5c5afb87e3",
+  "prompts": {},
+  "sessions": {
+    "s_274f8ca84dc0c8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "26b0c42c-e985-4148-8d15-02142757d25e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

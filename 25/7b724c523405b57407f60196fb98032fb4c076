@@ -1,0 +1,33 @@
+scripts/build.ts
+  s_b2456744192d97::t_4268ce77440cd9 1-55
+.gitignore
+  s_b2456744192d97::t_c133235b39f3f1 6
+package.json
+  s_b2456744192d97::t_c133235b39f3f1 3,6-22,25-27,34,41-42
+LICENSE
+  s_b2456744192d97::t_c133235b39f3f1 1-21
+.github/workflows/ci.yml
+  s_b2456744192d97::t_8e0be10b5ff739 44-58
+tsconfig.build.json
+  s_b2456744192d97::t_749aa2b509d080 1-14
+README.md
+  s_b2456744192d97::t_8e0be10b5ff739 13-18,88-89,103-113
+scripts/smoke-package.ts
+  s_b2456744192d97::t_868a197f2b3a48 1-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "257b724c523405b57407f60196fb98032fb4c076",
+  "prompts": {},
+  "sessions": {
+    "s_b2456744192d97": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b208c04-80c2-441c-84b6-5d3084691967",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+site/src/layouts/HomeLayout.astro
+  s_274f8ca84dc0c8::t_da886463cd4e04 62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4dc99eb261567c05b0d0ef69d716b8be33907ede",
+  "prompts": {},
+  "sessions": {
+    "s_274f8ca84dc0c8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "26b0c42c-e985-4148-8d15-02142757d25e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

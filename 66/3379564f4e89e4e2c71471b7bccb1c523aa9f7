@@ -1,0 +1,50 @@
+src/stylelint/index.ts
+  s_96e46d7b3dc976::t_d63b7144275447 699-749,761
+README.md
+  s_96e46d7b3dc976::t_19540166d408d0 51
+src/index.ts
+  s_96e46d7b3dc976::t_7bbabcc0768cf6 12,38
+src/utils/jsx.ts
+  s_96e46d7b3dc976::t_403d8ddefb4f52 1-36
+examples/src/rules/interactive-select-none/valid.tsx
+  s_96e46d7b3dc976::t_e71eff74a72424 1-34
+docs/rules/interactive-select-none.md
+  s_96e46d7b3dc976::t_12e303b1390963 56
+  s_96e46d7b3dc976::t_8a01b6630b29ec 1-55,57-77
+site/src/components/demos/InteractiveSelectNone.astro
+  s_96e46d7b3dc976::t_544407a6976271 1-185
+src/rules/interactive-select-none.ts
+  s_96e46d7b3dc976::t_3fb69272d4d47c 1-104
+examples/src/rules/interactive-select-none/invalid.tsx
+  s_96e46d7b3dc976::t_e71eff74a72424 1-19
+test/interactive-select-none.test.ts
+  s_96e46d7b3dc976::t_e71eff74a72424 1-51
+test/stylelint.test.ts
+  s_96e46d7b3dc976::t_d63b7144275447 252-270
+site/src/lib/rules.ts
+  s_96e46d7b3dc976::t_19540166d408d0 205,211-224
+  s_96e46d7b3dc976::t_1c617abfa65ef3 225-226
+examples/.oxlintrc.json
+  s_96e46d7b3dc976::t_e71eff74a72424 5
+  s_96e46d7b3dc976::t_7bbabcc0768cf6 7,16-19
+src/rules/interactive-cursor.ts
+  s_96e46d7b3dc976::t_229cc9630f4cd9 5,62,67
+configs/recommended.json
+  s_96e46d7b3dc976::t_7bbabcc0768cf6 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "663379564f4e89e4e2c71471b7bccb1c523aa9f7",
+  "prompts": {},
+  "sessions": {
+    "s_96e46d7b3dc976": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7162ed72-5bb1-4ff4-ba95-a9c95b2b4295",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

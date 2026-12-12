@@ -1,0 +1,24 @@
+site/src/components/SiteHead.astro
+  s_b61b1919244106::t_716041a5f7e9b7 4-5
+  s_b61b1919244106::t_35a85a2b4875fd 24-27
+site/public/_headers
+  s_b61b1919244106::t_4868daf34d5d60 1-5
+site/src/layouts/DocsLayout.astro
+  s_b61b1919244106::t_f828ed95ebee8f 57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b03bab5fb2ab26e38b932e69bcf745a94380a656",
+  "prompts": {},
+  "sessions": {
+    "s_b61b1919244106": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6bffcf7f-8c80-493a-8564-b570c616e944",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}

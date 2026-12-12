@@ -1,0 +1,19 @@
+site/src/pages/configuration.md
+  s_ea2387fed7327f::t_b88bf429211448 98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9810e4b36f8f834829d8a9f169692b35bbc660a8",
+  "prompts": {},
+  "sessions": {
+    "s_ea2387fed7327f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e15d56bd-9649-43a9-a1e9-26346e6f9825",
+        "model": "unknown"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}
