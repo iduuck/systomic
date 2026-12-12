@@ -165,4 +165,16 @@ describe("@systomic-replaces", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("finds annotations beyond the 64 KiB fast-path scan buffer", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "prefer-component-large-"));
+    try {
+      writeFileSync(path.join(root, "package.json"), "{}");
+      const padding = `// ${"x".repeat(100)}\n`.repeat(700);
+      writeFileSync(path.join(root, "big.tsx"), `${padding}/** @systomic-replaces summary */\nexport function Summary() {}\n`);
+      expect(scanReplacements(root, undefined, {}).map(({ tag, component }) => `${tag}:${component}`)).toEqual(["summary:Summary"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
