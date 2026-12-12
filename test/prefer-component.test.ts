@@ -1,6 +1,9 @@
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import rule from "../src/rules/prefer-component.ts";
+import { loadModule } from "../src/utils/modules.ts";
 import { parseReplacesLine, scanReplacements } from "../src/utils/replacements.ts";
 import { ruleTester } from "./rule-tester.ts";
 
@@ -9,6 +12,7 @@ const fixture = path.join(import.meta.dirname, "fixtures/prefer-component");
 const filename = path.join(fixture, "src/app/page.tsx");
 const buttonFile = path.join(fixture, "src/design-system/button.tsx");
 const inputFile = path.join(fixture, "src/design-system/input.tsx");
+const iconButtonFile = path.join(fixture, "src/design-system/icon-button.tsx");
 // A package without any annotations.
 const bare = path.join(import.meta.dirname, "fixtures/src/app/page.tsx");
 
@@ -39,6 +43,9 @@ ruleTester.run("prefer-component", rule, {
     // The file that declares the component builds it from the raw element.
     { filename: inputFile, code: `<input />` },
     { filename: buttonFile, code: `<a href="/" />` },
+    // `Button` and `IconButton` both replace `<button>`: neither file is reported for the other.
+    { filename: buttonFile, code: `<button type="button" />` },
+    { filename: iconButtonFile, code: `<button type="button" />` },
     // Ignored implementation files.
     { filename, options: [{ ignore: ["src/app/**"] }], code: `<button />` },
     // Build output and nested packages aren't scanned by default; prose isn't a tag line.
@@ -101,6 +108,11 @@ ruleTester.run("prefer-component", rule, {
     },
     // Another design-system file is still checked for elements it doesn't declare.
     { filename: inputFile, code: `<button />`, errors: [oneOfButtons] },
+    // Files declaring `<button>` are still checked for other elements.
+    { filename: iconButtonFile, code: `<input />`, errors: [{ messageId: "preferComponent" }] },
+    // Annotations in declaration files (`export declare function`, `export declare const`).
+    { filename, code: `<menu />`, errors: [{ messageId: "preferComponent", data: { component: "Menu", tag: "menu", source: ` (see ${path.relative(path.dirname(filename), path.join(fixture, "src/types/menu.d.ts"))})` } }] },
+    { filename, code: `<dialog open />`, errors: [{ messageId: "preferComponent" }] },
     // Custom `sources`, including folders skipped by default.
     { filename, options: [{ sources: ["build/**/*.js"] }], code: `<select />`, errors: [{ messageId: "preferComponent" }] },
     { filename, options: [{ sources: ["nested/src/**"] }], code: `<table />`, errors: [{ messageId: "preferComponent" }] },
@@ -129,9 +141,28 @@ describe("@systomic-replaces", () => {
       "a:ButtonLink",
       "button:Button",
       "button:IconButton",
+      "dialog:Dialog",
       "input:Input",
+      "menu:Menu",
       "textarea:Input",
     ]);
     expect(scanReplacements(fixture, undefined, {})).toBe(found);
+  });
+
+  it("reads a file that changed even while loadModule still caches the old version", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "prefer-component-"));
+    try {
+      writeFileSync(path.join(root, "package.json"), "{}");
+      const file = path.join(root, "button.tsx");
+      writeFileSync(file, `/** @systomic-replaces button */\nexport function Button() {}\n`);
+      utimesSync(file, 1_000, 1_000);
+      loadModule(file);
+      // Changed within loadModule's stat cache window, with a newer mtime.
+      writeFileSync(file, `/** @systomic-replaces input */\nexport function Input() {}\n`);
+      utimesSync(file, 2_000, 2_000);
+      expect(scanReplacements(root, undefined, {}).map(({ tag, component }) => `${tag}:${component}`)).toEqual(["input:Input"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

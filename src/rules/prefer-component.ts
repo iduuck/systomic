@@ -131,9 +131,11 @@ export default defineRule({
         byTag = new Map();
         const root = packageRoot(path.dirname(filename));
         const all = [...fromOptions(options.replace), ...scanReplacements(root, options.sources, settings)];
+        // The file that declares a replacement builds it from the raw element: none of the components that replace
+        // that element apply there, or two components replacing `button` would report each other.
+        const declaredHere = new Set(all.filter((replacement) => replacement.file === filename).map((replacement) => replacement.tag));
         for (const replacement of all) {
-          // The file that declares the component builds it from the raw element.
-          if (replacement.file === filename) continue;
+          if (declaredHere.has(replacement.tag)) continue;
           const list = byTag.get(replacement.tag) ?? [];
           list.push(replacement);
           byTag.set(replacement.tag, list);

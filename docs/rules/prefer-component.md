@@ -37,7 +37,7 @@ export function Input(props: InputProps) {}
 export function Link(props: LinkProps) {}
 ```
 
-Annotations are found by scanning the package of the linted file (the folder with the nearest `package.json`) once per run: `node_modules`, `dist`, `build`, `out`, `coverage`, dot folders and nested packages are skipped, and only files that mention `@systomic-replaces` are parsed. Use `sources` when the design system lives elsewhere, such as another workspace package:
+Annotations (including `export declare function` in `.d.ts` files) are found by scanning the package of the linted file (the folder with the nearest `package.json`) once per run: `node_modules`, `dist`, `build`, `out`, `coverage`, dot folders and nested packages are skipped, and only files that mention `@systomic-replaces` are parsed. Use `sources` when the design system lives elsewhere, such as another workspace package:
 
 ```jsonc
 "systomic/prefer-component": ["error", {
@@ -63,7 +63,7 @@ Annotations are found by scanning the package of the linted file (the folder wit
 
 Not reported:
 
-- **The component itself:** the file that declares a component with `@systomic-replaces button` may render `<button>`. Other raw elements in that file are still checked.
+- **The component itself:** the file that declares a component with `@systomic-replaces button` may render `<button>`, even when other components (such as `IconButton`) replace `<button>` too. Other raw elements in that file are still checked.
 - **Ignored files:** files matching `ignore`, such as the rest of the design system (`"ignore": ["src/design-system/**"]`).
 - **Exceptions:** elements matching `except:`. A dynamic value (`<input type={type} />`) might be an exception, so it isn't reported either.
 - **Composition:** elements passed as a prop (`<Menu.Trigger render={<button />} />`) and direct children of an element with `asChild` (`<Tooltip.Trigger asChild><button /></Tooltip.Trigger>`).

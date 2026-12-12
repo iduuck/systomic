@@ -1,7 +1,10 @@
 import { existsSync, globSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import type { ESTree } from "@oxlint/plugins";
+import { parseSync } from "oxc-parser";
 import { componentTagLines } from "./components.ts";
-import { loadModule, type ParsedModule, type ResolveSettings, settingsKey } from "./modules.ts";
+import type { ParsedModule, ResolveSettings } from "./modules.ts";
+import { settingsKey } from "./modules.ts";
 
 /**
  * Components that replace a raw HTML element, declared in a comment above the component:
@@ -65,7 +68,10 @@ export function parseReplacesLine(line: string): { tags: string[]; except: Excep
   return { tags, except };
 }
 
-/** Top-level component names declared in a module (`function Button`, `const Button = …`, `class Button`). */
+/**
+ * Top-level component names declared in a module (`function Button`, `const Button = …`, `class Button`), including
+ * declaration files (`export declare function Button(…): JSX.Element`, `export declare const Button: FC`).
+ */
 function declaredComponents(module: ParsedModule): string[] {
   const names: string[] = [];
   for (const statement of module.program.body) {
@@ -74,7 +80,10 @@ function declaredComponents(module: ParsedModule): string[] {
         ? statement.declaration
         : statement;
     if (!declaration) continue;
-    if ((declaration.type === "FunctionDeclaration" || declaration.type === "ClassDeclaration") && declaration.id) {
+    if (
+      (declaration.type === "FunctionDeclaration" || declaration.type === "TSDeclareFunction" || declaration.type === "ClassDeclaration") &&
+      declaration.id
+    ) {
       names.push(declaration.id.name);
     } else if (declaration.type === "VariableDeclaration") {
       for (const declarator of declaration.declarations) {
@@ -120,6 +129,11 @@ function excluder(root: string, pattern: string, custom: boolean): (name: string
   };
 }
 
+function parseModule(file: string, text: string): ParsedModule {
+  const result = parseSync(file, text);
+  return { file, text, program: result.program as unknown as ESTree.Program, comments: result.comments };
+}
+
 const fileCache = new Map<string, { mtimeMs: number; key: string; replacements: Replacement[] }>();
 const scanCache = new Map<string, { checkedAt: number; replacements: Replacement[] }>();
 /** How long one scan is reused. Long enough for a CLI run to scan a few times at most, short enough for editors. */
@@ -163,10 +177,10 @@ export function scanReplacements(root: string, sources: string[] | undefined, se
     if (!entry || entry.mtimeMs !== mtimeMs || entry.key !== sKey) {
       let found: Replacement[] = [];
       try {
-        if (readFileSync(file, "utf8").includes(REPLACES_TAG)) {
-          const module = loadModule(file);
-          if (module) found = replacementsOfModule(module, settings);
-        }
+        // Parse the text read here, not through `loadModule`: its short stat cache could hand back the previous
+        // version of a file that just changed, and that would be cached under the new mtime.
+        const text = readFileSync(file, "utf8");
+        if (text.includes(REPLACES_TAG)) found = replacementsOfModule(parseModule(file, text), settings);
       } catch {
         found = [];
       }
