@@ -42,13 +42,19 @@ Not reported:
 - Keywords: `currentColor`, `transparent`, `inherit`, `none`.
 - Plain objects that aren't styles (`const config = { padding: 12 }`).
 
-The design system itself has to define raw values somewhere. Exclude files with `ignore`, or JSX subtrees (such as inline `<svg>` illustrations) with `ignoreElements`:
+The design system itself has to define raw values somewhere. Exclude files with `ignore`, JSX subtrees (such as inline `<svg>` illustrations) with `ignoreElements`, or specific classes, declarations, attributes, and values with `allow`:
 
 ```jsonc
-"systomic/no-hardcoded-values": ["warn", { "ignore": ["src/design-system/**"], "ignoreElements": ["svg"], "allow": ["h-[1px]"] }]
+"systomic/no-hardcoded-values": ["warn", {
+  "ignore": ["src/design-system/**"],
+  "ignoreElements": ["svg", "*.svg"],
+  "allow": ["h-[1px]", "fill=\"*\""]
+}]
 ```
 
-`ignore` globs are relative to the nearest `package.json`, so in a monorepo `src/design-system/**` matches in every package. To exclude a folder in one package only, set the option in an Oxlint `overrides` entry for that package (see [Configuration](https://systomic.dev/configuration#ignoring-files)).
+- `ignoreElements` skips matching JSX elements **and all of their descendants** (color attributes, classes, and inline styles). `*` works as a wildcard, so `"*.svg"` matches `<motion.svg>`. Sibling elements and shared class variables outside the ignored subtree are still checked.
+- `allow` matches Tailwind classes (`"h-[1px]"`), style declarations (`"color: \"#000\""`), JSX color attributes (`"fill=\"#000\""`, `"fill=\"*\""`, `"stopColor=*"`), or raw values (`"#000"`).
+- `ignore` globs are relative to the nearest `package.json`, so in a monorepo `src/design-system/**` matches in every package. To exclude a folder in one package only, set the option in an Oxlint `overrides` entry for that package (see [Configuration](https://systomic.dev/configuration#ignoring-files)).
 
 | Option | Default |
 | --- | --- |
