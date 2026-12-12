@@ -1,0 +1,18 @@
+docs/rules/no-hardcoded-values.md
+  h_aef26163127bf7 45,48-52,55-57
+site/src/lib/agent-prompt.ts
+  h_aef26163127bf7 27
+site/src/pages/configuration.md
+  h_aef26163127bf7 44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "958e2c3312f060f37f229ebbb44f3dfab2d03a74",
+  "prompts": {},
+  "humans": {
+    "h_aef26163127bf7": {
+      "author": "Nick <nick@Nicks-Mac-Mini.local>"
+    }
+  }
+}
