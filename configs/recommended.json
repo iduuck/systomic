@@ -6,6 +6,7 @@
     "systomic/focus-visible": "error",
     "systomic/no-conditional-overlay": "error",
     "systomic/origin-aware-scale": "error",
+    "systomic/prefer-component": "error",
     "systomic/required-parent": "error",
     "systomic/required-parts": "error",
     "systomic/animated-icon-swap": "warn",

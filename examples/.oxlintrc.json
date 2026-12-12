@@ -1,10 +1,18 @@
 {
   "extends": ["../configs/recommended.json", "../configs/suggestions.json"],
+  "rules": {
+    // The design system builds its components from raw elements; `<a>` has no annotated component, so it's mapped here.
+    "systomic/prefer-component": ["error", { "replace": { "a": "Link" }, "ignore": ["src/design-system/**"] }]
+  },
   "overrides": [
     {
-      // Keep each rule's examples focused on that rule: hardcoded values, cursors, select-none, keyframes on state changes and scrollbars only count in their own folder.
+      // Keep each rule's examples focused on that rule: hardcoded values, cursors, select-none, keyframes on state changes, scrollbars and raw elements only count in their own folder.
       "files": ["src/rules/**"],
-      "rules": { "systomic/no-hardcoded-values": "off", "systomic/interactive-cursor": "off", "systomic/interactive-select-none": "off", "systomic/prefer-transition": "off", "systomic/no-native-scrollbar": "off" }
+      "rules": { "systomic/no-hardcoded-values": "off", "systomic/interactive-cursor": "off", "systomic/interactive-select-none": "off", "systomic/prefer-transition": "off", "systomic/no-native-scrollbar": "off", "systomic/prefer-component": "off" }
+    },
+    {
+      "files": ["src/rules/prefer-component/**"],
+      "rules": { "systomic/prefer-component": ["error", { "replace": { "a": "Link" } }] }
     },
     {
       "files": ["src/rules/no-native-scrollbar/**"],
