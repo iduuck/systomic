@@ -1,0 +1,20 @@
+.changeset/no-hardcoded-values-ignore-elements.md
+  h_aef26163127bf7 1-5
+docs/rules/no-hardcoded-values.md
+  h_aef26163127bf7 45,48,60-61
+src/rules/no-hardcoded-values.ts
+  h_aef26163127bf7 21,23-24,85-95,129,150-160,253-256,258,272,277-279
+test/no-hardcoded-values.test.ts
+  h_aef26163127bf7 19,21-23,138-150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7d70bd2b1081f1103215ddfc92b2cc99cf332e3d",
+  "prompts": {},
+  "humans": {
+    "h_aef26163127bf7": {
+      "author": "Nick <nick@Nicks-Mac-Mini.local>"
+    }
+  }
+}
