@@ -1,0 +1,25 @@
+test/tabular-nums.test.ts
+  s_5c9187486c84d2::t_8c2c4de08e3d94 77-87,89-100
+src/utils/classes.ts
+  s_5c9187486c84d2::t_9dad4248219843 177-178,453-462,470,474,497-498,505-512,536-537,540-543,547-549,586,588-593,595-596,632-633,666-669,671,689,702-706,711,714-717,728,758
+test/interactive-cursor.test.ts
+  s_5c9187486c84d2::t_8c2c4de08e3d94 1,31-36
+test/fixtures/src/lib/variants.ts
+  s_5c9187486c84d2::t_8c2c4de08e3d94 1-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1770db975b66961bb046b7e5b3188ff8e18c6468",
+  "prompts": {},
+  "sessions": {
+    "s_5c9187486c84d2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e3838384-49ab-4335-93f3-076056af7775",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Nick <nick@Nicks-Mac-Mini.local>"
+    }
+  }
+}
