@@ -1,5 +1,5 @@
 import { defineRule, type ESTree, type Fixer, type Node } from "@oxlint/plugins";
-import { type ClassOptions, DEFAULT_ATTRIBUTES, DEFAULT_CALLEES, classLiteralsOfAttribute, splitClasses } from "../utils/classes.ts";
+import { type ClassOptions, DEFAULT_ATTRIBUTES, DEFAULT_CALLEES, classLiteralsOfAttribute, hasUnresolvedClasses, splitClasses } from "../utils/classes.ts";
 import { CssLookup, classTargets, insideConditionalAtRule } from "../utils/css.ts";
 import { kebabName } from "../utils/durations.ts";
 import { fileMatches } from "../utils/files.ts";
@@ -248,6 +248,8 @@ export default defineRule({
         const target: Target = emptyTarget();
         const classAttribute = attributes.map((name) => attribute(element, name)).find(Boolean) ?? null;
         const literals = classAttribute ? classLiteralsOfAttribute(context, classAttribute, callees, { sameFileOnly: true }) : [];
+        // A `tv()` slot we can't resolve may already add a hit area.
+        if (hasUnresolvedClasses(literals)) return;
         const stylesheets = stylesheetSteps(target, element);
         stylesheets.layered();
         applyClasses(target, literals.flatMap((literal) => splitClasses(literal.value)), spacing, hitAreaClasses);

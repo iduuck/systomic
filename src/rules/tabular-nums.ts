@@ -1,5 +1,5 @@
 import { defineRule, type ESTree, type Fixer, type Node } from "@oxlint/plugins";
-import { classLiteralsOfAttribute, currentModule, DEFAULT_ATTRIBUTES, DEFAULT_CALLEES, resolveSettings, splitClasses } from "../utils/classes.ts";
+import { classLiteralsOfAttribute, currentModule, hasUnresolvedClasses, DEFAULT_ATTRIBUTES, DEFAULT_CALLEES, resolveSettings, splitClasses } from "../utils/classes.ts";
 import { NumericInference } from "../utils/numeric.ts";
 import { CssLookup } from "../utils/css.ts";
 import { DEFAULT_STYLE_ATTRIBUTES, StyleResolver, staticStyleValue, styleEntries } from "../utils/styles.ts";
@@ -93,7 +93,10 @@ export default defineRule({
       for (const attribute of opening.attributes) {
         if (attribute.type !== "JSXAttribute" || attribute.name.type !== "JSXIdentifier") continue;
         if (!classAttributes.includes(attribute.name.name)) continue;
-        for (const literal of classLiteralsOfAttribute(context, attribute, callees)) {
+        const literals = classLiteralsOfAttribute(context, attribute, callees);
+        // A `tv()` slot we can't resolve may set tabular figures: don't guess.
+        if (hasUnresolvedClasses(literals)) return true;
+        for (const literal of literals) {
           if (splitClasses(literal.value).some((token) => TABULAR_CLASS.test(token.utility))) return true;
         }
       }

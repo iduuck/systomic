@@ -1,5 +1,5 @@
 import { defineRule, type ESTree } from "@oxlint/plugins";
-import { type ClassOptions, DEFAULT_ATTRIBUTES, DEFAULT_CALLEES, classLiteralsOfAttribute, splitClasses } from "../utils/classes.ts";
+import { type ClassOptions, DEFAULT_ATTRIBUTES, DEFAULT_CALLEES, classLiteralsOfAttribute, hasUnresolvedClasses, splitClasses } from "../utils/classes.ts";
 import { fileMatches } from "../utils/files.ts";
 import { INTERACTIVE_ROLES } from "../utils/hit-slop.ts";
 import { appendClassFix, attribute, classAttributeOf, mayCarryClasses, stringAttribute } from "../utils/jsx.ts";
@@ -91,7 +91,7 @@ export default defineRule({
         const literals = classAttribute ? classLiteralsOfAttribute(context, classAttribute, callees) : [];
         if (literals.some((literal) => splitClasses(literal.value).some((token) => SELECT_CLASS.test(token.utility)))) return;
         if (stylesUserSelect(element)) return;
-        if (mayCarryClasses(element, classAttribute, styles)) return;
+        if (hasUnresolvedClasses(literals) || mayCarryClasses(element, classAttribute, styles)) return;
         // `select-none` is inherited: on a clickable card or table row it would also block copying the content inside, so no fix.
         const fix = kind === "control" ? appendClassFix(element, classAttribute, attributes, "select-none") : undefined;
         context.report({ messageId: "missingSelectNone", node: element.name, data: { name }, fix });

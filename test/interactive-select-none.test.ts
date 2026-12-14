@@ -7,6 +7,9 @@ ruleTester.run("interactive-select-none", rule, {
   valid: [
     `<button className="select-none px-3" />`,
     `<button className={cn("px-3", "md:select-none")} />`,
+    // tailwind-variants slots (#52), and a slot that can't be resolved.
+    `const menu = tv({ slots: { item: "select-none px-3" } });\nfunction Item() { return <button className={menu().item()} />; }`,
+    `function Item({ styles }) { return <button className={styles.item()} />; }`,
     // Any select-* utility is a decision.
     `<button className="font-mono select-text">{id}</button>`,
     `<div role="option" className="select-all" />`,

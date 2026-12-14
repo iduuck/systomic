@@ -23,6 +23,10 @@ ruleTester.run("interactive-cursor", rule, {
     // Classes from props, or props spread after the class attribute.
     `function Trigger({ className, ...props }) { return <button className={cn("px-3", className)} {...props} />; }`,
     `function Trigger(props) { return <button className={props.className} />; }`,
+    // tailwind-variants slots (#52): member call, destructured, and a slot that can't be resolved.
+    `const menu = tv({ slots: { item: "cursor-pointer px-3" } });\nfunction Item() { const styles = menu(); return <button className={styles.item()} />; }`,
+    `const menu = tv({ slots: { item: "cursor-pointer px-3" } });\nfunction Item() { const { item } = menu(); return <button className={item()} />; }`,
+    `function Item({ styles }) { return <button className={styles.item()} />; }`,
     // Default cursor.
     { code: `<button className="px-3" />`, options: defaultCursor },
     { code: `<a href="/pricing" className="cursor-pointer">Pricing</a>`, options: defaultCursor },
@@ -41,6 +45,11 @@ ruleTester.run("interactive-cursor", rule, {
     { code: `<input type="checkbox" />`, output: `<input className="cursor-pointer" type="checkbox" />`, errors: 1 },
     { code: `<a onClick={open}>More</a>`, output: `<a className="cursor-pointer" onClick={open}>More</a>`, errors: 1 },
     { code: `<summary className={cn("flex", open && "font-medium")} />`, errors: [{ messageId: "missingPointer", data: { name: "summary" } }] },
+    // A resolved slot without a cursor is still reported.
+    {
+      code: `const menu = tv({ slots: { item: "px-3", label: "cursor-pointer" } });\nfunction Item() { const { item } = menu(); return <button className={item()} />; }`,
+      errors: [{ messageId: "missingPointer", data: { name: "button" } }],
+    },
     // Default cursor: pointer classes and styles are reported, classes removed.
     {
       code: `<button className="px-3 cursor-pointer">Save</button>`,
