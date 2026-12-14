@@ -174,6 +174,8 @@ interface Walk {
   out: ClassLiteral[];
   /** Set when part of the expression may add classes that can't be resolved statically (a `tv()` slot we can't see). */
   unresolved: { value: boolean };
+  /** Inside a `tv()` slot: any value that can't be resolved marks the walk `unresolved`. */
+  strict: boolean;
 }
 
 const MAX_DEPTH = 8;
@@ -448,6 +450,16 @@ function tvConfig(walk: Walk, fn: ESTree.Node, from: ESTree.Node): Resolved | nu
   return config?.node.type === "ObjectExpression" ? config : null;
 }
 
+/** Walk class values of a `tv()` slot: whatever can't be resolved makes the result unresolved. */
+function walkStrict(node: ESTree.Node, walk: Walk): void {
+  walkNode(node, { ...walk, strict: true });
+}
+
+/** Mark the walk unresolved when it's inside a `tv()` slot. */
+function unknown(walk: Walk): void {
+  if (walk.strict) walk.unresolved.value = true;
+}
+
 /** Walk `value` if it's a per-slot class map (`{ count: "…" }`) holding `key`, or, for the `base` slot, a plain class value. */
 function walkSlotValue(walk: Walk, value: ESTree.Node | null, key: string, from: ESTree.Node): { found: boolean; complete: boolean } {
   if (!value) return { found: false, complete: true };
@@ -455,11 +467,11 @@ function walkSlotValue(walk: Walk, value: ESTree.Node | null, key: string, from:
   if (!resolved) return { found: false, complete: false };
   if (resolved.node.type === "ObjectExpression") {
     const slot = objectProperty(resolved.node, key);
-    if (slot) walkNode(slot, resolved.walk);
+    if (slot) walkStrict(slot, resolved.walk);
     return { found: slot !== null, complete: slot !== null || !hasSpread(resolved.node) };
   }
   if (key === "base") {
-    walkNode(resolved.node, resolved.walk);
+    walkStrict(resolved.node, resolved.walk);
     return { found: true, complete: true };
   }
   return { found: false, complete: true };
@@ -482,14 +494,22 @@ function walkSlot(walk: Walk, config: ESTree.ObjectExpression, key: string, from
     if (!resolved || resolved.node.type !== "ObjectExpression") complete = false;
     return resolved?.node.type === "ObjectExpression" ? resolved : null;
   };
-  const resolveArray = (node: ESTree.Node | null): ESTree.Node[] => {
+  /** Entries of an array (`compoundSlots`), each resolved in the module it lives in. */
+  const resolveEntries = (node: ESTree.Node | null): Array<{ object: ESTree.ObjectExpression; walk: Walk }> => {
     if (!node) return [];
     const resolved = deref(walk, node, from);
     if (resolved?.node.type !== "ArrayExpression") {
       complete = false;
       return [];
     }
-    return resolved.node.elements.filter((element): element is NonNullable<typeof element> => element !== null) as ESTree.Node[];
+    const out: Array<{ object: ESTree.ObjectExpression; walk: Walk }> = [];
+    for (const element of resolved.node.elements) {
+      if (!element) continue;
+      const entry = element.type === "SpreadElement" ? null : deref(resolved.walk, element as ESTree.Node, from);
+      if (entry?.node.type === "ObjectExpression") out.push({ object: entry.node, walk: entry.walk });
+      else complete = false;
+    }
+    return out;
   };
 
   const slots = resolveObject(objectProperty(config, "slots"));
@@ -513,28 +533,20 @@ function walkSlot(walk: Walk, config: ESTree.ObjectExpression, key: string, from
     }
   }
 
-  for (const entry of resolveArray(objectProperty(config, "compoundVariants"))) {
-    const object = entry.type === "ObjectExpression" ? entry : null;
-    if (!object) {
-      complete = false;
-      continue;
-    }
-    note(walkSlotValue(walk, objectProperty(object, "class") ?? objectProperty(object, "className"), key, from));
+  for (const { object, walk: inner } of resolveEntries(objectProperty(config, "compoundVariants"))) {
+    note(walkSlotValue(inner, objectProperty(object, "class") ?? objectProperty(object, "className"), key, from));
   }
 
-  for (const entry of resolveArray(objectProperty(config, "compoundSlots"))) {
-    if (entry.type !== "ObjectExpression") {
+  for (const { object, walk: inner } of resolveEntries(objectProperty(config, "compoundSlots"))) {
+    const names = objectProperty(object, "slots");
+    const list = names && deref(inner, names, from);
+    if (list?.node.type !== "ArrayExpression") {
       complete = false;
       continue;
     }
-    const names = objectProperty(entry, "slots");
-    if (names?.type !== "ArrayExpression") {
-      complete = false;
-      continue;
-    }
-    if (!names.elements.some((name) => name?.type === "Literal" && name.value === key)) continue;
-    const value = objectProperty(entry, "class") ?? objectProperty(entry, "className");
-    if (value) walkNode(value, walk);
+    if (!list.node.elements.some((name) => name?.type === "Literal" && name.value === key)) continue;
+    const value = objectProperty(object, "class") ?? objectProperty(object, "className");
+    if (value) walkStrict(value, inner);
   }
 
   const extend = objectProperty(config, "extend");
@@ -571,13 +583,17 @@ function walkSlotCall(walk: Walk, instance: ESTree.Node, key: string, call: ESTr
     }
   }
   if (!resolved) walk.unresolved.value = true;
-  // Classes passed to the slot: `count({ class: "…" })`.
+  // Classes passed to the slot: `count({ class: "…" })`, also through a constant (`count(options)`).
   for (const arg of call.arguments) {
-    const object = unwrap(arg as ESTree.Expression);
-    if (object.type !== "ObjectExpression") continue;
+    const options = arg.type === "SpreadElement" ? null : deref(walk, arg as ESTree.Node, call);
+    if (options?.node.type !== "ObjectExpression") {
+      walk.unresolved.value = true;
+      continue;
+    }
+    if (hasSpread(options.node)) walk.unresolved.value = true;
     for (const name of ["class", "className"]) {
-      const value = objectProperty(object, name);
-      if (value) walkNode(value, walk);
+      const value = objectProperty(options.node, name);
+      if (value) walkStrict(value, options.walk);
     }
   }
 }
@@ -613,7 +629,8 @@ function walkNode(node: ESTree.Node | null | undefined, walk: Walk): void {
       walkNode(expr.alternate, walk);
       break;
     case "LogicalExpression":
-      walkNode(expr.left, walk);
+      // `open && "…"`: the left side is only a condition.
+      walkNode(expr.left, expr.operator === "&&" && walk.strict ? { ...walk, strict: false } : walk);
       walkNode(expr.right, walk);
       break;
     case "ArrayExpression":
@@ -646,8 +663,12 @@ function walkNode(node: ESTree.Node | null | undefined, walk: Walk): void {
         else walkSlotCall(walk, callee.object as ESTree.Node, key, expr);
         break;
       }
-      if (callee.type !== "Identifier") break;
+      if (callee.type !== "Identifier") {
+        unknown(walk);
+        break;
+      }
       const target = resolveName(walk, callee as ESTree.IdentifierReference);
+      if (!target) unknown(walk);
       // `count()` where `const { count } = slots()`.
       if (target?.property !== undefined) {
         const inner = enter(walk, target, expr);
@@ -665,6 +686,7 @@ function walkNode(node: ESTree.Node | null | undefined, walk: Walk): void {
     case "Identifier": {
       if (!walk.resolve) break;
       const target = resolveName(walk, expr as ESTree.IdentifierReference);
+      if (!target && expr.name !== "undefined") unknown(walk);
       if (target?.property !== undefined) {
         // `const { root } = classes`: the property if `classes` is an object literal, else everything it may hold.
         const resolved = deref(walk, expr, expr);
@@ -677,14 +699,22 @@ function walkNode(node: ESTree.Node | null | undefined, walk: Walk): void {
     }
     case "MemberExpression": {
       // classes.root / sizes[size] where `const classes = { root: "..." }`
-      if (!walk.resolve || expr.object.type !== "Identifier") break;
+      if (!walk.resolve) break;
+      if (expr.object.type !== "Identifier") {
+        unknown(walk);
+        break;
+      }
       const key = memberKey(expr);
       const objectTarget = resolveName(walk, expr.object as ESTree.IdentifierReference);
       const resolvedObject = objectTarget?.property !== undefined ? deref(walk, expr.object as ESTree.Node, expr) : null;
       const target = resolvedObject ? { node: resolvedObject.node, module: resolvedObject.walk.module } : objectTarget?.property !== undefined ? null : objectTarget;
+      if (!target) unknown(walk);
       follow(walk, target, expr, (node, inner) => {
         const target = unwrap(node as ESTree.Expression);
-        if (target.type !== "ObjectExpression") return;
+        if (target.type !== "ObjectExpression") {
+          unknown(inner);
+          return;
+        }
         for (const property of target.properties) {
           if (property.type !== "Property") continue;
           const name =
@@ -695,6 +725,7 @@ function walkNode(node: ESTree.Node | null | undefined, walk: Walk): void {
       break;
     }
     default:
+      unknown(walk);
       break;
   }
 }
@@ -724,6 +755,7 @@ export function collectClassLiterals(
     seen: new Set(),
     out: [],
     unresolved: { value: false },
+    strict: false,
   };
   walkNode(node, walk);
   if (walk.unresolved.value) unresolvedResults.add(walk.out);

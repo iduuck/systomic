@@ -74,7 +74,30 @@ ruleTester.run("tabular-nums", rule, {
       `tv({ slots: { count: "block", label: "" }, compoundSlots: [{ slots: ["count", "label"], class: "tabular-nums" }] })().count()`,
       `tv({ extend: tv({ slots: { count: "tabular-nums" } }), slots: { label: "text-sm" } })().count()`,
     ].map((expression) => ({ filename, code: component("{ n }: { n: number }", `<span className={${expression}}>{n}</span>`) })),
+    // Compound slots imported from another file.
+    {
+      filename,
+      code: component("{ n }: { n: number }", `<span className={styles.count()}>{n}</span>`, `import { tabularSlots } from "../lib/variants";\nconst styles = tv({ slots: { count: "block" }, compoundSlots: tabularSlots })();`),
+    },
+    // Classes passed to the slot, also through a constant.
+    { filename, code: component("{ n }: { n: number }", `<span className={styles.count({ class: "tabular-nums" })}>{n}</span>`, `const styles = tv({ slots: { count: "block" } })();`) },
+    {
+      filename,
+      code: component("{ n }: { n: number }", `<span className={styles.count(extra)}>{n}</span>`, `const styles = tv({ slots: { count: "block" } })();\nconst extra = { class: "tabular-nums" };`),
+    },
     // Slots that can't be resolved statically might set tabular figures: don't report.
+    {
+      filename,
+      code: component("{ n, options }: { n: number; options: any }", `<span className={styles.count(options)}>{n}</span>`, `const styles = tv({ slots: { count: "block" } })();`),
+    },
+    {
+      filename,
+      code: `function A({ n, figures }: { n: number; figures: string }) {\n  const styles = tv({ slots: { count: figures } })();\n  return <span className={styles.count()}>{n}</span>;\n}`,
+    },
+    {
+      filename,
+      code: `function A({ n, figures }: { n: number; figures: string }) {\n  const { count } = tv({ slots: { count: ["block", figures] } })();\n  return <span className={count()}>{n}</span>;\n}`,
+    },
     { filename, code: component("{ n, styles }: { n: number; styles: any }", `<span className={styles.count()}>{n}</span>`) },
     { filename, code: component("{ n }: { n: number }", `<span className={count()}>{n}</span>`, `const { count } = useSlots();`) },
     { filename, code: component("{ n }: { n: number }", `<span className={styles.count()}>{n}</span>`, `const styles = tv(config)();`) },

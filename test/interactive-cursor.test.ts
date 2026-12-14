@@ -1,3 +1,4 @@
+import path from "node:path";
 import rule from "../src/rules/interactive-cursor.ts";
 import { ruleTester } from "./rule-tester.ts";
 
@@ -27,6 +28,12 @@ ruleTester.run("interactive-cursor", rule, {
     `const menu = tv({ slots: { item: "cursor-pointer px-3" } });\nfunction Item() { const styles = menu(); return <button className={styles.item()} />; }`,
     `const menu = tv({ slots: { item: "cursor-pointer px-3" } });\nfunction Item() { const { item } = menu(); return <button className={item()} />; }`,
     `function Item({ styles }) { return <button className={styles.item()} />; }`,
+    // A `cursor-pointer` from compound slots in another file is reported (and fixed) there, not here.
+    {
+      code: `import { pointerSlots } from "../lib/variants";\nconst menu = tv({ slots: { item: "px-3" }, compoundSlots: pointerSlots });\nfunction Item() { return <button className={menu().item()} />; }`,
+      filename: path.join(import.meta.dirname, "fixtures/src/app/menu.tsx"),
+      options: defaultCursor,
+    },
     // Default cursor.
     { code: `<button className="px-3" />`, options: defaultCursor },
     { code: `<a href="/pricing" className="cursor-pointer">Pricing</a>`, options: defaultCursor },
