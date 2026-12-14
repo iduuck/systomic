@@ -1,0 +1,46 @@
+src/utils/classes.ts
+  s_5c9187486c84d2::t_a9dbc839ac6b33 114-120,387-469,471,473-541,546,548-558,563-584,640-647,649-662,665-673,675,677,681-685,726,729,733-742
+  s_5c9187486c84d2::t_a908732c4711a3 470,472,544,547,559-562
+  s_5c9187486c84d2::t_6ef0d68f9dc8d4 277-289,297-302,366-367
+  s_5c9187486c84d2::t_392172c44d6140 542-543,545
+  s_5c9187486c84d2::t_6e5b1bf159f469 175-176,209-237,240,243,312-314,361,370
+  s_5c9187486c84d2::t_b235822ebf6eaf 743
+test/interactive-cursor.test.ts
+  s_5c9187486c84d2::t_20ff295363d253 26-29,48-52
+test/interactive-select-none.test.ts
+  s_5c9187486c84d2::t_20ff295363d253 10-12
+src/rules/origin-aware-scale.ts
+  s_5c9187486c84d2::t_8b22b4d63628ef 5,322-326
+src/rules/dropdown-scroll-padding.ts
+  s_5c9187486c84d2::t_8b22b4d63628ef 2,536,553-554
+src/rules/interactive-select-none.ts
+  s_5c9187486c84d2::t_8b22b4d63628ef 2,94
+src/rules/interactive-cursor.ts
+  s_5c9187486c84d2::t_8b22b4d63628ef 2,138
+src/rules/tabular-nums.ts
+  s_5c9187486c84d2::t_8b22b4d63628ef 2,96-99
+.changeset/resolve-tailwind-variants-slots.md
+  s_5c9187486c84d2::t_5eb3ca1ac0bf85 1-5
+src/rules/hit-slop.ts
+  s_5c9187486c84d2::t_8b22b4d63628ef 2,251-252
+test/tabular-nums.test.ts
+  s_5c9187486c84d2::t_977396599e1e1f 40-84,171-181
+src/rules/no-native-scrollbar.ts
+  s_5c9187486c84d2::t_8b22b4d63628ef 2,98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "62f8d52fc63e68595f13acdf501d8fea09176887",
+  "prompts": {},
+  "sessions": {
+    "s_5c9187486c84d2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e3838384-49ab-4335-93f3-076056af7775",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Nick <nick@Nicks-Mac-Mini.local>"
+    }
+  }
+}
