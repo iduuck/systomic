@@ -41,7 +41,7 @@ Every rule page lists its options at the end. Pass them as the second item:
 ```jsonc
 "rules": {
   "systomic/animation-duration": ["warn", { "limits": { "dropdown": 200 } }],
-  "systomic/no-hardcoded-values": ["warn", { "ignore": ["src/design-system/**"] }], // relative to the nearest package.json
+  "systomic/no-hardcoded-values": ["warn", { "ignore": ["src/design-system/**"], "ignoreElements": ["svg"] }], // `ignore` is relative to the nearest package.json
   "systomic/required-parts": ["error", {
     "parts": { "Dialog": [["DialogContent", "DialogPopup"], "DialogTitle"] }
   }]
