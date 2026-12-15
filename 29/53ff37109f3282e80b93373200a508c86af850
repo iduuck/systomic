@@ -1,0 +1,34 @@
+src/stylelint/index.ts
+  s_9bfd868a1be26e::t_9d86e643fcc7c0 1222,1229-1232
+src/rules/prefer-semantic-colors.ts
+  s_9bfd868a1be26e::t_f3db4d1c9ddc5e 97,127,135
+  s_9bfd868a1be26e::t_9d86e643fcc7c0 173-174
+test/prefer-semantic-colors.test.ts
+  s_9bfd868a1be26e::t_af047c435f1425 21-27,119-127,129
+  s_9bfd868a1be26e::t_9287efe41f0ef2 128
+test/stylelint.test.ts
+  s_9bfd868a1be26e::t_af047c435f1425 612-634
+.changeset/prefer-semantic-colors.md
+  s_9bfd868a1be26e::t_fd03adb452412c 6-7
+test/no-hardcoded-values.test.ts
+  s_9bfd868a1be26e::t_fd03adb452412c 14-15,134-140
+  s_9bfd868a1be26e::t_645c2a07717bf3 141
+src/utils/colors.ts
+  s_9bfd868a1be26e::t_9d86e643fcc7c0 22-56,58-62,118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2953ff37109f3282e80b93373200a508c86af850",
+  "prompts": {},
+  "sessions": {
+    "s_9bfd868a1be26e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "346dcc75-5cec-45f5-bd3b-67de23d490cf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Nick <nick@Nicks-Mac-Mini.local>"
+    }
+  }
+}
