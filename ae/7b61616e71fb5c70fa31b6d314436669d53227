@@ -1,0 +1,34 @@
+site/src/components/OrbMark.astro
+  s_63d6968b96e388::t_bc36176107bf3e 9
+  s_63d6968b96e388::t_1bc7c32a0a078b 12-46,48-78
+  s_63d6968b96e388::t_ef75cb77bd011e 47
+  s_63d6968b96e388::t_2763ee82c5a142 1-8,10-11
+site/src/components/OrbFooter.astro
+  s_63d6968b96e388::t_d08d45e1645d4a 1,4-8,10-21,23,25-26
+  s_63d6968b96e388::t_deb2001034adc9 2-3,9,22,24
+site/src/components/Sidebar.astro
+  s_63d6968b96e388::t_bc36176107bf3e 67
+  s_63d6968b96e388::t_ef75cb77bd011e 12,14-15,72
+  s_63d6968b96e388::t_2763ee82c5a142 2,13
+site/src/layouts/DocsLayout.astro
+  s_63d6968b96e388::t_ef75cb77bd011e 39,41-42,226-228
+  s_63d6968b96e388::t_2763ee82c5a142 7,40
+  s_63d6968b96e388::t_d08d45e1645d4a 8,71,140-141,143,275
+  s_63d6968b96e388::t_bc36176107bf3e 133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ae7b61616e71fb5c70fa31b6d314436669d53227",
+  "prompts": {},
+  "sessions": {
+    "s_63d6968b96e388": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a4e-f8f7-7972-a3c7-30f172abbc79",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick <nick@Nicks-Mac-Mini.local>"
+    }
+  }
+}
