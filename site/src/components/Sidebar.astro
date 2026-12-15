@@ -1,5 +1,5 @@
 ---
-import OrbMark from "./OrbMark.astro";
+import SiteBrand from "./SiteBrand.astro";
 import { nav } from "../lib/nav";
 
 interface Props {
@@ -9,10 +9,7 @@ const { current } = Astro.props;
 ---
 
 <nav class="sidebar" aria-label="Documentation">
-  <div class="brand">
-    <OrbMark />
-    <a href="/" class="wordmark" aria-label="systomic, home">systomic</a>
-  </div>
+  <SiteBrand />
 
   <button type="button" class="search-trigger" data-search-open>
     <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -59,21 +56,8 @@ const { current } = Astro.props;
     padding: var(--space-10) var(--space-6) var(--space-8);
   }
 
-  .brand {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
+  .sidebar :global(.brand) {
     align-self: flex-start;
-    min-height: var(--space-8);
-    view-transition-name: brand;
-  }
-
-  .wordmark {
-    text-decoration: none;
-    font-size: var(--text-lg);
-    font-weight: var(--weight-display);
-    font-variation-settings: "ROND" var(--round-display);
-    letter-spacing: -0.01em;
   }
 
   .search-trigger {

@@ -77,7 +77,7 @@ describe("built public documents through Cloudflare's asset runtime", () => {
     expect(etag).toBeTruthy();
     const cached = await fetchPage("/favicon.svg", "*/*", { headers: { "If-None-Match": etag! } });
     expect(cached.status).toBe(304);
-    for (const file of files.filter((f) => /\.(css|js|svg|png|woff2)$/.test(f))) {
+    for (const file of files.filter((f) => /\.(css|js|svg|png|webp|woff2)$/.test(f))) {
       const response = await fetchPage(`/${file}`, "*/*");
       expect(response.status, file).toBe(200);
       expect((await response.arrayBuffer()).byteLength, file).toBeGreaterThan(0);
@@ -152,6 +152,23 @@ describe("built public documents through Cloudflare's asset runtime", () => {
     expect(cli).toContain("does not ship a separate `systomic` executable");
     const notFound = readFileSync(path.join(dist, "404.html"), "utf8");
     expect(notFound).toContain('name="robots" content="noindex"');
+  });
+
+  it("publishes the homepage icon and social preview at the URLs in the page metadata", async () => {
+    const home = await (await fetchPage("/")).text();
+    const icon = home.match(/<link rel="icon" href="([^"]+)"/)?.[1];
+    expect(icon).toBeDefined();
+    const favicon = await fetchPage(icon!, "*/*");
+    expect(favicon.status).toBe(200);
+    expect(favicon.headers.get("Content-Type")).toContain("image/svg+xml");
+
+    const url = new URL(home.match(/<meta property="og:image" content="([^"]+)"/)![1]);
+    expect(url.origin).toBe("https://systomic.dev");
+    const og = await fetchPage(url.pathname + url.search, "*/*");
+    expect(og.status).toBe(200);
+    expect(og.headers.get("Content-Type")).toContain("image/png");
+    const png = Buffer.from(await og.arrayBuffer());
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
   });
 
   it("publishes dynamic PNG OG images for every rule page", async () => {

@@ -16,8 +16,8 @@ interface Props {
 const {
   title,
   description,
-  ogImage: ogImagePath = "/og.png",
-  ogImageAlt = "oxlint src/ reports three systomic findings, then none: Ship it with systom(ic).",
+  ogImage: ogImagePath = "/og.png?v=2",
+  ogImageAlt = "systomic — Turn your design system into lint rules",
 } = Astro.props;
 const current = canonicalPath(Astro.url.pathname);
 const markdownUrl = markdownHref(current);
@@ -53,7 +53,7 @@ const ogImage = new URL(ogImagePath, Astro.site).href;
   <meta name="keywords" content={`${PRODUCT_TERM}, Oxlint plugin, Stylelint plugin`} />
   <script type="application/ld+json" set:html={JSON.stringify(structuredData).replace(/</g, "\\u003c")} />
 </>}
-<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />
+<link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml" />
 <meta name="theme-color" content="#fafafb" media="(prefers-color-scheme: light)" />
 <meta name="theme-color" content="#111114" media="(prefers-color-scheme: dark)" />
 <script is:inline>
