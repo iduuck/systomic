@@ -1,5 +1,17 @@
 # systomic
 
+## 0.6.0
+
+### Minor Changes
+
+- [#50](https://github.com/iduuck/systomic/pull/50) [`7d70bd2`](https://github.com/iduuck/systomic/commit/7d70bd2b1081f1103215ddfc92b2cc99cf332e3d) Thanks [@iduuck](https://github.com/iduuck)! - `systomic/no-hardcoded-values`: add `ignoreElements` option to skip JSX elements and their descendants (such as `["svg"]`), and allow matching JSX color attributes by attribute name in `allow` (such as `'fill="*"'`).
+
+- [#49](https://github.com/iduuck/systomic/pull/49) [`0b7ee14`](https://github.com/iduuck/systomic/commit/0b7ee1459fdae2f32bcd849db87a14b5c68b00df) Thanks [@iduuck](https://github.com/iduuck)! - New rule `prefer-component` (`error` in `recommended`): report raw HTML elements (`<button>`, `<input>`, `<a>`, …) where the design system has a component that replaces them. Declare it on the component with `@systomic-replaces <element>` (with `except:hidden,file` or `except:<prop>=<value>` for elements that stay allowed), or with the `replace` option for components you don't own. Annotations are found by scanning the package once per run (`sources` to change where). Files that declare the component, `ignore` globs, prop-value elements (`render={<button />}`), `asChild` children and dynamic tags aren't reported. Silent until something is declared.
+
+### Patch Changes
+
+- [#53](https://github.com/iduuck/systomic/pull/53) [`62f8d52`](https://github.com/iduuck/systomic/commit/62f8d52fc63e68595f13acdf501d8fea09176887) Thanks [@iduuck](https://github.com/iduuck)! - Resolve `tailwind-variants` slot calls in element rules. `className={styles.count()}` and destructured slots (`const { count } = styles(); className={count()}`) now resolve to the slot's classes from `slots`, `base`, variants, compound variants, compound slots and `extend`, so `tabular-nums` (on the element and through ancestors), `interactive-cursor`, `interactive-select-none` and other element rules no longer report classes a slot already sets. Slots that can't be resolved statically are no longer reported as missing a class.
+
 ## 0.5.0
 
 ### Minor Changes
