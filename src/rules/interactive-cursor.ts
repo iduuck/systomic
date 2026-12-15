@@ -1,5 +1,5 @@
 import { defineRule, type ESTree, type Fixer, type Node } from "@oxlint/plugins";
-import { type ClassLiteral, type ClassOptions, DEFAULT_ATTRIBUTES, DEFAULT_CALLEES, classLiteralsOfAttribute, classLoc, splitClasses } from "../utils/classes.ts";
+import { type ClassLiteral, type ClassOptions, DEFAULT_ATTRIBUTES, DEFAULT_CALLEES, classLiteralsOfAttribute, classLoc, hasUnresolvedClasses, splitClasses } from "../utils/classes.ts";
 import { fileMatches } from "../utils/files.ts";
 import { INTERACTIVE_ROLES } from "../utils/hit-slop.ts";
 import { appendClassFix, attribute, classAttributeOf, hasClickHandler, mayCarryClasses, stringAttribute } from "../utils/jsx.ts";
@@ -135,7 +135,7 @@ export default defineRule({
 
         // Pointer: any cursor class or style counts as a decision (`cursor-grab` on a handle, `cursor-not-allowed`).
         if (cursorTokens.length > 0 || cursors.length > 0) return;
-        if (mayCarryClasses(element, classAttribute, styles)) return;
+        if (hasUnresolvedClasses(literals) || mayCarryClasses(element, classAttribute, styles)) return;
         const fix = appendClassFix(element, classAttribute, attributes, "cursor-pointer");
         context.report({ messageId: "missingPointer", node: element.name, data: { name }, fix });
       },

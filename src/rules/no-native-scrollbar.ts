@@ -1,5 +1,5 @@
 import { defineRule, type ESTree } from "@oxlint/plugins";
-import { type ClassOptions, type ClassToken, DEFAULT_ATTRIBUTES, DEFAULT_CALLEES, classLiteralsOfAttribute, splitClasses } from "../utils/classes.ts";
+import { type ClassOptions, type ClassToken, DEFAULT_ATTRIBUTES, DEFAULT_CALLEES, classLiteralsOfAttribute, hasUnresolvedClasses, splitClasses } from "../utils/classes.ts";
 import { CssLookup } from "../utils/css.ts";
 import { appendClassFix, classAttributeOf } from "../utils/jsx.ts";
 import { DEFAULT_STYLE_ATTRIBUTES, type StyleOptions, StyleResolver, staticStyleValue, styleEntries } from "../utils/styles.ts";
@@ -95,6 +95,7 @@ export default defineRule({
 
         // Any `scrollbar-width` counts, `auto` too: keeping the default scrollbar on purpose is a decision.
         const styled =
+          hasUnresolvedClasses(literals) ||
           tokens.some(stylesScrollbar) ||
           sheet.applied.some(stylesScrollbar) ||
           entries.some((entry) => entry.name === "scrollbarWidth") ||

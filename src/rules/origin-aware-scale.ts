@@ -2,6 +2,7 @@ import { defineRule, type ESTree, type Fixer, type Node } from "@oxlint/plugins"
 import {
   type ClassLiteral,
   classLiteralsOfAttribute,
+  hasUnresolvedClasses,
   DEFAULT_ATTRIBUTES,
   DEFAULT_CALLEES,
   splitClasses,
@@ -318,6 +319,11 @@ export default defineRule({
 
     function setsOrigin(parts: ESTree.JSXOpeningElement[]): boolean {
       for (const opening of parts) {
+        // A `tv()` slot we can't resolve may set the origin.
+        for (const item of opening.attributes) {
+          if (item.type !== "JSXAttribute" || item.name.type !== "JSXIdentifier" || !classAttributes.includes(item.name.name)) continue;
+          if (hasUnresolvedClasses(classLiteralsOfAttribute(context, item, callees))) return true;
+        }
         for (const literal of classLiterals(opening)) {
           if (splitClasses(literal.value).some((token) => ORIGIN_CLASS.test(token.utility) && acceptsValue(token.utility))) {
             return true;

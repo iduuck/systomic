@@ -1,5 +1,5 @@
 import { defineRule, type ESTree, type Fixer } from "@oxlint/plugins";
-import { type ClassOptions, DEFAULT_ATTRIBUTES, DEFAULT_CALLEES, classLiteralsOfAttribute, formatClass, splitClasses, type ClassToken } from "../utils/classes.ts";
+import { type ClassOptions, DEFAULT_ATTRIBUTES, DEFAULT_CALLEES, classLiteralsOfAttribute, formatClass, hasUnresolvedClasses, splitClasses, type ClassToken } from "../utils/classes.ts";
 import { categoryOfName, categoryOfRole, type DropdownLink, isListPart, isPopoverOnly, kebabName, resolveDropdownKind } from "../utils/durations.ts";
 import { DEFAULT_STYLE_ATTRIBUTES, type StyleEntry, type StyleOptions, StyleResolver, staticStyleValue, styleEntries } from "../utils/styles.ts";
 
@@ -533,7 +533,7 @@ export default defineRule({
         for (const part of partAttributes) {
           if (wrapsViewport && /viewport/i.test(part)) continue;
           const attribute = attributeNamed(opening, [part]);
-          if (!attribute) continue;
+          if (!attribute || hasUnresolvedClasses(classLiteralsOfAttribute(context, attribute, callees))) continue;
           const partTokens = classTokensOf(attribute).filter((token) => childVariantIndex(token) === -1);
           if (!partTokens.some((token) => OVERFLOW_CLASS.test(token.utility)) || partTokens.some((token) => SCROLL_PADDING_CLASS.test(token.utility))) continue;
           const partPadding = partTokens.filter(isBlockPadding);
@@ -550,6 +550,8 @@ export default defineRule({
         if (!scrollsItself(opening, kebab)) return;
         const classAttribute = ownClassAttribute(opening);
         const viewportAttribute = wrapsViewport ? firstAttribute(opening, viewportAttributes) : null;
+        // A `tv()` slot we can't resolve may set the scroll padding.
+        if ([classAttribute, viewportAttribute].some((attr) => attr && hasUnresolvedClasses(classLiteralsOfAttribute(context, attr, callees)))) return;
         const tokens = ownTokens(opening);
         const viewportTokens = classTokensOf(viewportAttribute).filter((token) => childVariantIndex(token) === -1);
         const entries = styleEntriesOf(opening);
