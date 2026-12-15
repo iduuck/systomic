@@ -1,0 +1,26 @@
+---
+import loop from "../assets/orb-footer-glow.webp";
+import still from "../assets/orb-footer-still.webp";
+---
+
+<footer id="footer" aria-hidden="true">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset={still.src} />
+    <img src={loop.src} width={loop.width} height={loop.height} loading="lazy" decoding="async" alt="" />
+  </picture>
+</footer>
+
+<style>
+  footer {
+    flex: none;
+    margin-top: auto;
+  }
+
+  /* Each frame includes the glow and the space above the 176px orb. */
+  img {
+    display: block;
+    width: min(100%, 368px);
+    height: auto;
+    margin-inline: auto;
+  }
+</style>

@@ -4,7 +4,8 @@ import "../styles/global.css";
 import Sidebar from "../components/Sidebar.astro";
 import Search from "../components/Search.astro";
 import ThemeToggle from "../components/ThemeToggle.astro";
-import LogoMark from "../components/LogoMark.astro";
+import OrbMark from "../components/OrbMark.astro";
+import OrbFooter from "../components/OrbFooter.astro";
 import Pager from "../components/Pager.astro";
 import SiteHead from "../components/SiteHead.astro";
 import PageScripts from "../components/PageScripts.astro";
@@ -35,10 +36,10 @@ const current = canonicalPath(Astro.url.pathname);
   </head>
   <body>
     <header class="topbar">
-      <a href="/" class="topbar-brand" aria-label="systomic, home">
-        <LogoMark />
-        <span>systomic</span>
-      </a>
+      <div class="topbar-brand">
+        <OrbMark />
+        <a href="/" aria-label="systomic, home">systomic</a>
+      </div>
       <div class="topbar-actions">
         <button type="button" class="icon-button" data-search-open aria-label="Search">
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -67,6 +68,7 @@ const current = canonicalPath(Astro.url.pathname);
           <slot />
           <Pager current={current} />
         </article>
+        <OrbFooter />
       </main>
 
       <aside class="rail">
@@ -128,15 +130,17 @@ const current = canonicalPath(Astro.url.pathname);
   }
 
   /* Pages start where the sidebar nav starts, below its logo and search: 40px top padding +
-     90px header (32px logo + 24px gap + 34px search) + 24px gap + the nav's 4px focus-ring room.
+     90px header (32px brand row + 24px gap + 34px search) + 24px gap + the nav's 4px focus-ring room.
      The title, the page content and the right rail all start on that line. */
   .shell {
     --page-start: calc(var(--space-10) + 90px + var(--space-6) + var(--space-1));
   }
 
   .main {
+    display: flex;
+    flex-direction: column;
     min-width: 0;
-    padding: var(--page-start) var(--gutter) var(--space-16);
+    padding: var(--page-start) var(--gutter) 0;
   }
 
   .content {
@@ -219,6 +223,9 @@ const current = canonicalPath(Astro.url.pathname);
       display: inline-flex;
       align-items: center;
       gap: var(--space-2);
+    }
+
+    .topbar-brand a {
       text-decoration: none;
       font-size: var(--text-lg);
       font-weight: var(--weight-display);
@@ -265,7 +272,7 @@ const current = canonicalPath(Astro.url.pathname);
     }
 
     .main {
-      padding: var(--space-8) var(--space-4) var(--space-12);
+      padding: var(--space-8) var(--space-4) 0;
     }
   }
 </style>
