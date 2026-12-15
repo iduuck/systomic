@@ -1,0 +1,78 @@
+---
+import smallOrb from "../assets/orb-small.webp";
+import orb from "../assets/orb.webp";
+
+interface Props {
+  size?: number;
+}
+
+const { size = 24 } = Astro.props;
+---
+
+{size <= 48 ? (
+  <button type="button" class="orb" data-orb aria-label="Play ripple animation">
+    <img src={smallOrb.src} width={size} height={size} alt="" />
+  </button>
+) : (
+  <img src={orb.src} width={size} height={size} alt="" />
+)}
+
+<script>
+  import ripple from "../assets/orb-ripple.webp";
+
+  // The strip holds one cycle of the four-ripple mark, one square per frame.
+  const frames = ripple.height / ripple.width;
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const strip = new Image();
+
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-orb]")) {
+    const mark = button.querySelector("img")!;
+    const still = mark.src;
+    let playing = false;
+
+    button.addEventListener("click", async () => {
+      if (playing) return;
+      if (reducedMotion.matches) {
+        mark.animate({ opacity: [1, 0.6, 1] }, 160);
+        return;
+      }
+
+      playing = true;
+      try {
+        if (!strip.src) strip.src = ripple.src;
+        await strip.decode();
+        mark.src = strip.src;
+        await mark.animate(
+          { objectPosition: ["50% 0%", "50% 100%"] },
+          { duration: 900, easing: `steps(${frames}, jump-none)` },
+        ).finished;
+      } catch {
+        // Keep the static mark if the strip fails to load or playback is cancelled.
+      } finally {
+        mark.src = still;
+        playing = false;
+      }
+    });
+  }
+</script>
+
+<style>
+  .orb {
+    position: relative;
+    background: transparent;
+    padding: 0;
+    border-radius: var(--radius-full);
+  }
+
+  .orb::before {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+
+  .orb img {
+    display: block;
+    object-fit: cover;
+    object-position: top;
+  }
+</style>
