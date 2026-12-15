@@ -19,13 +19,47 @@ export const COLOR_KEYWORDS = new Set(["transparent", "currentcolor", "inherit",
 /** JSX attributes that take a color. */
 export const COLOR_ATTRIBUTES = new Set(["color", "fill", "stroke", "stopColor", "floodColor", "lightingColor", "bgcolor"]);
 
-/** Whether a static style value hardcodes a color (`color: "red"`, `boxShadow: "0 1px 2px #0003"`). */
+/** Shorthands (camelCase) that can contain a color next to other values (`border: 1px solid red`). */
+const COLOR_SHORTHANDS = new Set([
+  "border", "borderTop", "borderRight", "borderBottom", "borderLeft", "borderBlock", "borderInline", "borderBlockStart",
+  "borderBlockEnd", "borderInlineStart", "borderInlineEnd", "outline", "boxShadow", "textShadow", "textDecoration", "columnRule",
+]);
+
+/** CSS named colors. */
+const NAMED_COLORS = new Set([
+  "aliceblue", "antiquewhite", "aqua", "aquamarine", "azure", "beige", "bisque", "black", "blanchedalmond", "blue",
+  "blueviolet", "brown", "burlywood", "cadetblue", "chartreuse", "chocolate", "coral", "cornflowerblue", "cornsilk",
+  "crimson", "cyan", "darkblue", "darkcyan", "darkgoldenrod", "darkgray", "darkgreen", "darkgrey", "darkkhaki",
+  "darkmagenta", "darkolivegreen", "darkorange", "darkorchid", "darkred", "darksalmon", "darkseagreen",
+  "darkslateblue", "darkslategray", "darkslategrey", "darkturquoise", "darkviolet", "deeppink", "deepskyblue",
+  "dimgray", "dimgrey", "dodgerblue", "firebrick", "floralwhite", "forestgreen", "fuchsia", "gainsboro", "ghostwhite",
+  "gold", "goldenrod", "gray", "green", "greenyellow", "grey", "honeydew", "hotpink", "indianred", "indigo", "ivory",
+  "khaki", "lavender", "lavenderblush", "lawngreen", "lemonchiffon", "lightblue", "lightcoral", "lightcyan",
+  "lightgoldenrodyellow", "lightgray", "lightgreen", "lightgrey", "lightpink", "lightsalmon", "lightseagreen",
+  "lightskyblue", "lightslategray", "lightslategrey", "lightsteelblue", "lightyellow", "lime", "limegreen", "linen",
+  "magenta", "maroon", "mediumaquamarine", "mediumblue", "mediumorchid", "mediumpurple", "mediumseagreen",
+  "mediumslateblue", "mediumspringgreen", "mediumturquoise", "mediumvioletred", "midnightblue", "mintcream",
+  "mistyrose", "moccasin", "navajowhite", "navy", "oldlace", "olive", "olivedrab", "orange", "orangered", "orchid",
+  "palegoldenrod", "palegreen", "paleturquoise", "palevioletred", "papayawhip", "peachpuff", "peru", "pink", "plum",
+  "powderblue", "purple", "rebeccapurple", "red", "rosybrown", "royalblue", "saddlebrown", "salmon", "sandybrown",
+  "seagreen", "seashell", "sienna", "silver", "skyblue", "slateblue", "slategray", "slategrey", "snow", "springgreen",
+  "steelblue", "tan", "teal", "thistle", "tomato", "turquoise", "violet", "wheat", "white", "whitesmoke", "yellow",
+  "yellowgreen",
+]);
+
+/** Quoted text (`content: "#fff"`) and URLs (`url(#gradient)`) can't hold a color. */
+const withoutTextAndUrls = (value: string) => value.replace(/(["'])(?:\\.|(?!\1).)*\1/g, "").replace(/url\([^)]*\)/gi, "");
+
+/** A named color as a whole word of the value, outside `var(…)` names (`--red`). */
+const hasNamedColor = (value: string) => value.split(/[\s,()/]+/).some((word) => NAMED_COLORS.has(word.toLowerCase()));
+
+/** Whether a static style value hardcodes a color (`color: "red"`, `border: "1px solid red"`, `boxShadow: "0 1px 2px #0003"`). */
 export function hardcodesColor(property: string, raw: string): boolean {
-  if (COLOR_PROPERTIES.has(property)) {
-    const isWordColor = /^[a-z]+$/i.test(raw) && !COLOR_KEYWORDS.has(raw.toLowerCase());
-    return COLOR.test(raw) || isWordColor;
-  }
-  return COLOR.test(raw) && !TOKEN_REFERENCE.test(raw);
+  const value = withoutTextAndUrls(raw);
+  const takesColor = COLOR_PROPERTIES.has(property);
+  if ((takesColor || COLOR_SHORTHANDS.has(property)) && hasNamedColor(value)) return true;
+  if (takesColor) return COLOR.test(value);
+  return COLOR.test(value) && !TOKEN_REFERENCE.test(value);
 }
 
 /** Tailwind's default color families (`blue-500`). `white` and `black` are single colors. */
@@ -81,7 +115,7 @@ export class Palette {
     // `--color-blue-500`, `--blue-500`, `--colors-blue-500` (Tailwind v4 theme variables, Radix `--gray-9`, …).
     this.referencePattern = new RegExp(`--(?:colors?-)?(${color})(?![\\w-])`, "g");
     // Tailwind v3 `theme(colors.blue.500)` / `theme('colors.blue.500')`.
-    this.themePattern = new RegExp(`theme\\(\\s*['"]?colors\\.((?:${familyAlt})\\.\\d+|(?:${singleAlt}))`, "g");
+    this.themePattern = new RegExp(`theme\\(\\s*['"]?colors\\.((?:${familyAlt})\\.\\d+|(?:${singleAlt}))(?![\\w.-])`, "g");
     // JS names: `blue500`, `blue_500`, `blue-500`.
     this.namePattern = new RegExp(`^(${familyAlt})[-_]?(\\d+)$`, "i");
   }

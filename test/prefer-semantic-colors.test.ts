@@ -18,6 +18,13 @@ ruleTester.run("prefer-semantic-colors", rule, {
     `const palette = { accent: "var(--color-blue-500)" };`,
     `<div style={{ "--accent": "var(--color-blue-500)" }} />`,
     stylex + `const styles = stylex.create({ card: { color: colors.foreground, backgroundColor: theme.surface } });`,
+    // Longer semantic names that start with a palette name.
+    `<div className="[color:theme(colors.white-foreground)] bg-(--color-white-soft)" />`,
+    // Not colors, even with `hardcoded`: keywords, text, non-color words.
+    {
+      code: `<div style={{ background: "repeat", content: "'#fff'", outline: "none" }}><svg fill="none" stroke="currentColor" /></div>`,
+      options: [{ hardcoded: true }],
+    },
     // Not a palette name.
     `<div className="bg-blueish text-blue bg-brand-500" />`,
     // allow / ignore / extendTailwind.
@@ -107,6 +114,17 @@ ruleTester.run("prefer-semantic-colors", rule, {
         { messageId: "hardcoded", data: { found: 'color: "red"' } },
         { messageId: "hardcoded", data: { found: 'boxShadow: "0 1px 2px #0003"' } },
         { messageId: "hardcoded", data: { found: 'fill="#f00"' } },
+      ],
+    },
+    // Named colors in shorthands and color attributes.
+    {
+      code: `<div style={{ border: "1px solid red", background: "white no-repeat" }}><svg fill="red" stroke={"blue"} /></div>`,
+      options: [{ hardcoded: true }],
+      errors: [
+        { messageId: "hardcoded", data: { found: 'border: "1px solid red"' } },
+        { messageId: "hardcoded", data: { found: 'background: "white no-repeat"' } },
+        { messageId: "hardcoded", data: { found: 'fill="red"' } },
+        { messageId: "hardcoded", data: { found: 'stroke={"blue"}' } },
       ],
     },
   ],

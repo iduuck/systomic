@@ -94,7 +94,7 @@ export default defineRule({
     });
 
     /** Palette colors and (optionally) raw colors in one style value or color attribute expression. */
-    function checkValue(property: string | null, node: ESTree.Node, found: () => string) {
+    function checkValue(property: string, node: ESTree.Node, found: () => string) {
       switch (node.type) {
         case "ConditionalExpression":
           checkValue(property, node.consequent, found);
@@ -124,7 +124,7 @@ export default defineRule({
       }
     }
 
-    function checkString(property: string | null, raw: string, node: ESTree.Node, found: () => string, partial: boolean) {
+    function checkString(property: string, raw: string, node: ESTree.Node, found: () => string, partial: boolean) {
       const reference = palette.referencesIn(raw).find((name) => !allowed(raw, name));
       if (reference) {
         context.report({ messageId: "palette", data: { found: found(), color: reference }, node });
@@ -132,7 +132,7 @@ export default defineRule({
       }
       if (!checkHardcoded || allowed(raw)) return;
       // A template part (`1px solid ${x}`) is never the whole color, so only color functions and hex count there.
-      const hardcoded = property === null || partial ? COLOR.test(raw) && !TOKEN_REFERENCE.test(raw) : hardcodesColor(property, raw);
+      const hardcoded = partial ? COLOR.test(raw) && !TOKEN_REFERENCE.test(raw) : hardcodesColor(property, raw);
       if (hardcoded) context.report({ messageId: "hardcoded", data: { found: found() }, node });
     }
 
@@ -170,7 +170,8 @@ export default defineRule({
         if (!value) return;
         const expression = value.type === "JSXExpressionContainer" ? value.expression : value;
         if (expression.type === "JSXEmptyExpression") return;
-        checkValue(null, expression as ESTree.Node, () => `${name}=${context.sourceCode.getText(value as Node)}`);
+        // `fill`, `stroke`, `color`, …: the whole value is one color, so named colors count (`fill="red"`).
+        checkValue("color", expression as ESTree.Node, () => `${name}=${context.sourceCode.getText(value as Node)}`);
       },
     };
   },

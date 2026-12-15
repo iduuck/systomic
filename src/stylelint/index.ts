@@ -1219,17 +1219,17 @@ const preferSemanticColors: Rule = (primary, secondary: SemanticColorsOptions = 
       return;
     }
     if (!checkHardcoded || allowed(decl.value)) return;
-    const value = decl.value.replace(/url\([^)]*\)/gi, "");
-    if (!hardcodesColor(toCamelCase(decl.prop.toLowerCase()), value)) return;
+    if (!hardcodesColor(toCamelCase(decl.prop.toLowerCase()), decl.value)) return;
     report({ ruleName: PREFER_SEMANTIC_COLORS, result, node: decl, word: decl.value, message: preferSemanticColorsMessages.hardcoded(found) });
   });
 
   root.walkAtRules("apply", (atRule) => {
     for (const raw of atRule.params.split(/\s+/).filter(Boolean)) {
       const token = parseClass(raw);
-      const color = palette.ofUtility(token.utility) ?? palette.referencesIn(token.utility)[0];
-      if (color) {
-        if (allowed(raw, token.utility, color)) continue;
+      const colors = [palette.ofUtility(token.utility) ?? [], palette.referencesIn(token.utility)].flat();
+      if (colors.length) {
+        const color = colors.find((name) => !allowed(raw, token.utility, name));
+        if (!color) continue;
         report({ ruleName: PREFER_SEMANTIC_COLORS, result, node: atRule, word: raw, message: preferSemanticColorsMessages.palette(raw, color) });
         continue;
       }

@@ -609,6 +609,29 @@ $accent: #f00;
     expect((await lint(code, { scss: true })).warnings).toEqual([]);
   });
 
+  it("reports named colors in shorthands and skips text and non-color words", async () => {
+    const code = `
+.a { border: 1px solid red; }
+.b { outline: 2px solid blue; }
+.c { background: red no-repeat; }
+.d { content: "#fff"; background: repeat; }
+.e { background: theme(colors.white-foreground); }
+`;
+    expect((await lint(code)).warnings).toEqual([
+      "2:systomic/prefer-semantic-colors:warning",
+      "3:systomic/prefer-semantic-colors:warning",
+      "4:systomic/prefer-semantic-colors:warning",
+    ]);
+  });
+
+  it("reports the first color in @apply that isn't allowed", async () => {
+    const code = ".hero { @apply bg-[linear-gradient(var(--color-white),var(--color-gray-900))]; }";
+    const rules = { "systomic/prefer-semantic-colors": [true, { allow: ["white"] }] };
+    expect((await lint(code, { rules })).messages).toEqual([
+      "`bg-[linear-gradient(var(--color-white),var(--color-gray-900))]` uses the palette color `gray-900`. Use a semantic color token that says what the color is for. (systomic/prefer-semantic-colors)",
+    ]);
+  });
+
   it("supports hardcoded: false, allow and custom palettes", async () => {
     const code = `.card { color: #111; background: var(--color-white); border-color: var(--brand-500); }`;
     const rules = { "systomic/prefer-semantic-colors": [true, { hardcoded: false, allow: ["white"], palette: ["brand"] }] };
