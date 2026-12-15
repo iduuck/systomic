@@ -170,6 +170,25 @@ export function FieldTitle(props: FieldTitleProps) {}
 export function Checkbox(props: CheckboxProps) {}
 ```
 
+## `@systomic-replaces`
+
+The raw HTML element a component replaces. `except:` keeps some of them allowed: a bare value is matched against `type`, `<prop>=<value>` against any other prop. Used by [`prefer-component`](/rules/prefer-component).
+
+```tsx
+/** @systomic-replaces button */
+export function Button(props: ButtonProps) {}
+
+/** @systomic-replaces input except:hidden,file */
+export function Input(props: InputProps) {}
+```
+
+```tsx
+<button>Save</button>             // reported: use `<Button>`
+<input type="hidden" name="id" /> // fine
+```
+
+Unlike the other annotations, these are found by scanning the package, not by following imports: a raw `<button>` doesn't import anything.
+
 ## `@systomic-overlay`
 
 Marks an app component as an overlay that must stay mounted and open through `open`. Components ending in `Dialog`, `Modal`, `Sheet`, `Drawer` or `Popover` are overlays without it. Used by [`no-conditional-overlay`](/rules/no-conditional-overlay) and [`no-conditional-exit-content`](/rules/no-conditional-exit-content).

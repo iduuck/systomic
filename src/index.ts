@@ -19,6 +19,7 @@ import noConditionalOverlay from "./rules/no-conditional-overlay.ts";
 import noNativeScrollbar from "./rules/no-native-scrollbar.ts";
 import noHardcodedValues from "./rules/no-hardcoded-values.ts";
 import originAwareScale from "./rules/origin-aware-scale.ts";
+import preferComponent from "./rules/prefer-component.ts";
 import preferTemporal from "./rules/prefer-temporal.ts";
 import preferTemporalOverLibraries from "./rules/prefer-temporal-over-libraries.ts";
 import requiredParent from "./rules/required-parent.ts";
@@ -50,6 +51,7 @@ const plugin = definePlugin({
     "no-hardcoded-values": noHardcodedValues,
     "no-native-scrollbar": noNativeScrollbar,
     "origin-aware-scale": originAwareScale,
+    "prefer-component": preferComponent,
     "prefer-dvh": preferDvh,
     "prefer-temporal": preferTemporal,
     "prefer-transition": preferTransition,
