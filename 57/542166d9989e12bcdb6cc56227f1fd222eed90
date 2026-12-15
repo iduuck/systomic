@@ -1,0 +1,37 @@
+site/src/components/SiteHead.astro
+  s_63d6968b96e388::t_27a24dad93c94a 19-20,56
+site/public/favicon.svg
+  s_63d6968b96e388::t_89d605c8795e95 1-24
+site/src/layouts/DocsLayout.astro
+  s_63d6968b96e388::t_b7f26f9d713652 7,39
+site/src/components/OrbFooter.astro
+  s_63d6968b96e388::t_b7f26f9d713652 6-7
+site/src/components/SiteBrand.astro
+  s_63d6968b96e388::t_b7f26f9d713652 2,5-8,11-16,19-24
+site/src/layouts/HomeLayout.astro
+  s_63d6968b96e388::t_b7f26f9d713652 7-8,35,53-54,68-69,83,87,100,196,206
+  s_63d6968b96e388::t_9debdcba1d469e 55-67
+site/src/lib/og.ts
+  s_63d6968b96e388::t_27a24dad93c94a 11,98-101
+site/test/endpoints.test.ts
+  s_63d6968b96e388::t_8c8a0160643d25 80,157-171
+  s_63d6968b96e388::t_b5246209815387 172-173
+site/src/components/Sidebar.astro
+  s_63d6968b96e388::t_b7f26f9d713652 2,12,59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "57542166d9989e12bcdb6cc56227f1fd222eed90",
+  "prompts": {},
+  "sessions": {
+    "s_63d6968b96e388": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a4e-f8f7-7972-a3c7-30f172abbc79",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick <nick@Nicks-Mac-Mini.local>"
+    }
+  }
+}
