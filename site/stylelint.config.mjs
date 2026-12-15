@@ -8,5 +8,10 @@ export default {
       files: ["src/components/demos/**"],
       rules: { "systomic/animation-duration": null },
     },
+    {
+      // Demos are mockups of other apps' UIs (the "before" sides hardcode colors on purpose), and the logo is artwork.
+      files: ["src/components/demos/**", "src/components/Logo.astro"],
+      rules: { "systomic/prefer-semantic-colors": null },
+    },
   ],
 };

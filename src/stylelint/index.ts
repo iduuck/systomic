@@ -1,6 +1,7 @@
 import type { AtRule, Rule as CssRule, Declaration } from "postcss";
 import stylelint, { type Rule } from "stylelint";
-import { type ClassToken, formatClass, parseClass } from "../utils/classes.ts";
+import { type ClassToken, arbitraryValue, formatClass, parseClass } from "../utils/classes.ts";
+import { COLOR, Palette, TOKEN_REFERENCE, hardcodesColor } from "../utils/colors.ts";
 import { indexSheet, insideConditionalAtRule, insideLayer, resolveSelector, type SheetRule, utilitySelector } from "../utils/css.ts";
 import {
   ANIMATION_PROPERTY,
@@ -1171,6 +1172,79 @@ letterSpacing.ruleName = LETTER_SPACING;
 letterSpacing.messages = letterSpacingMessages;
 letterSpacing.meta = { url: "https://github.com/iduuck/systomic/blob/main/docs/rules/letter-spacing.md", fixable: true };
 
+// ---------------------------------------------------------------------------------------------
+// systomic/prefer-semantic-colors
+
+const PREFER_SEMANTIC_COLORS = "systomic/prefer-semantic-colors";
+
+const preferSemanticColorsMessages = ruleMessages(PREFER_SEMANTIC_COLORS, {
+  palette: (found: string, color: string) =>
+    `\`${found}\` uses the palette color \`${color}\`. Use a semantic color token that says what the color is for.`,
+  hardcoded: (found: string) => `\`${found}\` hardcodes a color. Use a semantic color token that says what the color is for.`,
+});
+
+interface SemanticColorsOptions {
+  palette?: string[];
+  extendTailwind?: boolean;
+  hardcoded?: boolean;
+  allow?: string[];
+}
+
+const isBoolean = (value: unknown) => typeof value === "boolean";
+const globPattern = (glob: string) => new RegExp(`^${glob.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`);
+
+const preferSemanticColors: Rule = (primary, secondary: SemanticColorsOptions = {}) => (root, result) => {
+  if (
+    !validateOptions(result, PREFER_SEMANTIC_COLORS, { actual: primary }, {
+      actual: secondary,
+      possible: { palette: [isString], extendTailwind: [isBoolean], hardcoded: [isBoolean], allow: [isString] },
+      optional: true,
+    })
+  ) {
+    return;
+  }
+  const palette = new Palette(secondary ?? {});
+  // No other Stylelint rule reports raw colors, so they count here by default.
+  const checkHardcoded = secondary?.hardcoded ?? true;
+  const allow = (secondary?.allow ?? []).map(globPattern);
+  const allowed = (...candidates: string[]) => candidates.some((candidate) => allow.some((pattern) => pattern.test(candidate)));
+
+  root.walkDecls((decl) => {
+    // Custom properties and preprocessor variables define tokens (`--primary: var(--color-blue-600)`).
+    if (/^(--|\$|@)/.test(decl.prop)) return;
+    const found = `${decl.prop}: ${decl.value}`;
+    const reference = palette.referencesIn(decl.value).find((color) => !allowed(decl.value, color));
+    if (reference) {
+      report({ ruleName: PREFER_SEMANTIC_COLORS, result, node: decl, word: decl.value, message: preferSemanticColorsMessages.palette(found, reference) });
+      return;
+    }
+    if (!checkHardcoded || allowed(decl.value)) return;
+    const value = decl.value.replace(/url\([^)]*\)/gi, "");
+    if (!hardcodesColor(toCamelCase(decl.prop.toLowerCase()), value)) return;
+    report({ ruleName: PREFER_SEMANTIC_COLORS, result, node: decl, word: decl.value, message: preferSemanticColorsMessages.hardcoded(found) });
+  });
+
+  root.walkAtRules("apply", (atRule) => {
+    for (const raw of atRule.params.split(/\s+/).filter(Boolean)) {
+      const token = parseClass(raw);
+      const color = palette.ofUtility(token.utility) ?? palette.referencesIn(token.utility)[0];
+      if (color) {
+        if (allowed(raw, token.utility, color)) continue;
+        report({ ruleName: PREFER_SEMANTIC_COLORS, result, node: atRule, word: raw, message: preferSemanticColorsMessages.palette(raw, color) });
+        continue;
+      }
+      if (!checkHardcoded) continue;
+      const parsed = arbitraryValue(token.utility);
+      if (!parsed || TOKEN_REFERENCE.test(parsed.value) || /url\(/.test(parsed.value) || !COLOR.test(parsed.value)) continue;
+      if (allowed(raw, token.utility, parsed.value)) continue;
+      report({ ruleName: PREFER_SEMANTIC_COLORS, result, node: atRule, word: raw, message: preferSemanticColorsMessages.hardcoded(raw) });
+    }
+  });
+};
+preferSemanticColors.ruleName = PREFER_SEMANTIC_COLORS;
+preferSemanticColors.messages = preferSemanticColorsMessages;
+preferSemanticColors.meta = { url: "https://github.com/iduuck/systomic/blob/main/docs/rules/prefer-semantic-colors.md" };
+
 export default [
   createPlugin(INPUT_FONT_SIZE, inputFontSize),
   createPlugin(FOCUS_VISIBLE, focusVisible),
@@ -1186,4 +1260,5 @@ export default [
   createPlugin(PREFER_TRANSITION, preferTransition),
   createPlugin(INTERACTIVE_CURSOR, interactiveCursor),
   createPlugin(INTERACTIVE_SELECT_NONE, interactiveSelectNone),
+  createPlugin(PREFER_SEMANTIC_COLORS, preferSemanticColors),
 ];

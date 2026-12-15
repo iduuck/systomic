@@ -20,6 +20,7 @@ import noNativeScrollbar from "./rules/no-native-scrollbar.ts";
 import noHardcodedValues from "./rules/no-hardcoded-values.ts";
 import originAwareScale from "./rules/origin-aware-scale.ts";
 import preferComponent from "./rules/prefer-component.ts";
+import preferSemanticColors from "./rules/prefer-semantic-colors.ts";
 import preferTemporal from "./rules/prefer-temporal.ts";
 import preferTemporalOverLibraries from "./rules/prefer-temporal-over-libraries.ts";
 import requiredParent from "./rules/required-parent.ts";
@@ -53,6 +54,7 @@ const plugin = definePlugin({
     "origin-aware-scale": originAwareScale,
     "prefer-component": preferComponent,
     "prefer-dvh": preferDvh,
+    "prefer-semantic-colors": preferSemanticColors,
     "prefer-temporal": preferTemporal,
     "prefer-transition": preferTransition,
     "prefer-temporal-over-libraries": preferTemporalOverLibraries,

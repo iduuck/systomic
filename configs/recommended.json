@@ -24,6 +24,7 @@
     "systomic/no-native-scrollbar": "warn",
     "systomic/prefer-temporal": "warn",
     "systomic/prefer-temporal-over-libraries": "warn",
+    "systomic/prefer-semantic-colors": "warn",
     "systomic/tabular-nums": "warn"
   }
 }

@@ -1,0 +1,8 @@
+.upgrade-banner {
+  /* expect-next-line: systomic/prefer-semantic-colors */
+  background: var(--color-blue-500);
+  /* expect-next-line: systomic/prefer-semantic-colors */
+  color: #fff;
+  /* expect-next-line: systomic/prefer-semantic-colors */
+  @apply border-gray-200;
+}

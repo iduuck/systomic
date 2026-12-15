@@ -1,0 +1,180 @@
+---
+import BeforeAfter from "../BeforeAfter.astro";
+import { ruleById } from "../../lib/rules";
+
+// The same upgrade card inside a small app that can switch to dark mode. Before: palette colors
+// (white, gray-900, blue-500), so the card stays a bright white box. After: semantic tokens, which the
+// app's theme remaps, so the card follows. Raw colors here stand in for a Tailwind palette on purpose.
+const rule = ruleById.get("prefer-semantic-colors")!;
+---
+
+<BeforeAfter rule={rule}>
+  <div slot="before" class="sc-wrap" data-sc>
+    <div class="sc-app">
+      <div class="sc-card sc-before">
+        <span class="sc-title">Pro plan</span>
+        <span class="sc-text">Unlimited projects</span>
+        <span class="sc-button">Upgrade</span>
+      </div>
+    </div>
+    <button type="button" class="sc-toggle" data-sc-toggle aria-pressed="false">Dark mode</button>
+  </div>
+  <div slot="after" class="sc-wrap" data-sc>
+    <div class="sc-app">
+      <div class="sc-card sc-after">
+        <span class="sc-title">Pro plan</span>
+        <span class="sc-text">Unlimited projects</span>
+        <span class="sc-button">Upgrade</span>
+      </div>
+    </div>
+    <button type="button" class="sc-toggle" data-sc-toggle aria-pressed="false">Dark mode</button>
+  </div>
+</BeforeAfter>
+
+<style>
+  .sc-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-4);
+  }
+
+  /* The demo app's own theme: semantic tokens, mapped to its palette once. */
+  .sc-app {
+    --app-bg: #f4f4f6;
+    --app-surface: #ffffff;
+    --app-text: #16161b;
+    --app-text-2: #6b6b76;
+    --app-primary: #3b82f6;
+    --app-primary-fg: #ffffff;
+    --app-ring: rgb(22 22 48 / 0.1);
+    display: grid;
+    place-items: center;
+    width: min(260px, 100%);
+    padding: var(--space-5);
+    border-radius: var(--radius-lg);
+    background: var(--app-bg);
+    box-shadow: var(--shadow-card);
+    transition: background-color 200ms var(--ease-out);
+  }
+
+  .sc-wrap[data-dark] .sc-app {
+    --app-bg: #111114;
+    --app-surface: #1d1d22;
+    --app-text: #f4f4f6;
+    --app-text-2: #9a9aa6;
+    --app-primary: #6d8ff2;
+    --app-primary-fg: #0d0d10;
+    --app-ring: rgb(255 255 255 / 0.08);
+  }
+
+  .sc-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    width: 100%;
+    padding: var(--space-4);
+    border-radius: var(--radius-md);
+    transition:
+      background-color 200ms var(--ease-out),
+      color 200ms var(--ease-out),
+      box-shadow 200ms var(--ease-out);
+  }
+
+  .sc-title {
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+  }
+
+  .sc-text {
+    font-size: var(--text-xs);
+  }
+
+  .sc-button {
+    display: grid;
+    place-items: center;
+    height: 32px;
+    margin-top: var(--space-3);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-strong);
+    transition:
+      background-color 200ms var(--ease-out),
+      color 200ms var(--ease-out);
+  }
+
+  /* Before: bg-white, text-gray-900, text-gray-500, bg-blue-500 text-white. The theme can't reach them. */
+  .sc-before {
+    background: #ffffff;
+    color: #111827;
+    box-shadow: 0 0 0 1px rgb(22 22 48 / 0.1);
+  }
+
+  .sc-before .sc-text {
+    color: #6b7280;
+  }
+
+  .sc-before .sc-button {
+    background: #3b82f6;
+    color: #ffffff;
+  }
+
+  /* After: bg-card, text-foreground, text-muted-foreground, bg-primary text-primary-foreground. */
+  .sc-after {
+    background: var(--app-surface);
+    color: var(--app-text);
+    box-shadow: 0 0 0 1px var(--app-ring);
+  }
+
+  .sc-after .sc-text {
+    color: var(--app-text-2);
+  }
+
+  .sc-after .sc-button {
+    background: var(--app-primary);
+    color: var(--app-primary-fg);
+  }
+
+  .sc-toggle {
+    height: 28px;
+    padding: 0 var(--space-3);
+    border: 0;
+    border-radius: var(--radius-full);
+    background: var(--surface);
+    box-shadow: var(--shadow-snippet);
+    color: var(--text-2);
+    font-size: var(--text-xs);
+    cursor: pointer;
+    user-select: none;
+    transition:
+      background-color 150ms var(--ease-out),
+      color 150ms var(--ease-out),
+      transform 150ms var(--ease-out);
+  }
+
+  .sc-toggle[aria-pressed="true"] {
+    background: var(--accent-wash);
+    color: var(--accent-text);
+  }
+
+  .sc-toggle:active {
+    transform: scale(0.96);
+  }
+</style>
+
+<script>
+  for (const demo of document.querySelectorAll<HTMLElement>("[data-demo]")) {
+    const wraps = [...demo.querySelectorAll<HTMLElement>("[data-sc]")];
+    if (!wraps.length) continue;
+    const toggles = [...demo.querySelectorAll<HTMLButtonElement>("[data-sc-toggle]")];
+
+    const set = (on: boolean) => {
+      for (const wrap of wraps) wrap.toggleAttribute("data-dark", on);
+      for (const toggle of toggles) toggle.setAttribute("aria-pressed", String(on));
+    };
+
+    for (const toggle of toggles) {
+      toggle.addEventListener("click", () => set(toggle.getAttribute("aria-pressed") !== "true"));
+    }
+  }
+</script>

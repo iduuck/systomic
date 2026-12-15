@@ -883,3 +883,12 @@ export function formatClass(token: Pick<ClassToken, "variants" | "utility" | "im
   const utility = `${token.negative ? "-" : ""}${token.utility}${token.important ? "!" : ""}`;
   return [...token.variants, utility].join(":");
 }
+
+/** `p-[12px]` to `{ prefix: "p", value: "12px" }`; arbitrary properties `[height:12px]` to `{ prefix: null }`. */
+export function arbitraryValue(utility: string): { prefix: string | null; value: string } | null {
+  const property = /^\[([a-z-]+):(.+)\]$/.exec(utility);
+  if (property) return { prefix: null, value: (property[2] as string).replace(/_/g, " ") };
+  const match = /^([a-z][a-z0-9-]*?)-\[(.+)\]$/.exec(utility);
+  if (!match) return null;
+  return { prefix: match[1] as string, value: (match[2] as string).replace(/^(length|color|size):/, "").replace(/_/g, " ") };
+}

@@ -433,7 +433,7 @@ export const rules: Rule[] = [
     fix: "autofix",
     summary: "Hardcoded lengths and colors, fixed to the scale.",
     lede: "Lengths and colors come from the scale and the tokens. One-off values drift: 13px here, 11px there, a gray that is almost the border color.",
-    related: ["concentric-radius", "tabular-nums"],
+    related: ["prefer-semantic-colors", "concentric-radius", "tabular-nums"],
     demo: {
       before: `<div
   className="p-[13px] gap-[11px]
@@ -462,6 +462,27 @@ export const rules: Rule[] = [
       after: `<ol className="max-h-48 overflow-y-auto scrollbar-thin">
   {items}
 </ol>`,
+    },
+  },
+  {
+    id: "prefer-semantic-colors",
+    title: "Prefer semantic colors",
+    group: "styling",
+    preset: "rule",
+    severity: "warn",
+    stylelint: true,
+    fix: null,
+    summary: "Palette colors like `bg-blue-500` where a semantic color token belongs.",
+    lede: "`bg-blue-500` says which blue, not what it is for. Semantic tokens like `bg-primary` map the palette once, in the theme, so a rebrand or a dark mode changes one file instead of every component.",
+    related: ["no-hardcoded-values", "component-overrides"],
+    demo: {
+      before: `<button
+  className="bg-blue-500 text-white"
+/>`,
+      after: `<button
+  className="bg-primary
+    text-primary-foreground"
+/>`,
     },
   },
   {
