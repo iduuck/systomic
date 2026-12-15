@@ -1,0 +1,80 @@
+site/stylelint.config.mjs
+  s_9bfd868a1be26e::t_256b66b790246a 14
+  s_9bfd868a1be26e::t_7f4a8e3d453ec5 11-13,15
+configs/stylelint.mjs
+  s_9bfd868a1be26e::t_256b66b790246a 17
+site/src/components/Search.astro
+  s_9bfd868a1be26e::t_256b66b790246a 62
+src/index.ts
+  s_9bfd868a1be26e::t_3f1913d1604e29 23,57
+configs/recommended.json
+  s_9bfd868a1be26e::t_256b66b790246a 27
+src/rules/prefer-semantic-colors.ts
+  s_9bfd868a1be26e::t_256b66b790246a 1-177
+src/utils/classes.ts
+  s_9bfd868a1be26e::t_c987be1751af4b 886-894
+site/src/pages/configuration.md
+  s_9bfd868a1be26e::t_256b66b790246a 72
+  s_9bfd868a1be26e::t_a50b84fdf602a7 80
+docs/rules/prefer-semantic-colors.md
+  s_9bfd868a1be26e::t_256b66b790246a 1-64
+src/stylelint/index.ts
+  s_9bfd868a1be26e::t_b4ef5f5d1f4462 3-4,1175,1177,1179,1181-1195,1197,1199-1217,1219-1223,1225-1232,1234-1239,1241-1243,1247
+  s_9bfd868a1be26e::t_256b66b790246a 1176,1178,1180,1196,1198,1218,1224,1233,1240,1244-1246,1263
+test/stylelint.test.ts
+  s_9bfd868a1be26e::t_256b66b790246a 573,586-594,597,614,616
+  s_9bfd868a1be26e::t_e05136fcf2bff2 572,574-585,595-596,598-613,615,617-619
+  s_9bfd868a1be26e::t_821dce3dbecdae 24,27,354-356,379
+site/src/components/demos/PreferSemanticColors.astro
+  s_9bfd868a1be26e::t_256b66b790246a 1-180
+test/prefer-semantic-colors.test.ts
+  s_9bfd868a1be26e::t_256b66b790246a 1-113
+README.md
+  s_9bfd868a1be26e::t_256b66b790246a 75
+examples/stylelint.config.mjs
+  s_9bfd868a1be26e::t_dea3af0ac14159 5,8-9
+  s_9bfd868a1be26e::t_256b66b790246a 7,10-11
+examples/src/rules/prefer-semantic-colors/invalid.tsx
+  s_9bfd868a1be26e::t_256b66b790246a 1-24
+site/src/lib/rules.ts
+  s_9bfd868a1be26e::t_b3a024af48ab05 467,470-485
+  s_9bfd868a1be26e::t_256b66b790246a 436,468-469
+  s_9bfd868a1be26e::t_ee09a02666b43a 486-487
+examples/src/rules/prefer-semantic-colors/valid.css
+  s_9bfd868a1be26e::t_fbde0b764783d0 1-11
+examples/src/rules/prefer-semantic-colors/valid.tsx
+  s_9bfd868a1be26e::t_fbde0b764783d0 1-20
+.changeset/prefer-semantic-colors.md
+  s_9bfd868a1be26e::t_256b66b790246a 1-5
+examples/.oxlintrc.json
+  s_9bfd868a1be26e::t_a50b84fdf602a7 9,11
+  s_9bfd868a1be26e::t_dea3af0ac14159 25
+  s_9bfd868a1be26e::t_256b66b790246a 26-27
+  s_9bfd868a1be26e::t_24b54a8f844896 28
+examples/src/rules/prefer-semantic-colors/invalid.css
+  s_9bfd868a1be26e::t_256b66b790246a 1-8
+src/utils/colors.ts
+  s_9bfd868a1be26e::t_256b66b790246a 4
+  s_9bfd868a1be26e::t_5f5a3da859cbf8 1-3,5-115
+src/rules/no-hardcoded-values.ts
+  s_9bfd868a1be26e::t_a7ec04467c540d 2-3,180,209-210
+docs/rules/no-hardcoded-values.md
+  s_9bfd868a1be26e::t_b3a024af48ab05 46
+  s_9bfd868a1be26e::t_256b66b790246a 45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f67c254f933d53e44d41dda5afa79d900d88bfb9",
+  "prompts": {},
+  "sessions": {
+    "s_9bfd868a1be26e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "346dcc75-5cec-45f5-bd3b-67de23d490cf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Nick <nick@Nicks-Mac-Mini.local>"
+    }
+  }
+}
