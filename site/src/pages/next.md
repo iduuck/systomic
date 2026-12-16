@@ -72,14 +72,23 @@ Every implemented rule is verified directly against the existing `examples/src/r
 | `component-icons` | `component-icons` | 3 | ✓ | | | **Implemented** |
 | `component-overrides` | `component-overrides` | 3 | ✓ | | | **Implemented** |
 
-## Running locally & migrating from v0.x
+## Installing & migrating from v0.x
+
+Once the `next` alpha is published, install the standalone binary via npm (prebuilt binaries for macOS `arm64`/`x64`, Linux glibc & musl `x64`/`arm64`, and Windows `x64`/`arm64` via `optionalDependencies`):
 
 ```sh
-cargo run --bin systomic -- check examples/src/rules
-cargo run --bin systomic -- rules
-cargo run --bin systomic -- schema
-cargo run --bin systomic -- migrate --dry-run
+pnpm add -D systomic@next
+npx systomic migrate --dry-run
+npx systomic check
+```
+
+To build, pack, and smoke-test the npm wrapper locally from source:
+
+```sh
 cargo test --workspace
+cargo build --release --bin systomic
+pnpm build:next
+pnpm smoke:next
 ```
 
 Next: read the [v1 Configuration reference](/next-configuration).

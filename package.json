@@ -32,8 +32,10 @@
   },
   "scripts": {
     "build": "node scripts/build.ts",
+    "build:next": "node scripts/pack-next.ts",
     "bench": "node scripts/bench.ts",
     "test": "vitest run",
+    "test:rust": "cargo test --workspace",
     "typecheck": "NODE_OPTIONS=--max-old-space-size=8192 tsc --noEmit",
     "lint": "oxlint src test scripts site/src && pnpm lint:css",
     "lint:css": "stylelint --config site/stylelint.config.mjs 'site/src/**/*.{css,astro}'",
@@ -41,6 +43,7 @@
     "example": "oxlint -c examples/.oxlintrc.json examples",
     "example:css": "stylelint --config examples/stylelint.config.mjs 'examples/**/*.css'",
     "smoke:package": "node scripts/smoke-package.ts",
+    "smoke:next": "node scripts/smoke-next.ts",
     "changeset": "changeset",
     "release": "node scripts/release.ts",
     "release:alpha": "node scripts/prerelease.ts",

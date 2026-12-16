@@ -1,0 +1,182 @@
+name: Release v1 (Rust CLI)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Explicit version (e.g. 1.0.0-alpha.0). Leave empty to auto-increment 1.0.0-alpha.<n>."
+        required: false
+        type: string
+      dry_run:
+        description: "Build, pack, smoke-test, and npm publish --dry-run without publishing"
+        required: false
+        default: false
+        type: boolean
+  push:
+    tags:
+      - "v1.*"
+
+concurrency:
+  group: release-next
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Resolve version
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      dist_tag: ${{ steps.resolve.outputs.dist_tag }}
+      dry_run: ${{ steps.resolve.outputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - id: resolve
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          node -e '
+            const { spawnSync } = require("node:child_process");
+            const { appendFileSync } = require("node:fs");
+
+            let version = (process.env.INPUT_VERSION || "").trim();
+            if (!version && process.env.REF_TYPE === "tag" && process.env.REF_NAME.startsWith("v")) {
+              version = process.env.REF_NAME.slice(1);
+            }
+            if (!version) {
+              const view = spawnSync("npm", ["view", "systomic", "versions", "--json"], { encoding: "utf8" });
+              const versions = view.status === 0 ? [JSON.parse(view.stdout)].flat() : [];
+              const prefix = "1.0.0-alpha.";
+              const taken = versions
+                .filter((v) => v.startsWith(prefix))
+                .map((v) => Number(v.slice(prefix.length)))
+                .filter(Number.isInteger);
+              const nextNum = taken.length === 0 ? 0 : Math.max(...taken) + 1;
+              version = `${prefix}${nextNum}`;
+            }
+
+            const distTag = version.includes("-") ? "next" : "latest";
+            const dryRun = process.env.INPUT_DRY_RUN === "true" ? "true" : "false";
+
+            console.log(`Resolved version: ${version} (dist-tag: ${distTag}, dry_run: ${dryRun})`);
+            appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\ndist_tag=${distTag}\ndry_run=${dryRun}\n`);
+          '
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: version
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            os: macos-14
+            exe: systomic
+            native: true
+          - target: x86_64-apple-darwin
+            os: macos-14
+            exe: systomic
+            native: false
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-22.04
+            exe: systomic
+            native: true
+          - target: x86_64-unknown-linux-musl
+            os: ubuntu-22.04
+            exe: systomic
+            musl: true
+            native: true
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-22.04-arm
+            exe: systomic
+            native: true
+          - target: aarch64-unknown-linux-musl
+            os: ubuntu-22.04-arm
+            exe: systomic
+            musl: true
+            native: true
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            exe: systomic.exe
+            native: true
+          - target: aarch64-pc-windows-msvc
+            os: windows-latest
+            exe: systomic.exe
+            native: false
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install musl-tools
+        if: matrix.musl
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      - uses: dtolnay/rust-toolchain@1.88.0
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Build release binary
+        shell: bash
+        run: |
+          cargo build --release --bin systomic --target "${{ matrix.target }}"
+          if [ "${{ matrix.native }}" = "true" ]; then
+            "./target/${{ matrix.target }}/release/${{ matrix.exe }}" --version
+          fi
+
+      - name: Upload binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: systomic-${{ matrix.target }}
+          path: target/${{ matrix.target }}/release/${{ matrix.exe }}
+          if-no-files-found: error
+
+  publish:
+    name: Pack, smoke-test, and publish
+    needs: [version, build]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write # GitHub prerelease + binary assets
+      id-token: write # npm trusted publishing (OIDC)
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Download all target binaries
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Ensure executable permissions on downloaded Unix binaries
+        run: chmod +x artifacts/*/systomic
+
+      - name: Pack npm packages into dist-next/
+        run: node scripts/pack-next.ts --version "${{ needs.version.outputs.version }}" --binaries artifacts --require-all
+
+      - name: End-to-end npm tarball smoke test
+        run: node scripts/smoke-next.ts
+
+      - name: Publish to npm
+        run: |
+          ARGS=(--tag "${{ needs.version.outputs.dist_tag }}")
+          if [ "${{ needs.version.outputs.dry_run }}" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          node scripts/publish-next.ts "${ARGS[@]}"

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, next]
   pull_request:
 
 concurrency:
@@ -72,3 +72,23 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --dir site install --frozen-lockfile
       - run: pnpm test:site
+
+  rust:
+    name: Rust CLI (test, clippy, npm smoke)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.88.0
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: cargo test --workspace
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo build --release --bin systomic
+      - run: pnpm build:next
+      - run: pnpm smoke:next
