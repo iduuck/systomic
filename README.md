@@ -1,10 +1,9 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/header-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="assets/header-light.png">
-  <img src="assets/header-light.png" alt="Ship it with systomic." width="100%">
-</picture>
-
-# systomic
+<h1>
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="assets/header-still.webp">
+    <img src="assets/header.webp" alt="systomic" width="100%">
+  </picture>
+</h1>
 
 [![npm version](https://img.shields.io/npm/v/systomic)](https://www.npmjs.com/package/systomic)
 [![npm downloads](https://img.shields.io/npm/dm/systomic)](https://www.npmjs.com/package/systomic)
