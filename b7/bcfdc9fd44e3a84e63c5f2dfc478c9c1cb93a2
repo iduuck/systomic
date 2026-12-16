@@ -1,0 +1,61 @@
+README.md
+  s_ac255b425c4bcf::t_f429e005d7b6a5 72
+site/src/pages/annotations.md
+  s_ac255b425c4bcf::t_fd8a21f47e11d5 201-214
+.changeset/no-reach-in.md
+  s_ac255b425c4bcf::t_f01eb0cb516906 1-5
+docs/rules/no-reach-in.md
+  s_ac255b425c4bcf::t_f01eb0cb516906 1-80
+test/fixtures/src/design-system/index.ts
+  s_ac255b425c4bcf::t_62e2e8efa94d6e 12
+site/src/lib/rules.ts
+  s_ac255b425c4bcf::t_f429e005d7b6a5 45
+  s_ac255b425c4bcf::t_abf606be8c454d 67,207-226
+  s_ac255b425c4bcf::t_41aff6539f7333 227-228
+examples/src/design-system/card.tsx
+  s_ac255b425c4bcf::t_785a0c3bd2abdb 5,8
+src/rules/no-reach-in.ts
+  s_ac255b425c4bcf::t_3d5c6dc483e91c 1-8,11-147,153-154,162-218,220-224,226-236,238-246,248-260
+  s_ac255b425c4bcf::t_64f5c4023c2995 9-10,148-152,155-161,219,225,237,247
+examples/src/rules/no-reach-in/valid.tsx
+  s_ac255b425c4bcf::t_785a0c3bd2abdb 2-7,9,11,13-23
+  s_ac255b425c4bcf::t_686011e03055a9 1,8,10,12
+test/no-reach-in.test.ts
+  s_ac255b425c4bcf::t_01bb6b257d4138 110,155,171,214,216,227
+  s_ac255b425c4bcf::t_0cab07743cfe5e 1-109,111-154,156-170,172-213,215,217-226,228-230
+test/fixtures/src/design-system/components/select.tsx
+  s_ac255b425c4bcf::t_62e2e8efa94d6e 1-8
+configs/recommended.json
+  s_ac255b425c4bcf::t_447083b9fa13b4 25
+examples/src/design-system/icon-button.tsx
+  s_ac255b425c4bcf::t_686011e03055a9 1-13
+src/index.ts
+  s_ac255b425c4bcf::t_447083b9fa13b4 20,55
+site/src/pages/configuration.md
+  s_ac255b425c4bcf::t_abf606be8c454d 73
+examples/src/rules/no-reach-in/invalid.tsx
+  s_ac255b425c4bcf::t_686011e03055a9 1,8,10
+  s_ac255b425c4bcf::t_785a0c3bd2abdb 2-7,9,11-22
+test/fixtures/src/design-system/components/sealed.tsx
+  s_ac255b425c4bcf::t_62e2e8efa94d6e 1-26
+test/fixtures/node_modules/@acme/source-ui/src/index.ts
+  s_ac255b425c4bcf::t_9f07090e184d47 2
+test/fixtures/node_modules/@acme/source-ui/src/menu-item.tsx
+  s_ac255b425c4bcf::t_25168ef7a515c3 1-2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b7bcfdc9fd44e3a84e63c5f2dfc478c9c1cb93a2",
+  "prompts": {},
+  "sessions": {
+    "s_ac255b425c4bcf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cf816a33-c550-4c2b-8742-16a40aeead4a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Nick <nick@Nicks-Mac-Mini.local>"
+    }
+  }
+}
