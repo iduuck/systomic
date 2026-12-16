@@ -11,7 +11,7 @@ use regex::Regex;
 use serde::Deserialize;
 
 use crate::diagnostic::Diagnostic;
-use crate::helpers::jsx::{glob_to_regex, jsx_name};
+use crate::helpers::jsx::{JsRegex, glob_to_regex, jsx_name};
 use crate::JsRuleContext;
 
 pub const RULE_NAME: &str = "require-animated-icon-swap";
@@ -105,9 +105,9 @@ fn default_icon_sources() -> &'static SourceMatcher {
     })
 }
 
-fn default_icon_name_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(DEFAULT_ICON_NAME_PATTERN).unwrap())
+fn default_icon_name_re() -> &'static JsRegex {
+    static RE: OnceLock<JsRegex> = OnceLock::new();
+    RE.get_or_init(|| JsRegex::compile(DEFAULT_ICON_NAME_PATTERN).unwrap())
 }
 
 fn default_animated_el_re() -> &'static Regex {
@@ -134,8 +134,10 @@ pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
     let custom_icon_re = raw
         .icon_name_pattern
         .as_deref()
-        .and_then(|p| Regex::new(p).ok());
-    let icon_name_re: &Regex = custom_icon_re.as_ref().unwrap_or_else(|| default_icon_name_re());
+        .and_then(JsRegex::compile);
+    let icon_name_re: &JsRegex = custom_icon_re
+        .as_ref()
+        .unwrap_or_else(|| default_icon_name_re());
     let wrappers: &[String] = raw
         .animated_wrappers
         .as_deref()
@@ -181,7 +183,7 @@ pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
 struct JsVisitor<'a, 'b, 'c> {
     ctx: &'c mut JsRuleContext<'a, 'b>,
     icon_sources: &'c SourceMatcher,
-    icon_name_re: &'c Regex,
+    icon_name_re: &'c JsRegex,
     wrappers: &'c [String],
     animated_el_re: &'c Regex,
     check_attributes: bool,

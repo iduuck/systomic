@@ -13,7 +13,7 @@ use crate::classes::{collect_from_jsx_attribute, split_classes};
 use crate::diagnostic::Diagnostic;
 use crate::helpers::annotations::{comment_tag_lines, glob_matches};
 use crate::helpers::jsx::{
-    attribute, class_attribute_of, expr_static_string, jsx_name, unwrap_parens,
+    JsRegex, attribute, class_attribute_of, expr_static_string, jsx_name, unwrap_parens,
 };
 use crate::helpers::project_index::{HostStrokeSummary, StrokeValue, normalize_stroke_num};
 use crate::helpers::styles::{property_key, static_style_value, to_camel_case};
@@ -43,6 +43,8 @@ const KNOWN_ICON_PACKAGES: &[&str] = &[
 #[serde(rename_all = "camelCase", default)]
 struct Options {
     icon_packages: Vec<String>,
+    icon_sources: Vec<String>,
+    icon_name_pattern: Option<String>,
     default_stroke_width: Option<String>,
 }
 
@@ -56,6 +58,7 @@ struct WhenCond {
 struct IconRuleLine {
     when: Vec<WhenCond>,
     forbid_all: bool,
+    allow_all: bool,
     from: Vec<String>,
     names: Vec<String>,
     props: Vec<(String, Vec<String>)>,
@@ -70,6 +73,10 @@ fn parse_icons_line(line: &str) -> IconRuleLine {
         }
         if token == "none" {
             parsed.forbid_all = true;
+            continue;
+        }
+        if token == "*" {
+            parsed.allow_all = true;
             continue;
         }
         if let Some(rest) = token.strip_prefix("when:") {
@@ -158,6 +165,11 @@ fn select_active_line<'a>(
     lines: &'a [IconRuleLine],
     host_opening: &JSXOpeningElement<'_>,
 ) -> Option<&'a IconRuleLine> {
+    let has_spread = host_opening
+        .attributes
+        .iter()
+        .any(|a| matches!(a, JSXAttributeItem::SpreadAttribute(_)));
+
     // Prefer the most specific matching `when:` line; fall back to the unconditional default line.
     let mut best: Option<&IconRuleLine> = None;
     for line in lines {
@@ -170,6 +182,23 @@ fn select_active_line<'a>(
                 if line.when.len() >= prev.when.len() {
                     best = Some(line);
                 }
+            }
+        }
+    }
+
+    // If a spread attribute on the host could supply a prop checked by a conditional `when:` line
+    // (e.g. `<SelectTrigger {...(panel ? { unstyled: true } : {})}>`), don't guess the fallback branch.
+    if has_spread {
+        let matched_conditional = best.is_some_and(|b| !b.when.is_empty());
+        if !matched_conditional {
+            let has_uncertain_when = lines.iter().any(|l| {
+                !l.when.is_empty()
+                    && l.when
+                        .iter()
+                        .any(|c| attribute(host_opening, &c.prop).is_none())
+            });
+            if has_uncertain_when {
+                return None;
             }
         }
     }
@@ -187,10 +216,18 @@ pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
         Options::default()
     };
 
+    let mut extra_icon_packages = opts.icon_packages;
+    extra_icon_packages.extend(opts.icon_sources);
+    let icon_name_re = opts
+        .icon_name_pattern
+        .as_deref()
+        .and_then(JsRegex::compile);
+
     let program = ctx.program;
     let mut visitor = Visitor {
         ctx,
-        extra_icon_packages: opts.icon_packages,
+        extra_icon_packages,
+        icon_name_re,
         default_stroke_width: opts.default_stroke_width,
         host_cache: HashMap::new(),
         host_stack: Vec::new(),
@@ -210,6 +247,7 @@ type HostSpecEntry = Option<(Vec<IconRuleLine>, Option<HostStrokeSummary>)>;
 struct Visitor<'a, 'b, 'c> {
     ctx: &'c mut JsRuleContext<'a, 'b>,
     extra_icon_packages: Vec<String>,
+    icon_name_re: Option<JsRegex>,
     default_stroke_width: Option<String>,
     host_cache: HashMap<String, HostSpecEntry>,
     host_stack: Vec<ActiveHost>,
@@ -264,13 +302,18 @@ impl<'a, 'b, 'c> Visitor<'a, 'b, 'c> {
         if tag.starts_with(|c: char| c.is_ascii_lowercase()) {
             return false;
         }
-        if tag.ends_with("Icon") || tag.ends_with("Svg") {
-            return true;
+        let root_ident = tag.split('.').next().unwrap_or(tag);
+        let summary = self.ctx.module_summary();
+        let import_src = summary.imports.get(root_ident).map(|imp| imp.source.as_str());
+        let is_top_level_local = summary.locals.contains_key(root_ident);
+
+        // Skip dynamic component props/parameters (e.g. `function ListEmptyState({ icon: Icon }) { <Icon /> }`):
+        // they have neither an import nor a top-level declaration in this module.
+        if import_src.is_none() && !is_top_level_local {
+            return false;
         }
-        if active.names.iter().any(|pat| glob_matches(pat, tag)) {
-            return true;
-        }
-        if let Some(src) = self.import_source_of(tag) {
+
+        if let Some(src) = import_src {
             if KNOWN_ICON_PACKAGES
                 .iter()
                 .any(|p| src == *p || src.starts_with(&format!("{p}/")) || src.starts_with(*p))
@@ -280,16 +323,26 @@ impl<'a, 'b, 'c> Visitor<'a, 'b, 'c> {
             if self
                 .extra_icon_packages
                 .iter()
-                .any(|p| glob_matches(p, &src) || src.starts_with(p.as_str()))
+                .any(|p| glob_matches(p, src) || src.starts_with(p.as_str()))
             {
                 return true;
             }
-            if active.from.iter().any(|p| glob_matches(p, &src)) {
+            if active.from.iter().any(|p| glob_matches(p, src)) {
                 return true;
             }
             if src.contains("/icons/") || src.ends_with("/icons") {
                 return true;
             }
+        }
+        if let Some(re) = &self.icon_name_re {
+            if re.is_match(tag) {
+                return true;
+            }
+        } else if tag.ends_with("Icon") || tag.ends_with("Svg") {
+            return true;
+        }
+        if active.names.iter().any(|pat| glob_matches(pat, tag)) {
+            return true;
         }
         false
     }
@@ -403,6 +456,9 @@ impl<'a, 'b, 'c> Visitor<'a, 'b, 'c> {
         let rule = &host.line;
         let span = el.opening_element.span();
 
+        if rule.allow_all {
+            return;
+        }
         if rule.forbid_all {
             self.report(
                 span,
@@ -573,30 +629,35 @@ impl<'a, 'b, 'c> Visit<'a> for Visitor<'a, 'b, 'c> {
     fn visit_jsx_element(&mut self, el: &JSXElement<'a>) {
         let tag = jsx_name(&el.opening_element.name);
 
-        // 1. If we're currently inside an icon-constrained host, check if THIS element is an icon
-        if let Some(active_host) = self.host_stack.last().cloned() {
-            if self.is_icon_element(&tag, &active_host.line) {
-                self.check_icon_against_host(el, &tag, &active_host);
-                return;
+        // 1. Check if THIS element is itself an icon host (`@systomic-icons` — e.g. `SidebarRecordIcon` inside `SidebarItem`).
+        //    An icon host is never treated as a leaf icon of an outer host.
+        let own_host_spec = if tag.starts_with(|c: char| c.is_ascii_uppercase()) {
+            self.host_spec(&tag)
+        } else {
+            None
+        };
+
+        // 2. If not itself an icon host and we're inside an active host, check if THIS element is an icon.
+        if own_host_spec.is_none() {
+            if let Some(active_host) = self.host_stack.last().cloned() {
+                if self.is_icon_element(&tag, &active_host.line) {
+                    self.check_icon_against_host(el, &tag, &active_host);
+                    return;
+                }
             }
         }
 
-        // 2. Check if THIS element is itself a host with `@systomic-icons`
-        let pushed = if tag.starts_with(|c: char| c.is_ascii_uppercase()) {
-            if let Some((lines, decl_stroke)) = self.host_spec(&tag) {
-                if let Some(active_line) = select_active_line(&lines, &el.opening_element) {
-                    let hs = host_inline_stroke(&el.opening_element, self.ctx).or_else(|| {
-                        decl_stroke.and_then(|s| s.children_stroke)
-                    });
-                    self.host_stack.push(ActiveHost {
-                        tag: tag.clone(),
-                        line: active_line.clone(),
-                        host_stroke: hs,
-                    });
-                    true
-                } else {
-                    false
-                }
+        // 3. Push this host onto the stack if it has an active `@systomic-icons` policy.
+        let pushed = if let Some((lines, decl_stroke)) = own_host_spec {
+            if let Some(active_line) = select_active_line(&lines, &el.opening_element) {
+                let hs = host_inline_stroke(&el.opening_element, self.ctx)
+                    .or_else(|| decl_stroke.and_then(|s| s.children_stroke));
+                self.host_stack.push(ActiveHost {
+                    tag: tag.clone(),
+                    line: active_line.clone(),
+                    host_stroke: hs,
+                });
+                true
             } else {
                 false
             }

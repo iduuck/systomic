@@ -11,7 +11,7 @@ use serde::Deserialize;
 
 use crate::JsRuleContext;
 use crate::diagnostic::Diagnostic;
-use crate::helpers::jsx::{attribute, jsx_name, unwrap_parens};
+use crate::helpers::jsx::{attribute, file_matches_ignore_in_pkg, jsx_name, unwrap_parens};
 
 pub const RULE_NAME: &str = "require-skeleton";
 
@@ -34,7 +34,30 @@ const DATA_FIELDS: &[&str] = &["data", "result", "items"];
 #[serde(rename_all = "camelCase", default)]
 struct Options {
     query_hooks: Vec<String>,
+    hooks: Vec<String>,
     ignore_suspense: bool,
+    ignore: Option<Vec<String>>,
+}
+
+fn is_overlay_jsx(expr: &Expression<'_>) -> bool {
+    let Expression::JSXElement(el) = unwrap_parens(expr) else {
+        return false;
+    };
+    let tag = jsx_name(&el.opening_element.name);
+    let root = tag.split('.').next().unwrap_or(&tag);
+    [
+        "Dialog",
+        "Sheet",
+        "Drawer",
+        "Modal",
+        "Popover",
+        "Tooltip",
+        "Toast",
+        "Toaster",
+        "Menu",
+    ]
+    .iter()
+    .any(|suffix| root.ends_with(suffix))
 }
 
 #[derive(Debug, Default)]
@@ -290,7 +313,17 @@ pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
         Options::default()
     };
 
-    let extra_hooks: HashSet<String> = opts.query_hooks.into_iter().collect();
+    if file_matches_ignore_in_pkg(
+        ctx.rel_path,
+        ctx.file,
+        &ctx.project.package_root(ctx.file),
+        opts.ignore.as_deref(),
+    ) {
+        return;
+    }
+
+    let mut extra_hooks: HashSet<String> = opts.query_hooks.into_iter().collect();
+    extra_hooks.extend(opts.hooks);
 
     // Fast path: check if file mentions Suspense or any query hook at all
     let has_suspense = !opts.ignore_suspense && ctx.source.contains("Suspense");
@@ -427,6 +460,7 @@ impl<'a, 'b, 'c> Visit<'a> for Visitor<'a, 'b, 'c> {
                     Expression::LogicalExpression(l) if l.operator == LogicalOperator::And => {
                         if eval_while_loading(&l.left, bindings) == Some(false)
                             && contains_jsx(&l.right)
+                            && !is_overlay_jsx(&l.right)
                         {
                             self.report(
                                 expr.span(),
@@ -438,6 +472,7 @@ impl<'a, 'b, 'c> Visit<'a> for Visitor<'a, 'b, 'c> {
                         match eval_while_loading(&c.test, bindings) {
                             Some(false)
                                 if contains_jsx(&c.consequent)
+                                    && !is_overlay_jsx(&c.consequent)
                                     && is_empty_render(&c.alternate) =>
                             {
                                 self.report(
@@ -447,7 +482,8 @@ impl<'a, 'b, 'c> Visit<'a> for Visitor<'a, 'b, 'c> {
                             }
                             Some(true)
                                 if is_empty_render(&c.consequent)
-                                    && contains_jsx(&c.alternate) =>
+                                    && contains_jsx(&c.alternate)
+                                    && !is_overlay_jsx(&c.alternate) =>
                             {
                                 self.report(
                                     expr.span(),

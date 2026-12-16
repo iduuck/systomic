@@ -25,81 +25,33 @@ fn default_overlay_regex() -> &'static Regex {
     })
 }
 
-/// Overlay packages whose components are recognized automatically.
+/// Overlay packages whose components are recognized automatically (matches `OVERLAY_PACKAGE` in `src/utils/overlays.ts`).
 fn overlay_packages() -> &'static [&'static str] {
     &[
         "radix-ui",
         "@radix-ui/",
-        "@base-ui/react",
-        "@base-ui-components/react",
-        "@headlessui/react",
+        "@base-ui/",
+        "@base-ui-components/",
+        "@headlessui/",
+        "@ark-ui/",
+        "@ariakit/",
         "react-aria-components",
-        "@ariakit/react",
         "vaul",
-        "cmdk",
-        "@floating-ui/react",
-        "@mantine/core",
-        "@chakra-ui/react",
-        "@mui/material",
-        "antd",
-        "sonner",
-        "framer-motion",
-        "motion/react",
     ]
 }
 
-fn known_overlay_roots() -> &'static HashSet<&'static str> {
-    static SET: OnceLock<HashSet<&'static str>> = OnceLock::new();
-    SET.get_or_init(|| {
-        [
-            "Dialog",
-            "AlertDialog",
-            "Popover",
-            "Tooltip",
-            "HoverCard",
-            "DropdownMenu",
-            "ContextMenu",
-            "Menubar",
-            "NavigationMenu",
-            "Select",
-            "Combobox",
-            "Drawer",
-            "Modal",
-            "Sheet",
-            "SlideOver",
-            "Flyout",
-            "ActionSheet",
-            "BottomSheet",
-            "CommandDialog",
-            "ModalTrigger",
-            "DialogTrigger",
-            "PopoverTrigger",
-            "TooltipTrigger",
-            "MenuTrigger",
-            "SelectTrigger",
-            "Disclosure",
-        ]
-        .into_iter()
-        .collect()
+fn library_overlay_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(
+            r"^(Dialog|AlertDialog|Sheet|Drawer|Modal|Popover|DropdownMenu|ContextMenu|Menubar|Menu|Tooltip|HoverCard|PreviewCard|Select|Combobox|Listbox)(\.?(Root|Portal|Content|Popup|Positioner|Backdrop|Overlay|Panel))?$",
+        )
+        .unwrap()
     })
 }
 
-fn known_overlay_subparts() -> &'static HashSet<&'static str> {
-    static SET: OnceLock<HashSet<&'static str>> = OnceLock::new();
-    SET.get_or_init(|| {
-        [
-            "Root",
-            "Content",
-            "Popup",
-            "Panel",
-            "Overlay",
-            "Backdrop",
-            "Portal",
-            "Positioner",
-        ]
-        .into_iter()
-        .collect()
-    })
+pub fn is_library_overlay_name(tag: &str) -> bool {
+    library_overlay_regex().is_match(tag)
 }
 
 fn known_open_props() -> &'static HashSet<&'static str> {
@@ -120,9 +72,13 @@ fn known_open_props() -> &'static HashSet<&'static str> {
 }
 
 pub fn is_overlay_package(specifier: &str) -> bool {
-    overlay_packages()
-        .iter()
-        .any(|p| specifier == *p || specifier.starts_with(p))
+    overlay_packages().iter().any(|p| {
+        if p.ends_with('/') {
+            specifier.starts_with(p)
+        } else {
+            specifier == *p
+        }
+    })
 }
 
 #[derive(Debug, Default)]
@@ -218,32 +174,14 @@ impl OverlayClassifier {
         if self.extra_overlays.contains(tag) {
             return true;
         }
-        let (root, subpart) = match tag.split_once('.') {
-            Some((r, s)) => (r, Some(s)),
-            None => (tag, None),
-        };
+        let root = tag.split('.').next().unwrap_or(tag);
         if self.extra_overlays.contains(root) {
             return true;
         }
         // Check package imports
         if let Some(src) = self.imports.get(root) {
             if is_overlay_package(src) {
-                if let Some(sub) = subpart {
-                    if sub == "Trigger" || sub == "Close" || sub == "Title" || sub == "Description"
-                    {
-                        return false;
-                    }
-                    return known_overlay_subparts().contains(sub)
-                        || known_overlay_roots().contains(root);
-                }
-                return known_overlay_roots().contains(root)
-                    || root.ends_with("Dialog")
-                    || root.ends_with("Modal")
-                    || root.ends_with("Drawer")
-                    || root.ends_with("Sheet")
-                    || root.ends_with("Popover")
-                    || root.ends_with("Tooltip")
-                    || root.ends_with("Menu");
+                return is_library_overlay_name(tag);
             }
         }
         // Check `@systomic-overlay` tag or component returning an overlay (local or cross-file)
@@ -258,6 +196,9 @@ impl OverlayClassifier {
             if decl.renders_overlay_root {
                 return true;
             }
+            // If we resolved a local/imported component that does NOT return an overlay root
+            // (e.g. `<ComboboxEmpty>`, `<PopoverClose>`, `<ContextMenuSeparator>`), trust its source!
+            return false;
         }
         // Name-based fallback matching DEFAULT_OVERLAY_PATTERN (`Dialog.Root`, `ConfirmDialog`, `EditUserSheet`, etc.)
         if default_overlay_regex().is_match(tag) {
@@ -334,6 +275,25 @@ impl OverlayClassifier {
             }
         }
         None
+    }
+
+    /// Whether an overlay element brings its own trigger (either at call site or inside its own component declaration).
+    pub fn is_self_triggered(
+        el: &JSXElement<'_>,
+        current_summary: &ModuleSummary,
+        project: &ProjectIndex,
+    ) -> bool {
+        if Self::has_self_trigger(el) {
+            return true;
+        }
+        let tag = jsx_name(&el.opening_element.name);
+        let root = tag.split('.').next().unwrap_or(&tag);
+        if let Some((_, decl)) = project.resolve_declaration(current_summary, root) {
+            if decl.self_triggers_overlay {
+                return true;
+            }
+        }
+        false
     }
 
     /// Whether an overlay element contains its own trigger (e.g. `<Dialog.Trigger>` or `trigger={...}`)

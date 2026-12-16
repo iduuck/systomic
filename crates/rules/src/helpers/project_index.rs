@@ -23,7 +23,7 @@ use crate::helpers::annotations::{
     ReplaceException, comment_above, comment_has_tag, comment_tag_lines, parse_replaces_line,
 };
 use crate::helpers::jsx::{expr_static_string, jsx_name, unwrap_parens};
-use crate::helpers::overlays::{OVERLAY_TAG, is_overlay_package};
+use crate::helpers::overlays::{OVERLAY_TAG, is_library_overlay_name, is_overlay_package};
 
 const MAX_RESOLVE_DEPTH: usize = 8;
 const REPLACES_TAG: &str = "@systomic-replaces";
@@ -71,6 +71,7 @@ pub struct DeclSummary {
     pub rendered_tags: Vec<String>,
     pub wraps_children_with: Vec<String>,
     pub renders_overlay_root: bool,
+    pub self_triggers_overlay: bool,
     pub host_stroke: Option<HostStrokeSummary>,
 }
 
@@ -639,6 +640,7 @@ fn extract_module_summary(file: &Path, source: &str, program: &Program<'_>) -> M
                                 rendered_tags: Vec::new(),
                                 wraps_children_with: Vec::new(),
                                 renders_overlay_root: false,
+                                self_triggers_overlay: false,
                                 host_stroke: None,
                             };
                             if c.id.is_some() {
@@ -748,6 +750,7 @@ fn collect_declaration(
                     rendered_tags: Vec::new(),
                     wraps_children_with: Vec::new(),
                     renders_overlay_root: false,
+                    self_triggers_overlay: false,
                     host_stroke: None,
                 };
                 locals.entry(name.clone()).or_insert_with(|| summary.clone());
@@ -771,6 +774,7 @@ fn collect_declaration(
                             rendered_tags: Vec::new(),
                             wraps_children_with: Vec::new(),
                             renders_overlay_root: false,
+                            self_triggers_overlay: false,
                             host_stroke: None,
                         },
                     };
@@ -947,6 +951,10 @@ fn summarize_function(
     let has_stroke = host_stroke.root_tag_name.is_some()
         || host_stroke.children_stroke.is_some()
         || !host_stroke.prop_strokes.is_empty();
+    let self_triggers_overlay = component_self_triggers(
+        &rendered_tags,
+        f.body.as_ref().map(|b| b.statements.as_slice()).unwrap_or(&[]),
+    );
 
     DeclSummary {
         name: name.to_string(),
@@ -955,6 +963,7 @@ fn summarize_function(
         rendered_tags,
         wraps_children_with,
         renders_overlay_root,
+        self_triggers_overlay,
         host_stroke: if has_stroke { Some(host_stroke) } else { None },
     }
 }
@@ -993,6 +1002,7 @@ fn summarize_arrow(
     let has_stroke = host_stroke.root_tag_name.is_some()
         || host_stroke.children_stroke.is_some()
         || !host_stroke.prop_strokes.is_empty();
+    let self_triggers_overlay = component_self_triggers(&rendered_tags, &arrow.body.statements);
 
     DeclSummary {
         name: name.to_string(),
@@ -1001,8 +1011,80 @@ fn summarize_arrow(
         rendered_tags,
         wraps_children_with,
         renders_overlay_root,
+        self_triggers_overlay,
         host_stroke: if has_stroke { Some(host_stroke) } else { None },
     }
+}
+
+fn component_self_triggers(rendered_tags: &[String], stmts: &[Statement<'_>]) -> bool {
+    // Renders its own overlay trigger matching any overlay root kind it renders
+    // (e.g. `Tooltip` + `TooltipTrigger`, `Select` + `SelectTrigger`, `Dialog` + `DialogTrigger`, `*.Trigger`).
+    let root_tag = rendered_tags.first().map(String::as_str).unwrap_or("");
+    let root_kind = root_tag.split('.').next().unwrap_or(root_tag);
+    for tag in rendered_tags {
+        if tag.ends_with(".Trigger") || tag.ends_with("Trigger") {
+            // If root is a Dialog/Sheet/Drawer/Modal, ignore inner triggers like SelectTrigger/TooltipTrigger
+            let is_modal_root = matches!(
+                root_kind,
+                "Dialog" | "AlertDialog" | "Sheet" | "Drawer" | "Modal"
+            );
+            let is_inner_trigger = matches!(
+                tag.as_str(),
+                "SelectTrigger"
+                    | "Select.Trigger"
+                    | "ComboboxTrigger"
+                    | "Combobox.Trigger"
+                    | "TooltipTrigger"
+                    | "Tooltip.Trigger"
+                    | "HoverCardTrigger"
+                    | "HoverCard.Trigger"
+                    | "PopoverTrigger"
+                    | "Popover.Trigger"
+                    | "DropdownMenuTrigger"
+                    | "DropdownMenu.Trigger"
+                    | "ContextMenuTrigger"
+                    | "ContextMenu.Trigger"
+                    | "AccordionTrigger"
+                    | "Accordion.Trigger"
+                    | "CollapsibleTrigger"
+                    | "Collapsible.Trigger"
+            );
+            if !(is_modal_root && is_inner_trigger) {
+                return true;
+            }
+        }
+    }
+    // Or owns its own `useState` for open state (`const [open, setOpen] = useState(false)`)
+    for stmt in stmts {
+        let Statement::VariableDeclaration(v) = stmt else {
+            continue;
+        };
+        for decl in &v.declarations {
+            let Some(init) = &decl.init else { continue };
+            let Expression::CallExpression(call) = unwrap_parens(init) else {
+                continue;
+            };
+            let is_use_state = match &call.callee {
+                Expression::Identifier(id) => id.name.as_str() == "useState",
+                Expression::StaticMemberExpression(m) => m.property.name.as_str() == "useState",
+                _ => false,
+            };
+            if !is_use_state {
+                continue;
+            }
+            if let BindingPatternKind::ArrayPattern(arr) = &decl.id.kind {
+                if let Some(Some(first)) = arr.elements.first() {
+                    if let BindingPatternKind::BindingIdentifier(id) = &first.kind {
+                        let n = id.name.as_str().to_ascii_lowercase();
+                        if n.contains("open") || n.contains("show") || n.contains("visible") {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    false
 }
 
 fn summarize_expr_decl(
@@ -1030,6 +1112,7 @@ fn summarize_expr_decl(
             rendered_tags: Vec::new(),
             wraps_children_with: Vec::new(),
             renders_overlay_root: comment.is_some_and(|c| comment_has_tag(c, OVERLAY_TAG)),
+            self_triggers_overlay: false,
             host_stroke: None,
         },
     }
@@ -1384,8 +1467,19 @@ fn inspect_jsx_element(
         let root_ident = tag_name.split('.').next().unwrap_or(&tag_name);
         if let Some(imp) = imports.get(root_ident) {
             if is_overlay_package(&imp.source) {
-                *renders_overlay_root = true;
+                let canonical = if tag_name.contains('.') {
+                    let rest = &tag_name[root_ident.len()..];
+                    format!("{}{rest}", imp.imported)
+                } else {
+                    imp.imported.clone()
+                };
+                if is_library_overlay_name(&canonical) || is_library_overlay_name(&tag_name) {
+                    *renders_overlay_root = true;
+                }
             }
+        }
+        if is_library_overlay_name(&tag_name) {
+            *renders_overlay_root = true;
         }
     }
     // Check for host `[&_svg]:stroke-*` classes on this element

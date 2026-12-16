@@ -302,3 +302,157 @@ pub fn file_matches_ignore(rel_path: &Path, patterns: Option<&[String]>) -> bool
         .build()
         .is_ok_and(|set| set.is_match(rel_path))
 }
+
+/// Match `patterns` against either `rel_path` (config-root relative) or `abs_path` relative to `pkg_root`.
+pub fn file_matches_ignore_in_pkg(
+    rel_path: &Path,
+    abs_path: &Path,
+    pkg_root: &Path,
+    patterns: Option<&[String]>,
+) -> bool {
+    let Some(patterns) = patterns else {
+        return false;
+    };
+    if patterns.is_empty() {
+        return false;
+    }
+    let mut builder = GlobSetBuilder::new();
+    for p in patterns {
+        if let Ok(g) = Glob::new(p) {
+            builder.add(g);
+        }
+    }
+    let Ok(set) = builder.build() else {
+        return false;
+    };
+    if set.is_match(rel_path) {
+        return true;
+    }
+    if let Ok(pkg_rel) = abs_path.strip_prefix(pkg_root) {
+        if set.is_match(pkg_rel) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Regex matcher that also supports JS negative lookahead `(?!...)` in component-name patterns
+/// such as `^[A-Z][A-Za-z0-9]*Icon$|^Icon(?!Button$|Swap$)[A-Z][A-Za-z0-9]*$`.
+pub enum JsRegex {
+    Standard(Regex),
+    Branches(Vec<JsRegexBranch>),
+}
+
+pub struct JsRegexBranch {
+    pub full: Regex,
+    /// Optional `(prefix_before_lookahead, forbidden_after_prefix)` extracted from `(?!...)`.
+    pub negative_lookahead: Option<(Regex, Regex)>,
+}
+
+impl JsRegex {
+    pub fn compile(pattern: &str) -> Option<Self> {
+        if let Ok(re) = Regex::new(pattern) {
+            return Some(Self::Standard(re));
+        }
+        if !pattern.contains("(?!") {
+            return None;
+        }
+        let mut branches = Vec::new();
+        for branch in split_top_level_alternations(pattern) {
+            if let Some(la_start) = branch.find("(?!") {
+                let la_end = find_matching_paren(branch, la_start)?;
+                let before = &branch[..la_start];
+                let inner = &branch[la_start + 3..la_end];
+                let after = &branch[la_end + 1..];
+                let full_src = format!("{before}{after}");
+                let full = Regex::new(&full_src).ok()?;
+                let prefix_re = Regex::new(before).ok()?;
+                let forbid_re = Regex::new(&format!("^(?:{inner})")).ok()?;
+                branches.push(JsRegexBranch {
+                    full,
+                    negative_lookahead: Some((prefix_re, forbid_re)),
+                });
+            } else {
+                let full = Regex::new(branch).ok()?;
+                branches.push(JsRegexBranch {
+                    full,
+                    negative_lookahead: None,
+                });
+            }
+        }
+        Some(Self::Branches(branches))
+    }
+
+    pub fn is_match(&self, text: &str) -> bool {
+        match self {
+            Self::Standard(re) => re.is_match(text),
+            Self::Branches(branches) => branches.iter().any(|b| {
+                if !b.full.is_match(text) {
+                    return false;
+                }
+                if let Some((prefix_re, forbid_re)) = &b.negative_lookahead {
+                    if let Some(m) = prefix_re.find(text) {
+                        if forbid_re.is_match(&text[m.end()..]) {
+                            return false;
+                        }
+                    }
+                }
+                true
+            }),
+        }
+    }
+}
+
+fn split_top_level_alternations(s: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut depth = 0u32;
+    let mut in_class = false;
+    let mut escaped = false;
+    let mut start = 0usize;
+    for (idx, ch) in s.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match ch {
+            '\\' => escaped = true,
+            '[' if !in_class => in_class = true,
+            ']' if in_class => in_class = false,
+            '(' if !in_class => depth += 1,
+            ')' if !in_class => depth = depth.saturating_sub(1),
+            '|' if !in_class && depth == 0 => {
+                out.push(&s[start..idx]);
+                start = idx + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push(&s[start..]);
+    out
+}
+
+fn find_matching_paren(s: &str, open_idx: usize) -> Option<usize> {
+    let mut depth = 0u32;
+    let mut in_class = false;
+    let mut escaped = false;
+    for (offset, ch) in s[open_idx..].char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match ch {
+            '\\' => escaped = true,
+            '[' if !in_class => in_class = true,
+            ']' if in_class => in_class = false,
+            '(' if !in_class => depth += 1,
+            ')' if !in_class => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return Some(open_idx + offset);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}

@@ -187,6 +187,7 @@ pub fn execute_migrate(cwd: &Path, args: &MigrateArgs) -> Result<MigrateResult, 
     }
 
     let mut extends: Vec<String> = Vec::new();
+    let mut ignore: Vec<String> = Vec::new();
     let mut styling = Map::new();
     let mut resolve = Map::new();
     let mut overlays = Map::new();
@@ -225,6 +226,17 @@ pub fn execute_migrate(cwd: &Path, args: &MigrateArgs) -> Result<MigrateResult, 
                     && !extends.iter().any(|e| e == "suggestions")
                 {
                     extends.push("suggestions".to_string());
+                }
+            }
+        }
+
+        // 1b. ignorePatterns -> ignore
+        if let Some(arr) = ox_obj.get("ignorePatterns").and_then(|v| v.as_array()) {
+            for item in arr {
+                if let Some(pat) = item.as_str() {
+                    if !ignore.iter().any(|s| s == pat) {
+                        ignore.push(pat.to_string());
+                    }
                 }
             }
         }
@@ -367,6 +379,12 @@ pub fn execute_migrate(cwd: &Path, args: &MigrateArgs) -> Result<MigrateResult, 
         extends.push("recommended".to_string());
     }
 
+    // Hoist repeated identical per-rule `attributes` / `callees` / `styleAttributes` arrays
+    // into top-level `styling.*` (v1 shares them across all rules automatically).
+    hoist_shared_styling_option(&mut rules, &mut styling, "attributes", "classAttributes");
+    hoist_shared_styling_option(&mut rules, &mut styling, "callees", "classHelpers");
+    hoist_shared_styling_option(&mut rules, &mut styling, "styleAttributes", "styleAttributes");
+
     let mut out = Map::new();
     out.insert(
         "$schema".to_string(),
@@ -376,6 +394,12 @@ pub fn execute_migrate(cwd: &Path, args: &MigrateArgs) -> Result<MigrateResult, 
         "extends".to_string(),
         Value::Array(extends.into_iter().map(Value::String).collect()),
     );
+    if !ignore.is_empty() {
+        out.insert(
+            "ignore".to_string(),
+            Value::Array(ignore.into_iter().map(Value::String).collect()),
+        );
+    }
     if !styling.is_empty() {
         out.insert("styling".to_string(), Value::Object(styling));
     }
@@ -551,6 +575,15 @@ fn migrate_settings(
             "alias" | "aliases" => {
                 resolve.insert("alias".to_string(), v.clone());
             }
+            "packages" => {
+                resolve.insert("packages".to_string(), v.clone());
+            }
+            "conditions" => {
+                resolve.insert("conditions".to_string(), v.clone());
+            }
+            "tsconfig" => {
+                resolve.insert("tsconfig".to_string(), v.clone());
+            }
             "resolve" => {
                 if let Some(rm) = v.as_object() {
                     for (rk, rv) in rm {
@@ -635,11 +668,69 @@ fn clean_oxlint_object(ox_obj: &mut Map<String, Value>) {
     }
 }
 
+fn hoist_shared_styling_option(
+    rules: &mut BTreeMap<String, Value>,
+    styling: &mut Map<String, Value>,
+    per_rule_key: &str,
+    styling_key: &str,
+) {
+    if styling.contains_key(styling_key) {
+        return;
+    }
+    let mut candidate: Option<Value> = None;
+    let mut count = 0usize;
+    for entry in rules.values() {
+        let Some(arr) = entry.as_array() else {
+            continue;
+        };
+        let Some(val) = arr.get(1).and_then(|o| o.get(per_rule_key)) else {
+            continue;
+        };
+        if !val.is_array() {
+            continue;
+        }
+        match &candidate {
+            None => {
+                candidate = Some(val.clone());
+                count = 1;
+            }
+            Some(prev) if prev == val => count += 1,
+            Some(_) => return, // Differing per-rule values: keep per-rule overrides intact.
+        }
+    }
+    let Some(shared) = candidate else {
+        return;
+    };
+    if count < 2 {
+        return;
+    }
+    styling.insert(styling_key.to_string(), shared);
+    for entry in rules.values_mut() {
+        let collapse_to = if let Some(arr) = entry.as_array_mut() {
+            if let Some(opts) = arr.get_mut(1).and_then(|o| o.as_object_mut()) {
+                opts.remove(per_rule_key);
+                if opts.is_empty() {
+                    arr.first().cloned()
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if let Some(sev) = collapse_to {
+            *entry = sev;
+        }
+    }
+}
+
 fn disable_comment_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         Regex::new(
-            r"(?P<tool>oxlint|eslint|stylelint)-disable(?P<kind>-next-line|-line)?(?P<sep>\s+)(?P<rules>systomic/[\w-]+(?:\s*,\s*systomic/[\w-]+)*)",
+            r"(?P<tool>oxlint|eslint|stylelint)-(?P<verb>disable|enable)(?P<kind>-next-line|-line)?(?P<sep>\s+)(?P<rules>systomic/[\w-]+(?:\s*,\s*systomic/[\w-]+)*)",
         )
         .unwrap()
     })
@@ -653,6 +744,7 @@ fn rewrite_disable_comments_in_str(source: &str) -> (String, usize) {
     let mut count = 0usize;
     let replaced = re.replace_all(source, |caps: &regex::Captures<'_>| {
         count += 1;
+        let verb = &caps["verb"];
         let kind = caps.name("kind").map_or("", |m| m.as_str());
         let sep = &caps["sep"];
         let raw_rules = &caps["rules"];
@@ -665,7 +757,7 @@ fn rewrite_disable_comments_in_str(source: &str) -> (String, usize) {
                     .unwrap_or_else(|| bare.to_string())
             })
             .collect();
-        format!("systomic-disable{kind}{sep}{}", mapped.join(", "))
+        format!("systomic-{verb}{kind}{sep}{}", mapped.join(", "))
     });
     (replaced.into_owned(), count)
 }
@@ -765,7 +857,7 @@ mod tests {
         fs::write(tmp.path().join(".oxlintrc.json"), oxlint).unwrap();
         fs::write(
             tmp.path().join("demo.tsx"),
-            "// oxlint-disable-next-line systomic/focus-visible, systomic/hit-slop\n<button className=\"focus:ring-2\" />\n",
+            "// oxlint-disable-next-line systomic/focus-visible, systomic/hit-slop\n<button className=\"focus:ring-2\" />\n/* oxlint-disable systomic/no-hardcoded-values */\nconst x = \"p-[3px]\";\n/* oxlint-enable systomic/no-hardcoded-values */\n",
         )
         .unwrap();
 
@@ -812,11 +904,13 @@ mod tests {
         assert!(cleaned["rules"].get("no-console").is_some());
         assert!(cleaned["rules"].get("systomic/focus-visible").is_none());
 
-        // Comment rewriting mapped legacy names to v1 names
+        // Comment rewriting mapped legacy names to v1 names (both disable and enable)
         assert_eq!(res.comment_files_updated, 1);
-        assert_eq!(res.comment_lines_rewritten, 1);
+        assert_eq!(res.comment_lines_rewritten, 3);
         let rewritten = fs::read_to_string(tmp.path().join("demo.tsx")).unwrap();
         assert!(rewritten.contains("// systomic-disable-next-line prefer-focus-visible, min-hit-area"));
+        assert!(rewritten.contains("/* systomic-disable no-hardcoded-values */"));
+        assert!(rewritten.contains("/* systomic-enable no-hardcoded-values */"));
     }
 
     #[test]

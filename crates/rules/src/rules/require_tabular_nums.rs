@@ -27,6 +27,8 @@ const MAX_DEPTH: usize = 10;
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct Options {
+    components: Vec<String>,
+    tabular_components: Vec<String>,
     numeric_functions: Vec<String>,
     ignore_elements: Vec<String>,
 }
@@ -97,12 +99,16 @@ pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
         Options::default()
     };
 
+    let components: HashSet<String> = opts.components.into_iter().collect();
+    let tabular_components: HashSet<String> = opts.tabular_components.into_iter().collect();
     let numeric_functions: HashSet<String> = opts.numeric_functions.into_iter().collect();
     let ignore_elements: HashSet<String> = opts.ignore_elements.into_iter().collect();
 
     let program = ctx.program;
     let mut visitor = Visitor {
         ctx,
+        components,
+        tabular_components,
         numeric_functions,
         ignore_elements,
         scopes: vec![ScopeBindings::default()],
@@ -128,6 +134,8 @@ struct ScopeBindings {
 
 struct Visitor<'a, 'b, 'c> {
     ctx: &'c mut JsRuleContext<'a, 'b>,
+    components: HashSet<String>,
+    tabular_components: HashSet<String>,
     numeric_functions: HashSet<String>,
     ignore_elements: HashSet<String>,
     scopes: Vec<ScopeBindings>,
@@ -758,7 +766,10 @@ impl<'a, 'b, 'c> Visitor<'a, 'b, 'c> {
         }
     }
 
-    fn element_has_tabular_nums(&self, el: &JSXElement<'a>) -> bool {
+    fn element_has_tabular_nums(&self, el: &JSXElement<'a>, tag: &str) -> bool {
+        if self.tabular_components.contains(tag) {
+            return true;
+        }
         let opening = &el.opening_element;
         let styles: &StyleResolver<'_, '_> = self.ctx.styles();
         let class_attr = class_attribute_of(opening, &self.ctx.styling.class_attributes);
@@ -777,9 +788,13 @@ impl<'a, 'b, 'c> Visitor<'a, 'b, 'c> {
             );
             for lit in &lits {
                 for tok in split_classes(&lit.value) {
-                    if tok.utility == "tabular-nums"
-                        || tok.utility == "[font-variant-numeric:tabular-nums]"
-                    {
+                    if matches!(
+                        tok.utility,
+                        "tabular-nums"
+                            | "normal-nums"
+                            | "[font-variant-numeric:tabular-nums]"
+                            | "[font-variant-numeric:normal]"
+                    ) {
                         return true;
                     }
                 }
@@ -792,9 +807,12 @@ impl<'a, 'b, 'c> Visitor<'a, 'b, 'c> {
                     continue;
                 };
                 if let Some(key) = property_key(p) {
-                    if to_camel_case(&key) == "fontVariantNumeric"
+                    let camel = to_camel_case(&key);
+                    if (camel == "fontVariantNumeric"
                         && static_style_value(&p.value)
-                            .is_some_and(|v| v.contains("tabular-nums"))
+                            .is_some_and(|v| v.contains("tabular-nums") || v.contains("normal")))
+                        || (camel == "fontFeatureSettings"
+                            && static_style_value(&p.value).is_some_and(|v| v.contains("tnum")))
                     {
                         return true;
                     }
@@ -904,21 +922,41 @@ impl<'a, 'b, 'c> Visit<'a> for Visitor<'a, 'b, 'c> {
 
     fn visit_jsx_element(&mut self, el: &JSXElement<'a>) {
         let tag = jsx_name(&el.opening_element.name);
+        let is_checked_tag =
+            tag.starts_with(|c: char| c.is_ascii_lowercase()) || self.components.contains(&tag);
         let ignored = self.ignore_elements.contains(&tag);
-        let sets_tabular = self.tabular_depth > 0 || self.element_has_tabular_nums(el);
+        let sets_tabular = self.tabular_depth > 0 || self.element_has_tabular_nums(el, &tag);
 
-        if !ignored && !sets_tabular {
-            let has_direct_numeric_child = el.children.iter().any(|child| {
-                let JSXChild::ExpressionContainer(c) = child else {
-                    return false;
-                };
-                let Some(expr) = c.expression.as_expression() else {
-                    return false;
-                };
-                self.is_numeric_expr(expr, 0)
-            });
+        if is_checked_tag && !ignored && !sets_tabular {
+            // Match `src/rules/tabular-nums.ts`: only flag elements that SOLELY show a number
+            // (no alphabetic letters in sibling text, no nested JSX elements, and ALL expression children numeric).
+            let mut expr_count = 0usize;
+            let mut candidate = true;
+            for child in &el.children {
+                match child {
+                    JSXChild::Text(t) => {
+                        if t.value.chars().any(char::is_alphabetic) {
+                            candidate = false;
+                            break;
+                        }
+                    }
+                    JSXChild::ExpressionContainer(c) => {
+                        if let Some(expr) = c.expression.as_expression() {
+                            expr_count += 1;
+                            if !self.is_numeric_expr(expr, 0) {
+                                candidate = false;
+                                break;
+                            }
+                        }
+                    }
+                    _ => {
+                        candidate = false;
+                        break;
+                    }
+                }
+            }
 
-            if has_direct_numeric_child {
+            if candidate && expr_count > 0 {
                 let opening = &el.opening_element;
                 let span = opening.span();
                 let lc = self.ctx.line_col(span.start as usize);

@@ -21,7 +21,9 @@ use crate::helpers::durations::{
     category_of_name, category_of_role, durations_of, format_ms, is_animation_property,
     is_duration_property, is_looping_class, tailwind_duration,
 };
-use crate::helpers::jsx::{file_matches_ignore, jsx_name, kebab_name, string_attribute};
+use crate::helpers::jsx::{
+    file_matches_ignore, file_matches_ignore_in_pkg, jsx_name, kebab_name, string_attribute,
+};
 use crate::helpers::styles::{StyleResolver, property_key, static_style_value, to_camel_case};
 use crate::{CssRuleContext, JsRuleContext};
 
@@ -284,7 +286,12 @@ pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
     } else {
         RawOptions::default()
     };
-    if file_matches_ignore(ctx.rel_path, raw.ignore.as_deref()) {
+    if file_matches_ignore_in_pkg(
+        ctx.rel_path,
+        ctx.file,
+        &ctx.project.package_root(ctx.file),
+        raw.ignore.as_deref(),
+    ) {
         return;
     }
 
