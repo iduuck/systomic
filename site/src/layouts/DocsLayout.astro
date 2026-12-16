@@ -4,7 +4,7 @@ import "../styles/global.css";
 import Sidebar from "../components/Sidebar.astro";
 import Search from "../components/Search.astro";
 import ThemeToggle from "../components/ThemeToggle.astro";
-import OrbMark from "../components/OrbMark.astro";
+import SiteBrand from "../components/SiteBrand.astro";
 import OrbFooter from "../components/OrbFooter.astro";
 import Pager from "../components/Pager.astro";
 import SiteHead from "../components/SiteHead.astro";
@@ -36,10 +36,7 @@ const current = canonicalPath(Astro.url.pathname);
   </head>
   <body>
     <header class="topbar">
-      <div class="topbar-brand">
-        <OrbMark />
-        <a href="/" aria-label="systomic, home">systomic</a>
-      </div>
+      <SiteBrand />
       <div class="topbar-actions">
         <button type="button" class="icon-button" data-search-open aria-label="Search">
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -216,21 +213,6 @@ const current = canonicalPath(Astro.url.pathname);
       backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--line);
       view-transition-name: topbar;
-    }
-
-    .topbar-brand {
-      view-transition-name: brand;
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-2);
-    }
-
-    .topbar-brand a {
-      text-decoration: none;
-      font-size: var(--text-lg);
-      font-weight: var(--weight-display);
-      font-variation-settings: "ROND" var(--round-display);
-      letter-spacing: -0.01em;
     }
 
     .topbar-actions {

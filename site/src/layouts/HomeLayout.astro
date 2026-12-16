@@ -4,7 +4,8 @@
 import "../styles/global.css";
 import Search from "../components/Search.astro";
 import ThemeToggle from "../components/ThemeToggle.astro";
-import LogoMark from "../components/LogoMark.astro";
+import SiteBrand from "../components/SiteBrand.astro";
+import OrbFooter from "../components/OrbFooter.astro";
 import SiteHead from "../components/SiteHead.astro";
 import PageScripts from "../components/PageScripts.astro";
 
@@ -31,10 +32,7 @@ const links = [
   <body>
     <div class="page">
       <header class="bar">
-        <a href="/" class="brand" aria-label="systomic, home">
-          <LogoMark />
-          <span>systomic</span>
-        </a>
+        <SiteBrand />
         <nav class="links" aria-label="Site">
           {links.map((link) => <a href={link.href}>{link.title}</a>)}
         </nav>
@@ -52,21 +50,23 @@ const links = [
 
       <div class="rule" role="separator"></div>
 
-      <footer class="foot">
-        <span>© systomic</span>
-        <nav aria-label="Footer">
-          <a href="/installation">Docs</a>
-          <a href="/rules">Rules</a>
-          <a href="/api">API</a>
-          <a href="/cli">CLI</a>
-          <a href="/about">About</a>
-          <a href="/contact">Contact</a>
-          <a href="/privacy">Privacy</a>
-          <a href="/llms.txt">llms.txt</a>
-          <a href="https://github.com/iduuck/systomic">GitHub</a>
-          <a href="https://x.com/n___vc">X (@n___vc)</a>
-        </nav>
-      </footer>
+      <OrbFooter>
+        <div class="foot">
+          <span>© systomic</span>
+          <nav aria-label="Footer">
+            <a href="/installation">Docs</a>
+            <a href="/rules">Rules</a>
+            <a href="/api">API</a>
+            <a href="/cli">CLI</a>
+            <a href="/about">About</a>
+            <a href="/contact">Contact</a>
+            <a href="/privacy">Privacy</a>
+            <a href="/llms.txt">llms.txt</a>
+            <a href="https://github.com/iduuck/systomic">GitHub</a>
+            <a href="https://x.com/n___vc">X (@n___vc)</a>
+          </nav>
+        </div>
+      </OrbFooter>
     </div>
 
     <Search />
@@ -80,11 +80,11 @@ const links = [
     --pad-x: var(--space-6);
     /* Where the logo sits in the docs layout, so it doesn't jump between pages:
        the mobile top bar (16px in, centred above its 1px border) and, above 860px, the sidebar
-       (its edge + 24px padding − 1px, 40px down). */
+       (its edge + 24px padding, 40px down). */
     --brand-x: var(--space-4);
     --brand-y: calc(11.5px + env(safe-area-inset-top));
     min-height: 100dvh;
-    padding: var(--brand-y) var(--pad-x) var(--space-6);
+    padding: var(--brand-y) var(--pad-x) 0;
     display: flex;
     flex-direction: column;
   }
@@ -97,19 +97,10 @@ const links = [
     font-size: var(--text-base);
   }
 
-  .brand {
+  .bar :global(.brand) {
     grid-column: 1 / 3;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
     justify-self: start;
     margin-left: calc(var(--brand-x) - var(--pad-x));
-    view-transition-name: brand;
-    text-decoration: none;
-    font-size: var(--text-lg);
-    font-weight: var(--weight-display);
-    font-variation-settings: "ROND" var(--round-display);
-    letter-spacing: -0.01em;
   }
 
   .links {
@@ -197,13 +188,12 @@ const links = [
     .page {
       --gap: var(--space-10);
       --pad-x: var(--space-10);
-      padding-bottom: var(--space-8);
     }
   }
 
   @media (min-width: 861px) {
     .page {
-      --brand-x: calc(clamp(0px, calc(50vw - 640px), var(--space-10)) + var(--space-6) - 1px);
+      --brand-x: calc(clamp(0px, calc(50vw - 640px), var(--space-10)) + var(--space-6));
       --brand-y: var(--space-10);
     }
   }
@@ -213,7 +203,7 @@ const links = [
       grid-template-columns: 1fr auto;
     }
 
-    .brand {
+    .bar :global(.brand) {
       grid-column: 1;
     }
 

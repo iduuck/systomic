@@ -8,6 +8,7 @@ export const OG_WIDTH = 1200;
 export const OG_HEIGHT = 630;
 
 const require = createRequire(import.meta.url);
+const orb = `data:image/svg+xml;base64,${readFileSync("public/favicon.svg").toString("base64")}`;
 
 let fontsPromise: Promise<Font[]> | undefined;
 
@@ -94,6 +95,10 @@ export async function renderRuleOgImage(rule: Pick<Rule, "id" | "title">): Promi
                     letterSpacing: "-0.01em",
                   },
                   children: [
+                    {
+                      type: "img",
+                      props: { src: orb, width: 36, height: 36, style: { marginRight: "12px" } },
+                    },
                     {
                       type: "span",
                       props: {
