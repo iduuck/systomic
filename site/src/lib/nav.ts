@@ -30,6 +30,13 @@ export const nav: NavSection[] = [
       { title: "All rules", href: "/rules" },
     ],
   },
+  {
+    title: "Next (Rust v1)",
+    items: [
+      { title: "Rewrite status", href: "/next" },
+      { title: "v1 Configuration", href: "/next-configuration" },
+    ],
+  },
   ...groups.map((g) => ({
     title: g.title,
     items: rulesInGroup(g.id).map((rule) => ({ title: rule.title, href: `/rules/${rule.id}`, rule })),

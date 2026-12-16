@@ -164,6 +164,8 @@ export function markdownPages(): { slug: string; body: () => string }[] {
     { slug: "installation", body: () => guidePage("installation.md") },
     { slug: "configuration", body: () => guidePage("configuration.md") },
     { slug: "annotations", body: () => guidePage("annotations.md") },
+    { slug: "next", body: () => guidePage("next.md") },
+    { slug: "next-configuration", body: () => guidePage("next-configuration.md") },
     ...["api", "cli", "about", "contact", "privacy"].map((slug) => ({ slug, body: () => guidePage(`${slug}.md`) })),
     {
       slug: "styling",

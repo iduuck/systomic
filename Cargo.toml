@@ -1,0 +1,40 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/config",
+  "crates/project",
+  "crates/rules",
+  "crates/cli",
+]
+
+[workspace.package]
+version = "1.0.0-alpha.0"
+edition = "2024"
+rust-version = "1.88.0"
+license = "MIT"
+repository = "https://github.com/iduuck/systomic"
+homepage = "https://next.systomic.dev"
+
+[workspace.dependencies]
+clap = { version = "4.6", features = ["derive"] }
+globset = "0.4"
+ignore = "0.4"
+jsonc-parser = { version = "0.34", features = ["serde"] }
+oxc_allocator = "0.96.0"
+oxc_ast = "0.96.0"
+oxc_ast_visit = "0.96.0"
+oxc_parser = "0.96.0"
+oxc_resolver = "=11.23.0"
+oxc_semantic = "0.96.0"
+oxc_span = "0.96.0"
+raffia = "0.14.2"
+rayon = "1.10"
+regex = "1.11"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tempfile = "3.20"
+thiserror = "2.0"
+
+systomic-config = { path = "crates/config" }
+systomic-project = { path = "crates/project" }
+systomic-rules = { path = "crates/rules" }
