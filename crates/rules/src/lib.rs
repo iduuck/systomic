@@ -5,6 +5,7 @@ pub mod rules;
 pub mod suppressions;
 
 use std::cell::OnceCell;
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -22,7 +23,7 @@ use systomic_project::{
 };
 
 use crate::classes::LocalConsts;
-use crate::helpers::css_walk::{CssRuleInfo, collect_css_rules};
+use crate::helpers::css_walk::{CssKeyframeDecl, CssRuleInfo, collect_css_sheet};
 use crate::helpers::styles::StyleResolver;
 
 pub use diagnostic::{Diagnostic, TextEdit, apply_edits};
@@ -106,6 +107,7 @@ pub struct CssRuleContext<'a, 'b> {
     line_index: &'b OnceCell<LineIndex>,
     pub stylesheet: &'b Stylesheet<'a>,
     pub css_rules: &'b [CssRuleInfo<'a>],
+    pub css_keyframes: &'b HashMap<&'a str, Vec<CssKeyframeDecl<'a>>>,
     pub severity: Severity,
     pub options: &'b Value,
     pub styling: &'b StylingConfig,
@@ -166,6 +168,14 @@ const JS_RULES: &[(&str, JsRuleFn)] = &[
     (rules::letter_spacing::RULE_NAME, rules::letter_spacing::check_js),
     (rules::no_hardcoded_values::RULE_NAME, rules::no_hardcoded_values::check_js),
     (rules::prefer_semantic_colors::RULE_NAME, rules::prefer_semantic_colors::check_js),
+    (rules::no_native_scrollbar::RULE_NAME, rules::no_native_scrollbar::check_js),
+    (rules::prefer_transition::RULE_NAME, rules::prefer_transition::check_js),
+    (rules::min_input_font_size::RULE_NAME, rules::min_input_font_size::check_js),
+    (rules::min_hit_area::RULE_NAME, rules::min_hit_area::check_js),
+    (rules::require_concentric_radius::RULE_NAME, rules::require_concentric_radius::check_js),
+    (rules::require_origin_aware_scale::RULE_NAME, rules::require_origin_aware_scale::check_js),
+    (rules::require_dropdown_scroll_padding::RULE_NAME, rules::require_dropdown_scroll_padding::check_js),
+    (rules::max_animation_duration::RULE_NAME, rules::max_animation_duration::check_js),
 ];
 
 const CSS_RULES: &[(&str, CssRuleFn)] = &[
@@ -176,6 +186,14 @@ const CSS_RULES: &[(&str, CssRuleFn)] = &[
     (rules::require_interactive_select_none::RULE_NAME, rules::require_interactive_select_none::check_css),
     (rules::letter_spacing::RULE_NAME, rules::letter_spacing::check_css),
     (rules::prefer_semantic_colors::RULE_NAME, rules::prefer_semantic_colors::check_css),
+    (rules::no_native_scrollbar::RULE_NAME, rules::no_native_scrollbar::check_css),
+    (rules::prefer_transition::RULE_NAME, rules::prefer_transition::check_css),
+    (rules::min_input_font_size::RULE_NAME, rules::min_input_font_size::check_css),
+    (rules::min_hit_area::RULE_NAME, rules::min_hit_area::check_css),
+    (rules::require_concentric_radius::RULE_NAME, rules::require_concentric_radius::check_css),
+    (rules::require_origin_aware_scale::RULE_NAME, rules::require_origin_aware_scale::check_css),
+    (rules::require_dropdown_scroll_padding::RULE_NAME, rules::require_dropdown_scroll_padding::check_css),
+    (rules::max_animation_duration::RULE_NAME, rules::max_animation_duration::check_css),
 ];
 
 #[allow(clippy::too_many_arguments)]
@@ -193,7 +211,7 @@ fn run_css_block(
     let Ok(sheet) = parse_css(block_source, syntax) else {
         return;
     };
-    let css_rules = collect_css_rules(&sheet, block_source, block_offset);
+    let css_sheet = collect_css_sheet(&sheet, block_source, block_offset);
     let effective = config.rules_for_file(rel_path);
     for &(name, runner) in CSS_RULES {
         let Some(setting) = effective.get(name) else {
@@ -210,7 +228,8 @@ fn run_css_block(
             block_offset,
             line_index,
             stylesheet: &sheet,
-            css_rules: &css_rules,
+            css_rules: &css_sheet.rules,
+            css_keyframes: &css_sheet.keyframes,
             severity: setting.severity,
             options: &setting.options,
             styling: &config.styling,
@@ -536,5 +555,36 @@ mod tests {
             &single_rule_cfg("prefer-temporal", json!({})),
         );
         assert!(shadowed.is_empty());
+    }
+
+    #[test]
+    fn wave2_autofix_smoke_tests() {
+        let sb_cfg = single_rule_cfg("no-native-scrollbar", json!({}));
+        let (rem, fixed) = lint_and_fix_source(
+            Path::new("a.tsx"),
+            Path::new("a.tsx"),
+            FileKind::Js,
+            r#"<ol className="max-h-80 overflow-y-auto"><li /></ol>"#,
+            &sb_cfg,
+        );
+        assert!(rem.is_empty());
+        assert_eq!(
+            fixed.unwrap(),
+            r#"<ol className="max-h-80 overflow-y-auto scrollbar-thin"><li /></ol>"#
+        );
+
+        let sp_cfg = single_rule_cfg("require-dropdown-scroll-padding", json!({}));
+        let (rem, fixed) = lint_and_fix_source(
+            Path::new("a.tsx"),
+            Path::new("a.tsx"),
+            FileKind::Js,
+            r#"<Select.Content className="max-h-64 overflow-y-auto p-1"><Select.Item /></Select.Content>"#,
+            &sp_cfg,
+        );
+        assert!(rem.is_empty());
+        assert_eq!(
+            fixed.unwrap(),
+            r#"<Select.Content className="max-h-64 overflow-y-auto p-1 scroll-py-1"><Select.Item /></Select.Content>"#
+        );
     }
 }

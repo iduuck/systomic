@@ -54,14 +54,14 @@ Every implemented rule is verified directly against the existing `examples/src/r
 | `max-blur` | `max-blur` | 1 | ✓ | ✓ | ✓ | **Implemented** |
 | `interactive-cursor` | `interactive-cursor` | 1 | ✓ | ✓ | ✓ | **Implemented** |
 | `letter-spacing` | `letter-spacing` | 1 | ✓ | ✓ | ✓ | **Implemented** |
-| `no-native-scrollbar` | `no-native-scrollbar` | 2 | ✓ | ✓ | ✓ | Planned |
-| `prefer-transition` | `prefer-transition` | 2 | ✓ | ✓ | | Planned |
-| `require-concentric-radius` | `concentric-radius` | 2 | ✓ | ✓ | | Planned |
-| `require-dropdown-scroll-padding` | `dropdown-scroll-padding` | 2 | ✓ | ✓ | ✓ | Planned |
-| `require-origin-aware-scale` | `origin-aware-scale` | 2 | ✓ | ✓ | | Planned |
-| `max-animation-duration` | `animation-duration` | 2 | ✓ | ✓ | | Planned |
-| `min-hit-area` | `hit-slop` | 2 | ✓ | ✓ | | Planned |
-| `min-input-font-size` | `input-font-size` | 2 | ✓ | ✓ | | Planned |
+| `no-native-scrollbar` | `no-native-scrollbar` | 2 | ✓ | ✓ | ✓ | **Implemented** |
+| `prefer-transition` | `prefer-transition` | 2 | ✓ | ✓ | | **Implemented** |
+| `require-concentric-radius` | `concentric-radius` | 2 | ✓ | ✓ | | **Implemented** |
+| `require-dropdown-scroll-padding` | `dropdown-scroll-padding` | 2 | ✓ | ✓ | ✓ | **Implemented** |
+| `require-origin-aware-scale` | `origin-aware-scale` | 2 | ✓ | ✓ | | **Implemented** |
+| `max-animation-duration` | `animation-duration` | 2 | ✓ | ✓ | | **Implemented** |
+| `min-hit-area` | `hit-slop` | 2 | ✓ | ✓ | | **Implemented** |
+| `min-input-font-size` | `input-font-size` | 2 | ✓ | ✓ | | **Implemented** |
 | `no-conditional-overlay` | `no-conditional-overlay` | 3 | ✓ | | | Planned |
 | `no-conditional-exit-content` | `no-conditional-exit-content` | 3 | ✓ | | | Planned |
 | `prefer-component` | `prefer-component` | 3 | ✓ | | | Planned |

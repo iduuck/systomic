@@ -42,18 +42,31 @@ pub fn is_interactive_role(role: &str) -> bool {
 
 pub fn kebab_name(name: &str) -> String {
     let mut out = String::with_capacity(name.len() + 4);
-    let chars: Vec<char> = name.chars().collect();
-    for (i, &c) in chars.iter().enumerate() {
-        if c.is_ascii_uppercase() {
-            if i > 0 && (chars[i - 1].is_ascii_lowercase() || chars[i - 1].is_ascii_digit()) {
-                out.push('-');
+    let mut prev_lower_or_digit = false;
+    let mut last_dash = true;
+    for c in name.chars() {
+        if c.is_ascii_alphanumeric() {
+            if c.is_ascii_uppercase() {
+                if prev_lower_or_digit && !last_dash {
+                    out.push('-');
+                }
+                out.push(c.to_ascii_lowercase());
+                prev_lower_or_digit = false;
+            } else {
+                out.push(c);
+                prev_lower_or_digit = c.is_ascii_lowercase() || c.is_ascii_digit();
             }
-            out.push(c.to_ascii_lowercase());
-        } else if c == '_' || c == '.' || c == ' ' {
-            out.push('-');
+            last_dash = false;
         } else {
-            out.push(c);
+            if !last_dash {
+                out.push('-');
+                last_dash = true;
+            }
+            prev_lower_or_digit = false;
         }
+    }
+    if out.ends_with('-') {
+        out.pop();
     }
     out
 }
@@ -88,7 +101,10 @@ fn jsx_member_obj(obj: &oxc_ast::ast::JSXMemberExpressionObject<'_>) -> String {
     }
 }
 
-pub fn attribute<'a>(elem: &'a JSXOpeningElement<'a>, name: &str) -> Option<&'a JSXAttribute<'a>> {
+pub fn attribute<'a, 'e>(
+    elem: &'e JSXOpeningElement<'a>,
+    name: &str,
+) -> Option<&'e JSXAttribute<'a>> {
     for item in &elem.attributes {
         if let JSXAttributeItem::Attribute(attr) = item {
             if let JSXAttributeName::Identifier(id) = &attr.name {
@@ -101,7 +117,7 @@ pub fn attribute<'a>(elem: &'a JSXOpeningElement<'a>, name: &str) -> Option<&'a 
     None
 }
 
-pub fn string_attribute<'a>(elem: &'a JSXOpeningElement<'a>, name: &str) -> Option<&'a str> {
+pub fn string_attribute<'a>(elem: &JSXOpeningElement<'a>, name: &str) -> Option<&'a str> {
     match attribute(elem, name)?.value.as_ref()? {
         JSXAttributeValue::StringLiteral(s) => Some(s.value.as_str()),
         _ => None,
@@ -118,10 +134,10 @@ pub fn has_click_handler(elem: &JSXOpeningElement<'_>) -> bool {
     })
 }
 
-pub fn class_attribute_of<'a>(
-    elem: &'a JSXOpeningElement<'a>,
+pub fn class_attribute_of<'a, 'e>(
+    elem: &'e JSXOpeningElement<'a>,
     attributes: &[String],
-) -> Option<&'a JSXAttribute<'a>> {
+) -> Option<&'e JSXAttribute<'a>> {
     for name in attributes {
         if let Some(attr) = attribute(elem, name) {
             return Some(attr);

@@ -1,15 +1,22 @@
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
 use raffia::Spanned;
 use raffia::ast::{Declaration, SimpleBlock, Statement as CssStatement, Stylesheet};
+use regex::Regex;
 
 #[derive(Debug, Clone)]
 pub struct CssDeclInfo<'a> {
     pub prop: &'a str,
     pub value: &'a str,
+    pub important: bool,
     pub prop_start: usize,
     pub value_start: usize,
     pub value_end: usize,
     pub decl_start: usize,
     pub decl_end: usize,
+    /// Index of this statement inside its enclosing rule block (comparable across `decls` and `applies`).
+    pub stmt_index: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -18,11 +25,16 @@ pub struct CssApplyInfo<'a> {
     pub params_start: usize,
     pub at_rule_start: usize,
     pub at_rule_end: usize,
+    /// Index of this statement inside its enclosing rule block (comparable across `decls` and `applies`).
+    pub stmt_index: usize,
 }
 
 #[derive(Debug, Clone)]
 pub struct CssRuleInfo<'a> {
+    pub raw_selector: &'a str,
     pub resolved_selector: String,
+    /// Raw selectors of enclosing rules, innermost first (does not include `raw_selector`).
+    pub ancestor_selectors: Vec<&'a str>,
     pub selector_start: usize,
     pub selector_end: usize,
     pub rule_start: usize,
@@ -30,27 +42,94 @@ pub struct CssRuleInfo<'a> {
     /// Byte offset just before the closing `}` of this rule's block.
     pub block_close_offset: usize,
     pub conditional: bool,
+    pub layered: bool,
+    /// Inside `@container` or `@media (min-width: ...)` / `width >=`.
+    pub desktop_only: bool,
     pub decls: Vec<CssDeclInfo<'a>>,
     pub applies: Vec<CssApplyInfo<'a>>,
 }
 
-/// Flatten all qualified rules (with CSS/SCSS nesting resolved), declarations, and `@apply`
-/// at-rules from a `raffia` stylesheet into structured slices with exact host-file byte offsets.
-pub fn collect_css_rules<'a>(
+#[derive(Debug, Clone)]
+pub struct CssKeyframeDecl<'a> {
+    pub prop: &'a str,
+    pub value: &'a str,
+}
+
+#[derive(Debug, Default)]
+pub struct CssSheetData<'a> {
+    pub rules: Vec<CssRuleInfo<'a>>,
+    pub keyframes: HashMap<&'a str, Vec<CssKeyframeDecl<'a>>>,
+}
+
+#[derive(Clone, Copy)]
+struct WalkState {
+    conditional: bool,
+    layered: bool,
+    desktop_only: bool,
+}
+
+fn desktop_media_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"(?i)min-width|width\s*>=?").unwrap())
+}
+
+/// Flatten all qualified rules (with CSS/SCSS nesting resolved), declarations, `@apply`
+/// at-rules, and `@keyframes` from a `raffia` stylesheet in a single pass with exact host-file byte offsets.
+pub fn collect_css_sheet<'a>(
     stylesheet: &Stylesheet<'_>,
     block_source: &'a str,
     block_offset: usize,
-) -> Vec<CssRuleInfo<'a>> {
-    let mut out = Vec::new();
+) -> CssSheetData<'a> {
+    let mut data = CssSheetData::default();
+    let mut ancestors = Vec::new();
     walk_statements(
         &stylesheet.statements,
         block_source,
         block_offset,
         None,
-        false,
-        &mut out,
+        &mut ancestors,
+        WalkState {
+            conditional: false,
+            layered: false,
+            desktop_only: false,
+        },
+        &mut data,
     );
-    out
+    data
+}
+
+fn collect_keyframe_decls<'a>(
+    statements: &[CssStatement<'_>],
+    src: &'a str,
+    out: &mut Vec<CssKeyframeDecl<'a>>,
+) {
+    for stmt in statements {
+        match stmt {
+            CssStatement::Declaration(decl) => {
+                let prop_span = decl.name.span();
+                let Some(prop) = src.get(prop_span.start..prop_span.end).map(str::trim) else {
+                    continue;
+                };
+                if let (Some(first), Some(last)) = (decl.value.first(), decl.value.last()) {
+                    if let Some(val) = src.get(first.span().start..last.span().end).map(str::trim) {
+                        out.push(CssKeyframeDecl { prop, value: val });
+                    }
+                }
+            }
+            CssStatement::QualifiedRule(rule) => {
+                collect_keyframe_decls(&rule.block.statements, src, out);
+            }
+            CssStatement::KeyframeBlock(kf) => {
+                collect_keyframe_decls(&kf.block.statements, src, out);
+            }
+            CssStatement::AtRule(at) => {
+                if let Some(block) = &at.block {
+                    collect_keyframe_decls(&block.statements, src, out);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 fn walk_statements<'a>(
@@ -58,8 +137,9 @@ fn walk_statements<'a>(
     src: &'a str,
     offset: usize,
     parent_selector: Option<&str>,
-    conditional: bool,
-    out: &mut Vec<CssRuleInfo<'a>>,
+    ancestor_selectors: &mut Vec<&'a str>,
+    state: WalkState,
+    data: &mut CssSheetData<'a>,
 ) {
     for stmt in statements {
         match stmt {
@@ -73,42 +153,70 @@ fn walk_statements<'a>(
                 let block_close_offset = offset + block_span.end.saturating_sub(1);
                 let rule_span = rule.span();
 
-                out.push(CssRuleInfo {
+                data.rules.push(CssRuleInfo {
+                    raw_selector: raw_sel,
                     resolved_selector: resolved_selector.clone(),
+                    ancestor_selectors: ancestor_selectors.iter().rev().copied().collect(),
                     selector_start: offset + sel_span.start,
                     selector_end: offset + sel_span.end,
                     rule_start: offset + rule_span.start,
                     rule_end: offset + rule_span.end,
                     block_close_offset,
-                    conditional,
+                    conditional: state.conditional,
+                    layered: state.layered,
+                    desktop_only: state.desktop_only,
                     decls,
                     applies,
                 });
 
-                // Recurse for nested rules / at-rules inside this rule block.
+                ancestor_selectors.push(raw_sel);
                 walk_statements(
                     &rule.block.statements,
                     src,
                     offset,
                     Some(&resolved_selector),
-                    conditional,
-                    out,
+                    ancestor_selectors,
+                    state,
+                    data,
                 );
+                ancestor_selectors.pop();
             }
             CssStatement::AtRule(at_rule) => {
                 let name_span = at_rule.name.span();
                 let name = src.get(name_span.start..name_span.end).unwrap_or("");
-                let is_cond = conditional
-                    || matches!(
-                        name.to_ascii_lowercase().as_str(),
-                        "media" | "supports" | "container" | "starting-style"
-                    );
-                if name.to_ascii_lowercase().ends_with("keyframes") {
+                let lower = name.to_ascii_lowercase();
+                if lower.ends_with("keyframes") {
+                    if let (Some(prelude), Some(block)) = (&at_rule.prelude, &at_rule.block) {
+                        let p_span = prelude.span();
+                        let kf_name = src.get(p_span.start..p_span.end).unwrap_or("").trim();
+                        if !kf_name.is_empty() {
+                            let entry = data.keyframes.entry(kf_name).or_default();
+                            collect_keyframe_decls(&block.statements, src, entry);
+                        }
+                    }
                     continue;
                 }
+
+                let prelude_text = at_rule
+                    .prelude
+                    .as_ref()
+                    .and_then(|p| src.get(p.span().start..p.span().end))
+                    .unwrap_or("");
+                let next_state = WalkState {
+                    conditional: state.conditional
+                        || matches!(
+                            lower.as_str(),
+                            "media" | "supports" | "container" | "starting-style"
+                        ),
+                    layered: state.layered || matches!(lower.as_str(), "layer" | "utility"),
+                    desktop_only: state.desktop_only
+                        || lower == "container"
+                        || (lower == "media" && desktop_media_regex().is_match(prelude_text)),
+                };
+
                 if let Some(block) = &at_rule.block {
                     // For `@utility name { ... }`, treat as a rule for `.name` if simple ident.
-                    if name.eq_ignore_ascii_case("utility") {
+                    if lower == "utility" {
                         if let Some(prelude) = &at_rule.prelude {
                             let p_span = prelude.span();
                             let util_name = src.get(p_span.start..p_span.end).unwrap_or("").trim();
@@ -121,14 +229,18 @@ fn walk_statements<'a>(
                                 let (decls, applies) = extract_direct_members(block, src, offset);
                                 let b_span = block.span();
                                 let r_span = at_rule.span();
-                                out.push(CssRuleInfo {
+                                data.rules.push(CssRuleInfo {
+                                    raw_selector: util_name,
                                     resolved_selector: util_sel.clone(),
+                                    ancestor_selectors: ancestor_selectors.iter().rev().copied().collect(),
                                     selector_start: offset + p_span.start,
                                     selector_end: offset + p_span.end,
                                     rule_start: offset + r_span.start,
                                     rule_end: offset + r_span.end,
                                     block_close_offset: offset + b_span.end.saturating_sub(1),
-                                    conditional: is_cond,
+                                    conditional: next_state.conditional,
+                                    layered: true,
+                                    desktop_only: next_state.desktop_only,
                                     decls,
                                     applies,
                                 });
@@ -137,8 +249,9 @@ fn walk_statements<'a>(
                                     src,
                                     offset,
                                     Some(&util_sel),
-                                    is_cond,
-                                    out,
+                                    ancestor_selectors,
+                                    next_state,
+                                    data,
                                 );
                                 continue;
                             }
@@ -149,8 +262,9 @@ fn walk_statements<'a>(
                         src,
                         offset,
                         parent_selector,
-                        is_cond,
-                        out,
+                        ancestor_selectors,
+                        next_state,
+                        data,
                     );
                 }
             }
@@ -167,10 +281,10 @@ fn extract_direct_members<'a>(
     let mut decls = Vec::new();
     let mut applies = Vec::new();
 
-    for stmt in &block.statements {
+    for (stmt_index, stmt) in block.statements.iter().enumerate() {
         match stmt {
             CssStatement::Declaration(decl) => {
-                if let Some(info) = extract_decl(decl, src, offset) {
+                if let Some(info) = extract_decl(decl, src, offset, stmt_index) {
                     decls.push(info);
                 }
             }
@@ -187,6 +301,7 @@ fn extract_direct_members<'a>(
                             params_start: offset + p_span.start,
                             at_rule_start: offset + r_span.start,
                             at_rule_end: offset + r_span.end,
+                            stmt_index,
                         });
                     }
                 }
@@ -202,11 +317,11 @@ fn extract_decl<'a>(
     decl: &Declaration<'_>,
     src: &'a str,
     offset: usize,
+    stmt_index: usize,
 ) -> Option<CssDeclInfo<'a>> {
     let prop_span = decl.name.span();
     let prop = src.get(prop_span.start..prop_span.end)?.trim();
     let decl_span = decl.span();
-    // Value spans from first value component to last value component (excluding `!important`).
     let (val_start, val_end) = match (decl.value.first(), decl.value.last()) {
         (Some(first), Some(last)) => (first.span().start, last.span().end),
         _ => return None,
@@ -215,11 +330,13 @@ fn extract_decl<'a>(
     Some(CssDeclInfo {
         prop,
         value,
+        important: decl.important.is_some(),
         prop_start: offset + prop_span.start,
         value_start: offset + val_start,
         value_end: offset + val_end,
         decl_start: offset + decl_span.start,
         decl_end: offset + decl_span.end,
+        stmt_index,
     })
 }
 
