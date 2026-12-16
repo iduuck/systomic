@@ -1,0 +1,68 @@
+.gitignore
+  h_aef26163127bf7 7
+Cargo.lock
+  h_aef26163127bf7 1-1692
+Cargo.toml
+  h_aef26163127bf7 1-40
+crates/cli/Cargo.toml
+  h_aef26163127bf7 1-19
+crates/cli/src/main.rs
+  h_aef26163127bf7 1-261
+crates/config/Cargo.toml
+  h_aef26163127bf7 1-19
+crates/config/src/lib.rs
+  h_aef26163127bf7 1-933
+crates/config/src/registry.rs
+  h_aef26163127bf7 1-452
+crates/config/src/schema.rs
+  h_aef26163127bf7 1-161
+crates/project/Cargo.toml
+  h_aef26163127bf7 1-23
+crates/project/src/css.rs
+  h_aef26163127bf7 1-107
+crates/project/src/discovery.rs
+  h_aef26163127bf7 1-99
+crates/project/src/lib.rs
+  h_aef26163127bf7 1-43
+crates/project/src/line_index.rs
+  h_aef26163127bf7 1-68
+crates/project/src/resolver.rs
+  h_aef26163127bf7 1-136
+crates/rules/Cargo.toml
+  h_aef26163127bf7 1-24
+crates/rules/src/classes.rs
+  h_aef26163127bf7 1-132
+crates/rules/src/diagnostic.rs
+  h_aef26163127bf7 1-91
+crates/rules/src/lib.rs
+  h_aef26163127bf7 1-374
+crates/rules/src/rules/mod.rs
+  h_aef26163127bf7 1
+crates/rules/src/rules/prefer_focus_visible.rs
+  h_aef26163127bf7 1-723
+crates/rules/src/suppressions.rs
+  h_aef26163127bf7 1-91
+crates/rules/tests/examples_parity.rs
+  h_aef26163127bf7 1-102
+site/public/schema.json
+  h_aef26163127bf7 1-422
+site/src/lib/markdown.ts
+  h_aef26163127bf7 167-168
+site/src/lib/nav.ts
+  h_aef26163127bf7 33-39
+site/src/pages/next-configuration.md
+  h_aef26163127bf7 1-159
+site/src/pages/next.md
+  h_aef26163127bf7 1-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "637363df075aa4c31620de60206ba78cc11fb0e3",
+  "prompts": {},
+  "humans": {
+    "h_aef26163127bf7": {
+      "author": "Nick <nick@Nicks-Mac-Mini.local>"
+    }
+  }
+}
