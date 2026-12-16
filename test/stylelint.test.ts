@@ -21,10 +21,10 @@ async function lint(code: string, options: { fix?: boolean; scss?: boolean; rule
 
 describe("systomic/focus-visible (stylelint)", () => {
   it("reports and fixes :focus", async () => {
-    const code = ".button:focus { outline: 2px solid; }\n.link:hover:focus, .x:focus-within, input:focus { color: red; }";
+    const code = ".button:focus { outline: 2px solid; }\n.link:hover:focus, .x:focus-within, input:focus { color: var(--accent); }";
     expect((await lint(code)).warnings).toEqual(["1:systomic/focus-visible:error", "2:systomic/focus-visible:error"]);
     expect((await lint(code, { fix: true })).code).toBe(
-      ".button:focus-visible { outline: 2px solid; }\n.link:hover:focus-visible, .x:focus-within, input:focus { color: red; }",
+      ".button:focus-visible { outline: 2px solid; }\n.link:hover:focus-visible, .x:focus-within, input:focus { color: var(--accent); }",
     );
   });
 
@@ -351,9 +351,9 @@ describe("systomic/interactive-select-none (stylelint)", () => {
       ".card { padding: 16px; }",
       "button { font: inherit; }",
       ".close-button:disabled { opacity: 0.5; }",
-      ".nav-link { color: blue; }",
-      ".footerLink { color: blue; }",
-      ".link-button { color: blue; }",
+      ".nav-link { color: var(--link); }",
+      ".footerLink { color: var(--link); }",
+      ".link-button { color: var(--link); }",
     ].join("\n");
     // Opt-in: not in the preset, since a global reset may set it. Links are content: their text stays selectable.
     const rules = { "systomic/interactive-select-none": [true, { severity: "warning" }] };
@@ -376,7 +376,7 @@ describe("systomic/interactive-select-none (stylelint)", () => {
 
   it("counts modifier classes toward their control", async () => {
     const rules = { "systomic/interactive-select-none": [true, { severity: "warning" }] };
-    const code = [".icon-button { width: 32px; user-select: none; }", ".icon-button.is-active { color: red; }", ".button--primary { color: red; }", ".button { padding: 4px; }"].join("\n");
+    const code = [".icon-button { width: 32px; user-select: none; }", ".icon-button.is-active { color: var(--accent); }", ".button--primary { color: var(--accent); }", ".button { padding: 4px; }"].join("\n");
     expect((await lint(code, { rules })).warnings).toEqual(["4:systomic/interactive-select-none:warning"]);
   });
 
@@ -566,6 +566,77 @@ describe("systomic/no-native-scrollbar (stylelint)", () => {
     expect((await lint(".a, .b { overflow: auto; }\n.a { scrollbar-width: thin; }")).messages[0]).toMatch(/^`\.b` scrolls/);
     expect((await lint(".list { overflow-y: auto; }")).messages).toEqual([
       "`.list` scrolls (`overflow-y: auto`) with the default scrollbar, which is wide and gray on Windows and Linux. Add `scrollbar-width: thin` or use a scroll area component. (systomic/no-native-scrollbar)",
+    ]);
+  });
+});
+
+describe("systomic/prefer-semantic-colors (stylelint)", () => {
+  it("reports palette variables, raw colors and palette classes in @apply", async () => {
+    const code = `
+.card { color: var(--color-gray-900); }
+.card { border: 1px solid var(--gray-6); }
+.card { background: theme(colors.blue.500); }
+.card { background-color: #fafafa; }
+.card { color: red; }
+.card { box-shadow: 0 1px 2px rgb(0 0 0 / 10%); }
+.button { @apply bg-blue-500 text-white hover:bg-[#2563eb]; }
+`;
+    const result = await lint(code);
+    expect(result.warnings).toEqual([
+      "2:systomic/prefer-semantic-colors:warning",
+      "3:systomic/prefer-semantic-colors:warning",
+      "4:systomic/prefer-semantic-colors:warning",
+      "5:systomic/prefer-semantic-colors:warning",
+      "6:systomic/prefer-semantic-colors:warning",
+      "7:systomic/prefer-semantic-colors:warning",
+      "8:systomic/prefer-semantic-colors:warning",
+      "8:systomic/prefer-semantic-colors:warning",
+      "8:systomic/prefer-semantic-colors:warning",
+    ]);
+    expect(result.messages[0]).toBe(
+      "`color: var(--color-gray-900)` uses the palette color `gray-900`. Use a semantic color token that says what the color is for. (systomic/prefer-semantic-colors)",
+    );
+  });
+
+  it("leaves tokens, token definitions and keywords alone", async () => {
+    const code = `
+:root { --primary: var(--color-blue-600); --surface: #fff; }
+@theme inline { --color-brand: oklch(0.6 0.2 250); }
+$accent: #f00;
+.card { color: var(--color-foreground); background: var(--surface) url(#pattern); border-color: currentColor; fill: none; }
+.button { @apply bg-primary text-primary-foreground ring-2; }
+`;
+    expect((await lint(code, { scss: true })).warnings).toEqual([]);
+  });
+
+  it("reports named colors in shorthands and skips text and non-color words", async () => {
+    const code = `
+.a { border: 1px solid red; }
+.b { outline: 2px solid blue; }
+.c { background: red no-repeat; }
+.d { content: "#fff"; background: repeat; }
+.e { background: theme(colors.white-foreground); }
+`;
+    expect((await lint(code)).warnings).toEqual([
+      "2:systomic/prefer-semantic-colors:warning",
+      "3:systomic/prefer-semantic-colors:warning",
+      "4:systomic/prefer-semantic-colors:warning",
+    ]);
+  });
+
+  it("reports the first color in @apply that isn't allowed", async () => {
+    const code = ".hero { @apply bg-[linear-gradient(var(--color-white),var(--color-gray-900))]; }";
+    const rules = { "systomic/prefer-semantic-colors": [true, { allow: ["white"] }] };
+    expect((await lint(code, { rules })).messages).toEqual([
+      "`bg-[linear-gradient(var(--color-white),var(--color-gray-900))]` uses the palette color `gray-900`. Use a semantic color token that says what the color is for. (systomic/prefer-semantic-colors)",
+    ]);
+  });
+
+  it("supports hardcoded: false, allow and custom palettes", async () => {
+    const code = `.card { color: #111; background: var(--color-white); border-color: var(--brand-500); }`;
+    const rules = { "systomic/prefer-semantic-colors": [true, { hardcoded: false, allow: ["white"], palette: ["brand"] }] };
+    expect((await lint(code, { rules })).messages).toEqual([
+      "`border-color: var(--brand-500)` uses the palette color `brand-500`. Use a semantic color token that says what the color is for. (systomic/prefer-semantic-colors)",
     ]);
   });
 });

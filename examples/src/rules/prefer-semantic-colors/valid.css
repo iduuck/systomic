@@ -1,0 +1,11 @@
+/* The palette is mapped to semantic tokens once, in the theme. */
+:root {
+  --primary: var(--color-blue-500);
+  --primary-foreground: #fff;
+}
+
+.upgrade-banner {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  @apply border-border;
+}

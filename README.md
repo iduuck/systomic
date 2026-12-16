@@ -71,6 +71,7 @@ Two presets:
 | [`no-native-scrollbar`](docs/rules/no-native-scrollbar.md) | warn | ✓ | Scrolling elements with the default scrollbar, which is wide and gray on Windows and Linux. Autofix to `scrollbar-thin`. |
 | [`prefer-temporal`](docs/rules/prefer-temporal.md) | warn | | `Date` instead of Temporal (`new Date()`, `Date.parse`, `: Date`, …), with the trap each pattern hides. |
 | [`prefer-temporal-over-libraries`](docs/rules/prefer-temporal-over-libraries.md) | warn | | Imports of date libraries (moment, dayjs, date-fns, luxon, …). |
+| [`prefer-semantic-colors`](docs/rules/prefer-semantic-colors.md) | warn | ✓ | Palette colors (`bg-blue-500`, `var(--color-gray-200)`, `colors.blue500`) instead of semantic tokens (`bg-primary`). |
 | [`tabular-nums`](docs/rules/tabular-nums.md) | warn | | Elements that only show a number, without tabular figures. |
 
 ### Suggestions

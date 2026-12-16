@@ -11,6 +11,8 @@ ruleTester.run("no-hardcoded-values", rule, {
     `<div className="w-[50%] h-[100dvh] z-[60] leading-[1.2] tracking-[-0.01em] grid-cols-[1fr_auto] duration-[250ms]" />`,
     `<div style={{ padding: 0, lineHeight: 1.5, color: "currentColor", width: "100%", gap: "var(--gap)" }} />`,
     `<div style={{ background: "transparent", flex: 1, opacity: 0.5, zIndex: 10 }} />`,
+    // Words that aren't colors, and text.
+    `<div style={{ background: "repeat", content: "'#fff'", border: "1px solid var(--border)" }} />`,
     `<svg><path fill="currentColor" stroke="none" /></svg>`,
     // Not a style object.
     `const config = { padding: 12, color: "#fff" };`,
@@ -128,6 +130,14 @@ ruleTester.run("no-hardcoded-values", rule, {
         { messageId: "color", data: { found: 'color: "#111"' } },
         { messageId: "color", data: { found: 'color: "#000"' } },
         { messageId: "length", data: { found: "borderRadius: 6" } },
+      ],
+    },
+    // Named colors inside shorthands.
+    {
+      code: `<div style={{ border: "1px solid red", outline: "2px solid blue" }} />`,
+      errors: [
+        { messageId: "color", data: { found: 'border: "1px solid red"' } },
+        { messageId: "color", data: { found: 'outline: "2px solid blue"' } },
       ],
     },
     // Color attributes.

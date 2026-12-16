@@ -42,6 +42,8 @@ Not reported:
 - Keywords: `currentColor`, `transparent`, `inherit`, `none`.
 - Plain objects that aren't styles (`const config = { padding: 12 }`).
 
+Palette colors that aren't raw values (`bg-blue-500`, `var(--color-gray-200)`) are [`prefer-semantic-colors`](prefer-semantic-colors.md)' job. To report raw colors there instead of here, set `"colors": false` here and `"hardcoded": true` on `prefer-semantic-colors`.
+
 The design system itself has to define raw values somewhere. Exclude files with `ignore`, JSX subtrees (such as inline `<svg>` illustrations) with `ignoreElements`, or specific classes, declarations, attributes, and values with `allow`:
 
 ```jsonc

@@ -1,5 +1,6 @@
 import { defineRule, type ESTree, type Node } from "@oxlint/plugins";
-import { type ClassOptions, type ClassToken, classLoc, classVisitor, formatClass, replaceClassFix, splitClasses } from "../utils/classes.ts";
+import { type ClassOptions, type ClassToken, arbitraryValue, classLoc, classVisitor, formatClass, replaceClassFix, splitClasses } from "../utils/classes.ts";
+import { COLOR, COLOR_ATTRIBUTES, TOKEN_REFERENCE, hardcodesColor } from "../utils/colors.ts";
 import { fileMatches } from "../utils/files.ts";
 import { TAILWIND_RADII } from "../utils/radius.ts";
 import { cssLengthToPx } from "../utils/font-size.ts";
@@ -45,9 +46,7 @@ const TAILWIND_FONT_SIZES: Record<string, number> = {
   xs: 12, sm: 14, base: 16, lg: 18, xl: 20, "2xl": 24, "3xl": 30, "4xl": 36, "5xl": 48, "6xl": 60, "7xl": 72, "8xl": 96, "9xl": 128,
 };
 
-const COLOR = /#[\da-f]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/i;
 const LENGTH = /(?<![\w-])-?\d*\.?\d+(px|rem)\b/;
-const TOKEN_REFERENCE = /var\(|theme\(|--/;
 
 const LENGTH_PROPERTIES = new Set([
   "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInline", "paddingBlock",
@@ -62,21 +61,6 @@ const LENGTH_PROPERTIES = new Set([
 ]);
 /** Unitless numbers that aren't px in React. */
 const UNITLESS = new Set(["lineHeight"]);
-const COLOR_PROPERTIES = new Set([
-  "color", "background", "backgroundColor", "borderColor", "borderTopColor", "borderRightColor", "borderBottomColor",
-  "borderLeftColor", "outlineColor", "fill", "stroke", "caretColor", "accentColor", "textDecorationColor", "stopColor",
-]);
-const COLOR_KEYWORDS = new Set(["transparent", "currentcolor", "inherit", "initial", "unset", "revert", "none", "auto"]);
-const COLOR_ATTRIBUTES = new Set(["color", "fill", "stroke", "stopColor", "floodColor", "lightingColor", "bgcolor"]);
-
-/** `p-[12px]` to `{ prefix: "p", value: "12px" }`; arbitrary properties `[height:12px]` to `{ prefix: null }`. */
-function arbitrary(utility: string): { prefix: string | null; value: string } | null {
-  const property = /^\[([a-z-]+):(.+)\]$/.exec(utility);
-  if (property) return { prefix: null, value: (property[2] as string).replace(/_/g, " ") };
-  const match = /^([a-z][a-z0-9-]*?)-\[(.+)\]$/.exec(utility);
-  if (!match) return null;
-  return { prefix: match[1] as string, value: (match[2] as string).replace(/^(length|color|size):/, "").replace(/_/g, " ") };
-}
 
 function globToRegExp(glob: string): RegExp {
   return new RegExp(`^${glob.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`);
@@ -193,7 +177,7 @@ export default defineRule({
     const classes = classVisitor(context, options, (literal) => {
       if (!literal.value.includes("[")) return;
       for (const token of splitClasses(literal.value)) {
-        const parsed = arbitrary(token.utility);
+        const parsed = arbitraryValue(token.utility);
         if (!parsed || TOKEN_REFERENCE.test(parsed.value) || /url\(/.test(parsed.value)) continue;
         if (allowed(token.utility, token.raw, parsed.value)) continue;
         const loc = classLoc(context, literal, token);
@@ -222,15 +206,8 @@ export default defineRule({
       if (raw === null) return;
       const found = `${property}: ${context.sourceCode.getText(value as Node)}`;
       if (allowed(raw, found)) return;
-      if (checkColors && COLOR_PROPERTIES.has(property) && typeof raw === "string") {
-        const isWordColor = /^[a-z]+$/i.test(raw) && !COLOR_KEYWORDS.has(raw.toLowerCase());
-        if (COLOR.test(raw) || isWordColor) {
-          context.report({ messageId: "color", data: { found }, node: value });
-          return;
-        }
-      }
-      if (checkColors && !COLOR_PROPERTIES.has(property) && COLOR.test(raw) && !TOKEN_REFERENCE.test(raw)) {
-        // `boxShadow: "0 1px 2px #0003"`, `border: "1px solid #eee"`.
+      // `color: "red"`, `boxShadow: "0 1px 2px #0003"`, `border: "1px solid #eee"`.
+      if (checkColors && hardcodesColor(property, raw)) {
         context.report({ messageId: "color", data: { found }, node: value });
         return;
       }
