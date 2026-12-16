@@ -1,0 +1,46 @@
+crates/config/src/registry.rs
+  h_aef26163127bf7 107,199,239,252,278,344,370,383
+crates/rules/src/helpers/css_walk.rs
+  h_aef26163127bf7 1-3,6,12,18-19,28-29,34,36-37,45-47,52-78,82-84,90-96,98-132,140-142,156-157,159,165-167,172,178-180,182,187-196,199-216,219,232-233,235,241-243,252-254,265-267,284,287,304,320,333,339
+crates/rules/src/helpers/durations.rs
+  h_aef26163127bf7 1-513
+crates/rules/src/helpers/jsx.rs
+  h_aef26163127bf7 45-57,59,61-65,68-70,104-107,120,137-138,140
+crates/rules/src/helpers/mod.rs
+  h_aef26163127bf7 3
+crates/rules/src/helpers/units.rs
+  h_aef26163127bf7 6-7,96-191
+crates/rules/src/lib.rs
+  h_aef26163127bf7 8,26,110,171-178,189-196,214,231-232,559-589
+crates/rules/src/rules/max_animation_duration.rs
+  h_aef26163127bf7 1-1194
+crates/rules/src/rules/min_hit_area.rs
+  h_aef26163127bf7 1-930
+crates/rules/src/rules/min_input_font_size.rs
+  h_aef26163127bf7 1-492
+crates/rules/src/rules/mod.rs
+  h_aef26163127bf7 3,5-6,8,14,17-18,20
+crates/rules/src/rules/no_native_scrollbar.rs
+  h_aef26163127bf7 1-396
+crates/rules/src/rules/prefer_transition.rs
+  h_aef26163127bf7 1-1041
+crates/rules/src/rules/require_concentric_radius.rs
+  h_aef26163127bf7 1-864
+crates/rules/src/rules/require_dropdown_scroll_padding.rs
+  h_aef26163127bf7 1-1262
+crates/rules/src/rules/require_origin_aware_scale.rs
+  h_aef26163127bf7 1-725
+site/src/pages/next.md
+  h_aef26163127bf7 57-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "853655de312965449e8a9210d0f0f0447ed114ce",
+  "prompts": {},
+  "humans": {
+    "h_aef26163127bf7": {
+      "author": "Nick <nick@Nicks-Mac-Mini.local>"
+    }
+  }
+}
