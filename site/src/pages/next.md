@@ -24,7 +24,7 @@ The Rust workspace lives under `crates/`:
 | `systomic-config` | `crates/config` | JSONC config loader (`systomic.json` / `systomic.jsonc`), `extends` resolution (presets, relative paths, npm packages via `oxc_resolver`), `...defaults` expansion, `overrides`, rule registry, and JSON Schema generator. |
 | `systomic-project` | `crates/project` | `.gitignore`-aware file discovery (`ignore`), `oxc_parser`, `oxc_resolver` with automatic `tsconfig.json` discovery, `raffia` CSS/SCSS parsing, and `<style>` extraction for `.astro` / `.vue` / `.svelte`. |
 | `systomic-rules` | `crates/rules` | Rule execution engine, Tailwind class parser, inline suppression directives (`systomic-disable-next-line`), multi-pass conflict-free autofixer, and parallel project runner. |
-| `systomic-cli` | `crates/cli` | `systomic` CLI (`check`, `--fix`, `--format pretty\|json\|github`, `rules`, `schema`, `init`, `migrate`). |
+| `systomic-cli` | `crates/cli` | `systomic` CLI (`check`, `--fix`, `--format pretty\|json\|github`, `rules`, `schema`, `init`, `migrate`, `hook`). |
 
 ## Consistent v1 rule naming
 
@@ -71,6 +71,21 @@ Every implemented rule is verified directly against the existing `examples/src/r
 | `require-tabular-nums` | `tabular-nums` | 3 | ✓ | | ✓ | **Implemented** |
 | `component-icons` | `component-icons` | 3 | ✓ | | | **Implemented** |
 | `component-overrides` | `component-overrides` | 3 | ✓ | | | **Implemented** |
+
+## Agent hooks (Claude Code, Codex CLI, Antigravity)
+
+Instead of competing with TypeScript LSPs over `.ts`/`.tsx` extensions, `systomic hook` integrates directly with coding-agent lifecycle hooks (`PostToolUse` + `Stop`). `PostToolUse` silently tracks the files edited in the session, and `Stop` checks only those files before the agent finishes — blocking/continuing on errors with a loop guard (`--max-retries 2`) and failing open in repos without `systomic.json`.
+
+```sh
+# Install into the current project (.claude/settings.json, .codex/hooks.json, .agents/hooks.json)
+npx systomic hook install
+
+# Or install once globally for your machine (auto-skips repos without systomic.json)
+systomic hook install --global
+
+# Clean removal (preserves all other user hooks and settings)
+npx systomic hook uninstall
+```
 
 ## Installing & migrating from v0.x
 

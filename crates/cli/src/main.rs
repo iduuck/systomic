@@ -1,4 +1,5 @@
 mod check_stdin;
+mod hook;
 mod migrate;
 
 use std::fs;
@@ -8,6 +9,7 @@ use std::time::Instant;
 
 use check_stdin::run_check_stdin;
 use clap::{Parser, Subcommand, ValueEnum};
+use hook::{HookArgs, run_hook};
 use migrate::{MigrateArgs, run_migrate};
 use systomic_config::{
     RuleStatus, Severity, all_rules, generate_schema, load_config,
@@ -88,6 +90,8 @@ enum Commands {
         #[arg(long)]
         comments: bool,
     },
+    /// Agent lifecycle hook handler & installer for Claude Code, Codex CLI, and Antigravity.
+    Hook(HookArgs),
     /// Internal batch lint mode reading JSON test cases from stdin.
     #[command(hide = true)]
     CheckStdin,
@@ -134,6 +138,7 @@ fn main() -> ExitCode {
             clean_oxlint,
             comments,
         }),
+        Some(Commands::Hook(hook_args)) => run_hook(hook_args, cli.config.as_deref()),
         Some(Commands::CheckStdin) => run_check_stdin(),
         Some(Commands::Check { paths }) => {
             run_check(&paths, cli.config.as_deref(), cli.fix, cli.format)
