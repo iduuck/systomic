@@ -1,0 +1,62 @@
+Cargo.lock
+  h_aef26163127bf7 1296,1300
+crates/config/src/registry.rs
+  h_aef26163127bf7 94,134,160,173,186,213,226,265,357,397,410
+crates/rules/Cargo.toml
+  h_aef26163127bf7 11,15
+crates/rules/src/classes.rs
+  h_aef26163127bf7 1-12,28-73,172-437,456-471
+crates/rules/src/helpers/colors.rs
+  h_aef26163127bf7 1-257
+crates/rules/src/helpers/css_walk.rs
+  h_aef26163127bf7 1-242
+crates/rules/src/helpers/jsx.rs
+  h_aef26163127bf7 1-260
+crates/rules/src/helpers/mod.rs
+  h_aef26163127bf7 1-5
+crates/rules/src/helpers/styles.rs
+  h_aef26163127bf7 1-343
+crates/rules/src/helpers/units.rs
+  h_aef26163127bf7 1-93
+crates/rules/src/lib.rs
+  h_aef26163127bf7 3,12,31,35,45,80-147,165-173,175-187,197-207,211-221,316-326,331,340,345,352,365,368,376,383-467
+crates/rules/src/rules/interactive_cursor.rs
+  h_aef26163127bf7 1-404
+crates/rules/src/rules/letter_spacing.rs
+  h_aef26163127bf7 1-861
+crates/rules/src/rules/max_blur.rs
+  h_aef26163127bf7 1-483
+crates/rules/src/rules/mod.rs
+  h_aef26163127bf7 1-5,7-12
+crates/rules/src/rules/no_hardcoded_values.rs
+  h_aef26163127bf7 1-525
+crates/rules/src/rules/prefer_dvh.rs
+  h_aef26163127bf7 1-338
+crates/rules/src/rules/prefer_semantic_colors.rs
+  h_aef26163127bf7 1-595
+crates/rules/src/rules/prefer_temporal.rs
+  h_aef26163127bf7 1-333
+crates/rules/src/rules/prefer_temporal_over_libraries.rs
+  h_aef26163127bf7 1-177
+crates/rules/src/rules/require_animated_icon_swap.rs
+  h_aef26163127bf7 1-301
+crates/rules/src/rules/require_animated_text_swap.rs
+  h_aef26163127bf7 1-249
+crates/rules/src/rules/require_interactive_select_none.rs
+  h_aef26163127bf7 1-328
+crates/rules/tests/examples_parity.rs
+  h_aef26163127bf7 5-6,51-58,85-89
+site/src/pages/next.md
+  h_aef26163127bf7 46-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3784f304c364d70f1ad8a1261b08dc8b2f87e014",
+  "prompts": {},
+  "humans": {
+    "h_aef26163127bf7": {
+      "author": "Nick <nick@Nicks-Mac-Mini.local>"
+    }
+  }
+}
