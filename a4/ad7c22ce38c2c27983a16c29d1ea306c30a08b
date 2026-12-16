@@ -1,0 +1,18 @@
+crates/cli/src/hook.rs
+  h_aef26163127bf7 1-1263
+crates/cli/src/main.rs
+  h_aef26163127bf7 2,12,93-94,141
+site/src/pages/next.md
+  h_aef26163127bf7 27,75-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a4ad7c22ce38c2c27983a16c29d1ea306c30a08b",
+  "prompts": {},
+  "humans": {
+    "h_aef26163127bf7": {
+      "author": "Nick <nick@Nicks-Mac-Mini.local>"
+    }
+  }
+}
