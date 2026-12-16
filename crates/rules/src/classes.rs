@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
@@ -10,40 +11,40 @@ use regex::Regex;
 
 use crate::diagnostic::TextEdit;
 
-/// A single Tailwind / CSS utility class token parsed from a class string.
+/// A single Tailwind / CSS utility class token parsed from a class string (zero-copy slices).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ClassToken {
+pub struct ClassToken<'a> {
     /// Full class text as written (e.g. `md:hover:-mt-2!`).
-    pub raw: String,
+    pub raw: &'a str,
     /// UTF-8 byte offset of `raw` inside the enclosing class string.
     pub offset: usize,
-    /// Variant segments (e.g. `["md", "hover"]`).
-    pub variants: Vec<String>,
+    /// Variant segments (e.g. `["md", "hover"]`). Empty `Vec` allocates nothing for plain classes.
+    pub variants: Vec<&'a str>,
     /// Utility name without variants, `!`, and leading `-`.
-    pub utility: String,
+    pub utility: &'a str,
     pub important: bool,
     pub negative: bool,
 }
 
 /// A string literal or template chunk containing zero or more classes.
 #[derive(Debug, Clone)]
-pub struct ClassLiteral {
-    pub value: String,
+pub struct ClassLiteral<'a> {
+    pub value: Cow<'a, str>,
     /// Byte offset of `value[0]` in the source file, or `None` if escapes prevent safe rewriting.
     pub value_start: Option<usize>,
     pub span_start: usize,
     pub span_end: usize,
 }
 
-impl ClassLiteral {
-    pub fn token_span(&self, token: &ClassToken) -> (usize, usize) {
+impl<'a> ClassLiteral<'a> {
+    pub fn token_span(&self, token: &ClassToken<'_>) -> (usize, usize) {
         match self.value_start {
             Some(vs) => (vs + token.offset, vs + token.offset + token.raw.len()),
             None => (self.span_start, self.span_end),
         }
     }
 
-    pub fn replace_token_fix(&self, token: &ClassToken, replacement: String) -> Option<TextEdit> {
+    pub fn replace_token_fix(&self, token: &ClassToken<'_>, replacement: String) -> Option<TextEdit> {
         let vs = self.value_start?;
         let start = vs + token.offset;
         Some(TextEdit {
@@ -53,7 +54,7 @@ impl ClassLiteral {
         })
     }
 
-    pub fn remove_token_fix(&self, token: &ClassToken) -> Option<TextEdit> {
+    pub fn remove_token_fix(&self, token: &ClassToken<'_>) -> Option<TextEdit> {
         let vs = self.value_start?;
         let mut start = token.offset;
         let mut end = token.offset + token.raw.len();
@@ -71,8 +72,8 @@ impl ClassLiteral {
     }
 }
 
-/// Split a whitespace-separated class string into parsed tokens with byte offsets.
-pub fn split_classes(value: &str) -> Vec<ClassToken> {
+/// Split a whitespace-separated class string into zero-copy parsed tokens with byte offsets.
+pub fn split_classes(value: &str) -> Vec<ClassToken<'_>> {
     let bytes = value.as_bytes();
     let len = bytes.len();
     let mut i = 0usize;
@@ -95,9 +96,8 @@ pub fn split_classes(value: &str) -> Vec<ClassToken> {
     tokens
 }
 
-/// Parse one Tailwind class into variants, utility, `!important`, and `-negative`.
-/// Colons inside `[...]` or `(...)` do not split variants.
-pub fn parse_class(raw: &str, offset: usize) -> ClassToken {
+/// Parse one Tailwind class into variants, utility, `!important`, and `-negative` without allocating Strings.
+pub fn parse_class(raw: &str, offset: usize) -> ClassToken<'_> {
     let mut variants = Vec::new();
     let utility_slice = if !raw.contains(':') {
         raw
@@ -109,7 +109,7 @@ pub fn parse_class(raw: &str, offset: usize) -> ClassToken {
                 b'[' | b'(' => depth += 1,
                 b']' | b')' => depth = depth.saturating_sub(1),
                 b':' if depth == 0 => {
-                    variants.push(raw[seg_start..idx].to_string());
+                    variants.push(&raw[seg_start..idx]);
                     seg_start = idx + 1;
                 }
                 _ => {}
@@ -135,62 +135,109 @@ pub fn parse_class(raw: &str, offset: usize) -> ClassToken {
     }
 
     ClassToken {
-        raw: raw.to_string(),
+        raw,
         offset,
         variants,
-        utility: utility.to_string(),
+        utility,
         important,
         negative,
     }
 }
 
-/// Format a `ClassToken` back into its class string representation.
-pub fn format_class(token: &ClassToken) -> String {
-    let mut out = String::with_capacity(token.raw.len() + 8);
-    for v in &token.variants {
+/// Format a class back from its parts.
+pub fn format_class_parts(
+    variants: &[&str],
+    utility: &str,
+    important: bool,
+    trailing_important: bool,
+    negative: bool,
+) -> String {
+    let mut out = String::with_capacity(utility.len() + variants.len() * 8 + 4);
+    for v in variants {
         out.push_str(v);
         out.push(':');
     }
-    if token.important && token.raw.ends_with('!') {
-        if token.negative {
+    if important && trailing_important {
+        if negative {
             out.push('-');
         }
-        out.push_str(&token.utility);
+        out.push_str(utility);
         out.push('!');
     } else {
-        if token.important {
+        if important {
             out.push('!');
         }
-        if token.negative {
+        if negative {
             out.push('-');
         }
-        out.push_str(&token.utility);
+        out.push_str(utility);
     }
     out
 }
 
+/// Format a `ClassToken` with a new utility name (and optional negative override).
+pub fn format_class_with_utility(token: &ClassToken<'_>, utility: &str, negative: bool) -> String {
+    format_class_parts(
+        &token.variants,
+        utility,
+        token.important,
+        token.raw.ends_with('!'),
+        negative,
+    )
+}
+
+/// Format a `ClassToken` with replaced variants.
+pub fn format_class_with_variants(token: &ClassToken<'_>, variants: &[String]) -> String {
+    let refs: Vec<&str> = variants.iter().map(String::as_str).collect();
+    format_class_parts(
+        &refs,
+        token.utility,
+        token.important,
+        token.raw.ends_with('!'),
+        token.negative,
+    )
+}
+
 /// `p-[12px]` -> `(Some("p"), "12px")`; arbitrary property `[height:12px]` -> `(None, "12px")`.
-pub fn arbitrary_value(utility: &str) -> Option<(Option<String>, String)> {
+pub fn arbitrary_value(utility: &str) -> Option<(Option<&str>, Cow<'_, str>)> {
+    if !utility.contains('[') {
+        return None;
+    }
     static PROP_RE: OnceLock<Regex> = OnceLock::new();
     static VAL_RE: OnceLock<Regex> = OnceLock::new();
 
-    if let Some(caps) = PROP_RE
-        .get_or_init(|| Regex::new(r"^\[([a-z-]+):(.+)\]$").unwrap())
-        .captures(utility)
-    {
-        return Some((None, caps[2].replace('_', " ")));
+    if utility.starts_with('[') {
+        if let Some(caps) = PROP_RE
+            .get_or_init(|| Regex::new(r"^\[([a-z-]+):(.+)\]$").unwrap())
+            .captures(utility)
+        {
+            let raw = caps.get(2)?.as_str();
+            let val = if raw.contains('_') {
+                Cow::Owned(raw.replace('_', " "))
+            } else {
+                Cow::Borrowed(raw)
+            };
+            return Some((None, val));
+        }
+        return None;
     }
     if let Some(caps) = VAL_RE
         .get_or_init(|| Regex::new(r"^([a-z][a-z0-9-]*?)-\[(.+)\]$").unwrap())
         .captures(utility)
     {
-        let raw_val = &caps[2];
+        let prefix = caps.get(1)?.as_str();
+        let raw_val = caps.get(2)?.as_str();
         let stripped = raw_val
             .strip_prefix("length:")
             .or_else(|| raw_val.strip_prefix("color:"))
             .or_else(|| raw_val.strip_prefix("size:"))
             .unwrap_or(raw_val);
-        return Some((Some(caps[1].to_string()), stripped.replace('_', " ")));
+        let val = if stripped.contains('_') {
+            Cow::Owned(stripped.replace('_', " "))
+        } else {
+            Cow::Borrowed(stripped)
+        };
+        return Some((Some(prefix), val));
     }
     None
 }
@@ -232,41 +279,44 @@ impl<'a, 'b> LocalConsts<'a, 'b> {
     }
 }
 
-pub fn literal_from_string(source: &str, lit: &StringLiteral<'_>) -> ClassLiteral {
+pub fn literal_from_string<'a>(source: &'a str, lit: &StringLiteral<'a>) -> ClassLiteral<'a> {
     let start = lit.span.start as usize;
     let end = lit.span.end as usize;
     let val = lit.value.as_str();
-    let value_start = if end >= start + 2 && source.get(start + 1..end - 1) == Some(val) {
-        Some(start + 1)
+    let (value, value_start) = if end >= start + 2 && source.get(start + 1..end - 1) == Some(val) {
+        (Cow::Borrowed(&source[start + 1..end - 1]), Some(start + 1))
     } else {
-        None
+        (Cow::Owned(val.to_string()), None)
     };
     ClassLiteral {
-        value: val.to_string(),
+        value,
         value_start,
         span_start: start,
         span_end: end,
     }
 }
 
-pub fn literal_from_template(source: &str, el: &TemplateElement<'_>) -> ClassLiteral {
+pub fn literal_from_template<'a>(source: &'a str, el: &TemplateElement<'a>) -> ClassLiteral<'a> {
     let start = el.span.start as usize;
     let end = el.span.end as usize;
     let raw = el.value.raw.as_str();
     let cooked = el.value.cooked.as_ref().map(|c| c.as_str()).unwrap_or(raw);
-    let value_start = if cooked == raw {
+    let (value, value_start) = if cooked == raw {
         if end.saturating_sub(start) == raw.len() && source.get(start..end) == Some(raw) {
-            Some(start)
+            (Cow::Borrowed(&source[start..end]), Some(start))
         } else if source.get(start + 1..start + 1 + raw.len()) == Some(raw) {
-            Some(start + 1)
+            (
+                Cow::Borrowed(&source[start + 1..start + 1 + raw.len()]),
+                Some(start + 1),
+            )
         } else {
-            None
+            (Cow::Owned(cooked.to_string()), None)
         }
     } else {
-        None
+        (Cow::Owned(cooked.to_string()), None)
     };
     ClassLiteral {
-        value: cooked.to_string(),
+        value,
         value_start,
         span_start: start,
         span_end: end,
@@ -283,11 +333,11 @@ pub fn is_class_helper_call(call: &CallExpression<'_>, class_helpers: &[String])
 }
 
 pub fn collect_from_jsx_attribute<'a, 'b>(
-    source: &str,
+    source: &'a str,
     attr: &JSXAttribute<'a>,
     class_helpers: &[String],
     consts: Option<&LocalConsts<'a, 'b>>,
-    out: &mut Vec<ClassLiteral>,
+    out: &mut Vec<ClassLiteral<'a>>,
 ) {
     let Some(val) = &attr.value else { return };
     match val {
@@ -303,13 +353,13 @@ pub fn collect_from_jsx_attribute<'a, 'b>(
 }
 
 pub fn collect_from_expr<'a, 'b>(
-    source: &str,
+    source: &'a str,
     expr: &Expression<'a>,
     class_helpers: &[String],
     consts: Option<&LocalConsts<'a, 'b>>,
     depth: u8,
     seen: &mut HashSet<usize>,
-    out: &mut Vec<ClassLiteral>,
+    out: &mut Vec<ClassLiteral<'a>>,
 ) {
     if depth > 6 {
         return;
@@ -391,13 +441,13 @@ pub fn collect_from_expr<'a, 'b>(
 }
 
 pub fn collect_from_object<'a, 'b>(
-    source: &str,
+    source: &'a str,
     obj: &ObjectExpression<'a>,
     class_helpers: &[String],
     consts: Option<&LocalConsts<'a, 'b>>,
     depth: u8,
     seen: &mut HashSet<usize>,
-    out: &mut Vec<ClassLiteral>,
+    out: &mut Vec<ClassLiteral<'a>>,
 ) {
     for prop in &obj.properties {
         match prop {
@@ -415,13 +465,13 @@ pub fn collect_from_object<'a, 'b>(
 }
 
 pub fn collect_from_arg<'a, 'b>(
-    source: &str,
+    source: &'a str,
     arg: &Argument<'a>,
     class_helpers: &[String],
     consts: Option<&LocalConsts<'a, 'b>>,
     depth: u8,
     seen: &mut HashSet<usize>,
-    out: &mut Vec<ClassLiteral>,
+    out: &mut Vec<ClassLiteral<'a>>,
 ) {
     match arg {
         Argument::SpreadElement(s) => {
@@ -451,22 +501,25 @@ mod tests {
         assert_eq!(tokens[3].utility, "mt-2");
         assert!(tokens[3].negative);
         assert!(tokens[3].important);
-        assert_eq!(format_class(&tokens[3]), "peer-focus/item:-mt-2!");
+        assert_eq!(
+            format_class_with_utility(&tokens[3], tokens[3].utility, tokens[3].negative),
+            "peer-focus/item:-mt-2!"
+        );
     }
 
     #[test]
     fn parses_arbitrary_values() {
         assert_eq!(
             arbitrary_value("p-[12px]"),
-            Some((Some("p".to_string()), "12px".to_string()))
+            Some((Some("p"), Cow::Borrowed("12px")))
         );
         assert_eq!(
             arbitrary_value("text-[length:14px]"),
-            Some((Some("text".to_string()), "14px".to_string()))
+            Some((Some("text"), Cow::Borrowed("14px")))
         );
         assert_eq!(
             arbitrary_value("[backdrop-filter:blur(40px)_saturate(1.8)]"),
-            Some((None, "blur(40px) saturate(1.8)".to_string()))
+            Some((None, Cow::Owned("blur(40px) saturate(1.8)".to_string())))
         );
     }
 }

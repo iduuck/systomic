@@ -11,11 +11,10 @@ use regex::Regex;
 use serde::Deserialize;
 
 use crate::classes::{
-    ClassLiteral, ClassToken, collect_from_arg, collect_from_jsx_attribute, format_class,
+    ClassLiteral, collect_from_arg, collect_from_jsx_attribute, format_class_with_utility,
     is_class_helper_call, split_classes,
 };
 use crate::diagnostic::{Diagnostic, TextEdit};
-use crate::helpers::css_walk::collect_css_rules;
 use crate::helpers::jsx::file_matches_ignore;
 use crate::helpers::styles::{property_key, static_style_value};
 use crate::helpers::units::css_length_to_px;
@@ -32,6 +31,16 @@ const TAILWIND_BLURS: &[(&str, f64)] = &[
     ("2xl", 40.0),
     ("3xl", 64.0),
 ];
+
+fn default_blur_scale() -> &'static HashMap<String, f64> {
+    static SCALE: OnceLock<HashMap<String, f64>> = OnceLock::new();
+    SCALE.get_or_init(|| {
+        TAILWIND_BLURS
+            .iter()
+            .map(|&(k, v)| (k.to_string(), v))
+            .collect()
+    })
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum BlurKind {
@@ -68,9 +77,7 @@ struct RawOptions {
 struct Options {
     filter_limit: f64,
     backdrop_limit: f64,
-    scale: HashMap<String, f64>,
-    class_attributes: Vec<String>,
-    class_helpers: Vec<String>,
+    custom_scale: Option<HashMap<String, f64>>,
 }
 
 impl Options {
@@ -81,21 +88,22 @@ impl Options {
         }
     }
 
-    fn from_raw(raw: RawOptions, default_attrs: &[String], default_helpers: &[String]) -> Self {
-        let mut scale: HashMap<String, f64> = TAILWIND_BLURS
-            .iter()
-            .map(|&(k, v)| (k.to_string(), v))
-            .collect();
-        if let Some(custom) = raw.blurs {
-            scale.extend(custom);
-        }
-        let limits = raw.limits.unwrap_or_default();
+    fn scale(&self) -> &HashMap<String, f64> {
+        self.custom_scale.as_ref().unwrap_or_else(|| default_blur_scale())
+    }
+
+    fn from_raw(raw: &RawOptions) -> Self {
+        let custom_scale = raw.blurs.as_ref().map(|custom| {
+            let mut scale = default_blur_scale().clone();
+            scale.extend(custom.iter().map(|(k, v)| (k.clone(), *v)));
+            scale
+        });
+        let filter_limit = raw.limits.as_ref().and_then(|l| l.filter).unwrap_or(20.0);
+        let backdrop_limit = raw.limits.as_ref().and_then(|l| l.backdrop).unwrap_or(20.0);
         Self {
-            filter_limit: limits.filter.unwrap_or(20.0),
-            backdrop_limit: limits.backdrop.unwrap_or(20.0),
-            scale,
-            class_attributes: raw.attributes.unwrap_or_else(|| default_attrs.to_vec()),
-            class_helpers: raw.callees.unwrap_or_else(|| default_helpers.to_vec()),
+            filter_limit,
+            backdrop_limit,
+            custom_scale,
         }
     }
 }
@@ -157,6 +165,9 @@ fn largest_step_within(limit: f64, scale: &HashMap<String, f64>) -> Option<Strin
 }
 
 fn blurs_in_value(value: &str) -> Vec<(String, f64, usize, usize)> {
+    if !value.contains("blur(") && !value.contains("BLUR(") {
+        return Vec::new();
+    }
     static RE: OnceLock<Regex> = OnceLock::new();
     let re = RE.get_or_init(|| Regex::new(r"(?i)blur\(\s*([^)]*?)\s*\)").unwrap());
     let mut out = Vec::new();
@@ -173,27 +184,43 @@ pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
     if !ctx.source.contains("blur") {
         return;
     }
-    let raw: RawOptions = serde_json::from_value(ctx.options.clone()).unwrap_or_default();
+    let raw: RawOptions = if ctx.has_custom_options() {
+        serde_json::from_value(ctx.options.clone()).unwrap_or_default()
+    } else {
+        RawOptions::default()
+    };
     if file_matches_ignore(ctx.rel_path, raw.ignore.as_deref()) {
         return;
     }
-    let options = Options::from_raw(raw, &ctx.styling.class_attributes, &ctx.styling.class_helpers);
+    let styling = ctx.styling;
+    let class_attrs: &[String] = raw
+        .attributes
+        .as_deref()
+        .unwrap_or(&styling.class_attributes);
+    let class_helpers: &[String] = raw.callees.as_deref().unwrap_or(&styling.class_helpers);
+    let options = Options::from_raw(&raw);
+    let program = ctx.program;
 
     let mut visitor = JsVisitor {
         ctx,
         options,
+        class_attrs,
+        class_helpers,
         seen_literals: HashSet::new(),
     };
-    visitor.visit_program(visitor.ctx.program);
+    visitor.visit_program(program);
 }
 
 struct JsVisitor<'a, 'b, 'c> {
     ctx: &'c mut JsRuleContext<'a, 'b>,
     options: Options,
+    class_attrs: &'c [String],
+    class_helpers: &'c [String],
     seen_literals: HashSet<(usize, usize)>,
 }
 
 impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
+
     fn report(
         &mut self,
         found: &str,
@@ -204,7 +231,7 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
         fix: Option<TextEdit>,
     ) {
         let limit = self.options.limit(kind);
-        let lc = self.ctx.line_index.line_col(self.ctx.source, start);
+        let lc = self.ctx.line_col(start);
         self.ctx.diagnostics.push(Diagnostic {
             rule: RULE_NAME.to_string(),
             severity: self.ctx.severity,
@@ -223,7 +250,7 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
         });
     }
 
-    fn check_literals(&mut self, literals: Vec<ClassLiteral>) {
+    fn check_literals(&mut self, literals: Vec<ClassLiteral<'a>>) {
         static ARB_PROP: OnceLock<Regex> = OnceLock::new();
         let arb_re = ARB_PROP.get_or_init(|| Regex::new(r"^\[([a-z-]+):(.+)\]$").unwrap());
 
@@ -239,35 +266,34 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
             }
             for token in split_classes(&literal.value) {
                 if let Some((kind, Some(px), prefix)) =
-                    blur_class(&token.utility, &self.options.scale)
+                    blur_class(token.utility, self.options.scale())
                 {
                     let limit = self.options.limit(kind);
                     if px <= limit {
                         continue;
                     }
-                    let step = largest_step_within(limit, &self.options.scale);
+                    let step = largest_step_within(limit, self.options.scale());
                     let util = match step {
                         Some(s) => format!("{prefix}-{s}"),
                         None => format!("{prefix}-[{}]", format_px(limit)),
                     };
-                    let replacement = format_class(&ClassToken {
-                        utility: util,
-                        ..token.clone()
-                    });
+                    let replacement = format_class_with_utility(&token, &util, token.negative);
                     let (start, end) = literal.token_span(&token);
                     let fix = literal.replace_token_fix(&token, replacement);
-                    self.report(&token.raw, px, kind, start, end, fix);
+                    self.report(token.raw, px, kind, start, end, fix);
                     continue;
                 }
-                if let Some(caps) = arb_re.captures(&token.utility) {
-                    let Some(kind) = blur_kind_of_property(&caps[1]) else {
-                        continue;
-                    };
-                    let val = caps[2].replace('_', " ");
-                    for (_, px, _, _) in blurs_in_value(&val) {
-                        if px > self.options.limit(kind) {
-                            let (start, end) = literal.token_span(&token);
-                            self.report(&token.raw, px, kind, start, end, None);
+                if token.utility.starts_with('[') {
+                    if let Some(caps) = arb_re.captures(token.utility) {
+                        let Some(kind) = blur_kind_of_property(&caps[1]) else {
+                            continue;
+                        };
+                        let val = caps[2].replace('_', " ");
+                        for (_, px, _, _) in blurs_in_value(&val) {
+                            if px > self.options.limit(kind) {
+                                let (start, end) = literal.token_span(&token);
+                                self.report(token.raw, px, kind, start, end, None);
+                            }
                         }
                     }
                 }
@@ -339,12 +365,12 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
             let JSXAttributeName::Identifier(id) = &attr.name else {
                 continue;
             };
-            if self.options.class_attributes.iter().any(|a| a == id.name.as_str()) {
+            if self.class_attrs.iter().any(|a| a == id.name.as_str()) {
                 let mut lits = Vec::new();
                 collect_from_jsx_attribute(
                     self.ctx.source,
                     attr,
-                    &self.options.class_helpers,
+                    self.class_helpers,
                     None,
                     &mut lits,
                 );
@@ -355,14 +381,14 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
     }
 
     fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
-        if is_class_helper_call(call, &self.options.class_helpers) {
+        if is_class_helper_call(call, self.class_helpers) {
             let mut lits = Vec::new();
             let mut seen = HashSet::new();
             for arg in &call.arguments {
                 collect_from_arg(
                     self.ctx.source,
                     arg,
-                    &self.options.class_helpers,
+                    self.class_helpers,
                     None,
                     0,
                     &mut seen,
@@ -388,14 +414,17 @@ pub fn check_css(ctx: &mut CssRuleContext<'_, '_>) {
     if !ctx.block_source.contains("blur") {
         return;
     }
-    let raw: RawOptions = serde_json::from_value(ctx.options.clone()).unwrap_or_default();
+    let raw: RawOptions = if ctx.has_custom_options() {
+        serde_json::from_value(ctx.options.clone()).unwrap_or_default()
+    } else {
+        RawOptions::default()
+    };
     if file_matches_ignore(ctx.rel_path, raw.ignore.as_deref()) {
         return;
     }
-    let options = Options::from_raw(raw, &ctx.styling.class_attributes, &ctx.styling.class_helpers);
-    let rules = collect_css_rules(ctx.stylesheet, ctx.block_source, ctx.block_offset);
+    let options = Options::from_raw(&raw);
 
-    for rule in rules {
+    for rule in ctx.css_rules {
         for decl in &rule.decls {
             let Some(kind) = blur_kind_of_property(decl.prop) else {
                 continue;
@@ -407,7 +436,7 @@ pub fn check_css(ctx: &mut CssRuleContext<'_, '_>) {
                 }
                 let start = decl.value_start + rel_start;
                 let end = decl.value_start + rel_end;
-                let lc = ctx.line_index.line_col(ctx.host_source, start);
+                let lc = ctx.line_col(start);
                 ctx.diagnostics.push(Diagnostic {
                     rule: RULE_NAME.to_string(),
                     severity: ctx.severity,
@@ -437,25 +466,23 @@ pub fn check_css(ctx: &mut CssRuleContext<'_, '_>) {
                 continue;
             }
             for token in split_classes(apply.params) {
-                let Some((kind, Some(px), prefix)) = blur_class(&token.utility, &options.scale) else {
+                let Some((kind, Some(px), prefix)) = blur_class(token.utility, options.scale())
+                else {
                     continue;
                 };
                 let limit = options.limit(kind);
                 if px <= limit {
                     continue;
                 }
-                let step = largest_step_within(limit, &options.scale);
+                let step = largest_step_within(limit, options.scale());
                 let util = match step {
                     Some(s) => format!("{prefix}-{s}"),
                     None => format!("{prefix}-[{}]", format_px(limit)),
                 };
-                let replacement = format_class(&ClassToken {
-                    utility: util,
-                    ..token.clone()
-                });
+                let replacement = format_class_with_utility(&token, &util, token.negative);
                 let start = apply.params_start + token.offset;
                 let end = start + token.raw.len();
-                let lc = ctx.line_index.line_col(ctx.host_source, start);
+                let lc = ctx.line_col(start);
                 ctx.diagnostics.push(Diagnostic {
                     rule: RULE_NAME.to_string(),
                     severity: ctx.severity,

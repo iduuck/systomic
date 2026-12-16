@@ -4,6 +4,7 @@ pub mod helpers;
 pub mod rules;
 pub mod suppressions;
 
+use std::cell::OnceCell;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -16,27 +17,83 @@ use serde::Serialize;
 use serde_json::Value;
 use systomic_config::{ResolvedConfig, Severity, StylingConfig};
 use systomic_project::{
-    CssSyntax, FileKind, LineIndex, ProjectFile, discover_files, extract_embedded_styles,
+    CssSyntax, FileKind, LineCol, LineIndex, ProjectFile, discover_files, extract_embedded_styles,
     parse_css, parse_js, source_type_for_path,
 };
+
+use crate::classes::LocalConsts;
+use crate::helpers::css_walk::{CssRuleInfo, collect_css_rules};
+use crate::helpers::styles::StyleResolver;
 
 pub use diagnostic::{Diagnostic, TextEdit, apply_edits};
 pub use suppressions::Suppressions;
 
 const MAX_FIX_PASSES: usize = 10;
 
+/// Shared per-file lazy caches for JS/TS/JSX rules so heavy analyses run at most once per file.
+pub struct JsFileCache<'a> {
+    line_index: OnceCell<LineIndex>,
+    semantic: OnceCell<Semantic<'a>>,
+    styles: OnceCell<StyleResolver<'a, 'a>>,
+    consts: OnceCell<LocalConsts<'a, 'a>>,
+}
+
+impl<'a> JsFileCache<'a> {
+    fn new() -> Self {
+        Self {
+            line_index: OnceCell::new(),
+            semantic: OnceCell::new(),
+            styles: OnceCell::new(),
+            consts: OnceCell::new(),
+        }
+    }
+}
+
 /// Shared context passed to JS/TS/JSX rules for a single file.
 pub struct JsRuleContext<'a, 'b> {
     pub file: &'b Path,
     pub rel_path: &'b Path,
     pub source: &'a str,
-    pub line_index: &'b LineIndex,
-    pub program: &'b Program<'a>,
-    pub semantic: &'b Semantic<'a>,
+    pub program: &'a Program<'a>,
+    cache: &'a JsFileCache<'a>,
     pub severity: Severity,
     pub options: &'b Value,
     pub styling: &'b StylingConfig,
     pub diagnostics: &'b mut Vec<Diagnostic>,
+}
+
+impl<'a, 'b> JsRuleContext<'a, 'b> {
+    #[inline]
+    pub fn has_custom_options(&self) -> bool {
+        self.options.as_object().is_some_and(|m| !m.is_empty())
+    }
+
+    #[inline]
+    pub fn line_col(&self, byte_offset: usize) -> LineCol {
+        let idx = self.cache.line_index.get_or_init(|| LineIndex::new(self.source));
+        idx.line_col(self.source, byte_offset)
+    }
+
+    #[inline]
+    pub fn semantic(&self) -> &'a Semantic<'a> {
+        self.cache
+            .semantic
+            .get_or_init(|| SemanticBuilder::new().build(self.program).semantic)
+    }
+
+    #[inline]
+    pub fn styles(&self) -> &'a StyleResolver<'a, 'a> {
+        self.cache
+            .styles
+            .get_or_init(|| StyleResolver::new(self.program))
+    }
+
+    #[inline]
+    pub fn consts(&self) -> &'a LocalConsts<'a, 'a> {
+        self.cache
+            .consts
+            .get_or_init(|| LocalConsts::collect(self.program))
+    }
 }
 
 /// Shared context passed to CSS/SCSS/`<style>` rules for a single stylesheet block.
@@ -46,12 +103,28 @@ pub struct CssRuleContext<'a, 'b> {
     pub host_source: &'a str,
     pub block_source: &'a str,
     pub block_offset: usize,
-    pub line_index: &'b LineIndex,
+    line_index: &'b OnceCell<LineIndex>,
     pub stylesheet: &'b Stylesheet<'a>,
+    pub css_rules: &'b [CssRuleInfo<'a>],
     pub severity: Severity,
     pub options: &'b Value,
     pub styling: &'b StylingConfig,
     pub diagnostics: &'b mut Vec<Diagnostic>,
+}
+
+impl<'a, 'b> CssRuleContext<'a, 'b> {
+    #[inline]
+    pub fn has_custom_options(&self) -> bool {
+        self.options.as_object().is_some_and(|m| !m.is_empty())
+    }
+
+    #[inline]
+    pub fn line_col(&self, byte_offset: usize) -> LineCol {
+        let idx = self
+            .line_index
+            .get_or_init(|| LineIndex::new(self.host_source));
+        idx.line_col(self.host_source, byte_offset)
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -113,13 +186,14 @@ fn run_css_block(
     block_source: &str,
     block_offset: usize,
     syntax: CssSyntax,
-    line_index: &LineIndex,
+    line_index: &OnceCell<LineIndex>,
     config: &ResolvedConfig,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
     let Ok(sheet) = parse_css(block_source, syntax) else {
         return;
     };
+    let css_rules = collect_css_rules(&sheet, block_source, block_offset);
     let effective = config.rules_for_file(rel_path);
     for &(name, runner) in CSS_RULES {
         let Some(setting) = effective.get(name) else {
@@ -136,6 +210,7 @@ fn run_css_block(
             block_offset,
             line_index,
             stylesheet: &sheet,
+            css_rules: &css_rules,
             severity: setting.severity,
             options: &setting.options,
             styling: &config.styling,
@@ -153,8 +228,6 @@ pub fn lint_source(
     source: &str,
     config: &ResolvedConfig,
 ) -> Vec<Diagnostic> {
-    let line_index = LineIndex::new(source);
-    let suppressions = Suppressions::parse(source);
     let mut diagnostics = Vec::new();
 
     match kind {
@@ -162,7 +235,7 @@ pub fn lint_source(
             if let Some(source_type) = source_type_for_path(path) {
                 let allocator = Allocator::default();
                 let parsed = parse_js(&allocator, source, source_type);
-                let semantic = SemanticBuilder::new().build(&parsed.program).semantic;
+                let cache = JsFileCache::new();
                 let effective = config.rules_for_file(rel_path);
 
                 for &(name, runner) in JS_RULES {
@@ -176,9 +249,8 @@ pub fn lint_source(
                         file: path,
                         rel_path,
                         source,
-                        line_index: &line_index,
                         program: &parsed.program,
-                        semantic: &semantic,
+                        cache: &cache,
                         severity: setting.severity,
                         options: &setting.options,
                         styling: &config.styling,
@@ -194,6 +266,7 @@ pub fn lint_source(
             } else {
                 CssSyntax::Css
             };
+            let line_index = OnceCell::new();
             run_css_block(
                 path,
                 rel_path,
@@ -207,6 +280,7 @@ pub fn lint_source(
             );
         }
         FileKind::EmbeddedHtml => {
+            let line_index = OnceCell::new();
             for block in extract_embedded_styles(source) {
                 run_css_block(
                     path,
@@ -223,8 +297,11 @@ pub fn lint_source(
         }
     }
 
-    diagnostics.retain(|d| !suppressions.is_suppressed(d.line, &d.rule));
-    diagnostics.sort_by_key(|d| (d.line, d.column, d.start));
+    if !diagnostics.is_empty() {
+        let suppressions = Suppressions::parse(source);
+        diagnostics.retain(|d| !suppressions.is_suppressed(d.line, &d.rule));
+        diagnostics.sort_by_key(|d| (d.line, d.column, d.start));
+    }
     diagnostics
 }
 
@@ -383,7 +460,6 @@ mod tests {
 
     #[test]
     fn wave1_autofix_smoke_tests() {
-        // no-hardcoded-values scale autofix
         let cfg = single_rule_cfg("no-hardcoded-values", json!({}));
         let (rem, fixed) = lint_and_fix_source(
             Path::new("a.tsx"),
@@ -395,7 +471,6 @@ mod tests {
         assert!(rem.is_empty());
         assert_eq!(fixed.unwrap(), r#"<div className="p-3 rounded-lg text-sm" />"#);
 
-        // interactive-cursor pointer + default modes
         let ptr_cfg = single_rule_cfg("interactive-cursor", json!({}));
         let (rem, fixed) = lint_and_fix_source(
             Path::new("a.tsx"),
@@ -418,7 +493,6 @@ mod tests {
         assert!(rem.is_empty());
         assert_eq!(fixed.unwrap(), r#"<button className="px-3">Save</button>"#);
 
-        // letter-spacing CSS autofix
         let ls_cfg = single_rule_cfg("letter-spacing", json!({}));
         let (rem, fixed) = lint_and_fix_source(
             Path::new("a.css"),
@@ -430,7 +504,6 @@ mod tests {
         assert!(rem.is_empty());
         assert_eq!(fixed.unwrap(), ".title { letter-spacing: 0; }\n");
 
-        // max-blur CSS autofix
         let blur_cfg = single_rule_cfg("max-blur", json!({}));
         let (rem, fixed) = lint_and_fix_source(
             Path::new("a.css"),
@@ -442,7 +515,6 @@ mod tests {
         assert!(rem.is_empty());
         assert_eq!(fixed.unwrap(), ".glass { backdrop-filter: blur(20px); }\n");
 
-        // prefer-temporal polyfill import autofix + shadowing check
         let tmp_cfg = single_rule_cfg("prefer-temporal", json!({ "source": "temporal-polyfill" }));
         let (rem, fixed) = lint_and_fix_source(
             Path::new("a.ts"),

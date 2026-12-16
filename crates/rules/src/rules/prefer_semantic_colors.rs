@@ -17,7 +17,6 @@ use crate::diagnostic::Diagnostic;
 use crate::helpers::colors::{
     COLOR_ATTRIBUTES, Palette, color_regex, hardcodes_color, has_token_reference,
 };
-use crate::helpers::css_walk::collect_css_rules;
 use crate::helpers::jsx::{file_matches_ignore, glob_to_regex, jsx_name};
 use crate::helpers::styles::{StyleResolver, property_key, static_style_value, to_camel_case};
 use crate::{CssRuleContext, JsRuleContext};
@@ -67,35 +66,60 @@ fn member_path(expr: &Expression<'_>) -> Option<Vec<String>> {
 }
 
 pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
-    let raw: RawOptions = serde_json::from_value(ctx.options.clone()).unwrap_or_default();
+    let raw: RawOptions = if ctx.has_custom_options() {
+        serde_json::from_value(ctx.options.clone()).unwrap_or_default()
+    } else {
+        RawOptions::default()
+    };
     if file_matches_ignore(ctx.rel_path, raw.ignore.as_deref()) {
         return;
     }
 
-    let palette = Palette::new(raw.palette.as_deref(), raw.extend_tailwind.unwrap_or(true));
+    let styling = ctx.styling;
+    let class_attributes: &[String] = raw
+        .attributes
+        .as_deref()
+        .unwrap_or(&styling.class_attributes);
+    let class_helpers: &[String] = raw.callees.as_deref().unwrap_or(&styling.class_helpers);
+    let style_attributes: &[String] = raw
+        .style_attributes
+        .as_deref()
+        .unwrap_or(&styling.style_attributes);
+
+    // Pure non-JSX files can only trigger via StyleX/StyleSheet `create(` or class helper calls.
+    if !ctx.source.contains('<')
+        && !ctx.source.contains("create(")
+        && !class_helpers.iter().any(|h| ctx.source.contains(h.as_str()))
+    {
+        return;
+    }
+
+    let extend = raw.extend_tailwind.unwrap_or(true);
+    let custom_palette = if raw.palette.is_some() || !extend {
+        Some(Palette::new(raw.palette.as_deref(), extend))
+    } else {
+        None
+    };
+    let palette: &Palette = custom_palette
+        .as_ref()
+        .unwrap_or_else(|| Palette::default_tailwind());
     let check_hardcoded = raw.hardcoded.unwrap_or(false);
     let allow: Vec<Regex> = raw
         .allow
+        .as_deref()
         .unwrap_or_default()
         .iter()
         .map(|g| glob_to_regex(g))
         .collect();
     let ignore_elements: Vec<Regex> = raw
         .ignore_elements
+        .as_deref()
         .unwrap_or_default()
         .iter()
         .map(|g| glob_to_regex(g))
         .collect();
-    let class_attributes = raw
-        .attributes
-        .unwrap_or_else(|| ctx.styling.class_attributes.clone());
-    let class_helpers = raw
-        .callees
-        .unwrap_or_else(|| ctx.styling.class_helpers.clone());
-    let style_attributes = raw
-        .style_attributes
-        .unwrap_or_else(|| ctx.styling.style_attributes.clone());
-    let styles = StyleResolver::new(ctx.program);
+    let styles = ctx.styles();
+    let program = ctx.program;
 
     let mut visitor = JsVisitor {
         ctx,
@@ -110,32 +134,35 @@ pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
         ignored_depth: 0,
         seen_literals: HashSet::new(),
     };
-    visitor.visit_program(visitor.ctx.program);
+    visitor.visit_program(program);
 }
 
 struct JsVisitor<'a, 'b, 'c> {
     ctx: &'c mut JsRuleContext<'a, 'b>,
-    palette: Palette,
+    palette: &'c Palette,
     check_hardcoded: bool,
     allow: Vec<Regex>,
     ignore_elements: Vec<Regex>,
-    class_attributes: Vec<String>,
-    class_helpers: Vec<String>,
-    style_attributes: Vec<String>,
-    styles: StyleResolver<'a, 'b>,
+    class_attributes: &'c [String],
+    class_helpers: &'c [String],
+    style_attributes: &'c [String],
+    styles: &'a StyleResolver<'a, 'a>,
     ignored_depth: usize,
     seen_literals: HashSet<(usize, usize)>,
 }
 
 impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
     fn is_allowed(&self, candidates: &[&str]) -> bool {
+        if self.allow.is_empty() {
+            return false;
+        }
         candidates
             .iter()
             .any(|c| self.allow.iter().any(|r| r.is_match(c)))
     }
 
     fn report_palette(&mut self, found: &str, color: &str, start: usize, end: usize) {
-        let lc = self.ctx.line_index.line_col(self.ctx.source, start);
+        let lc = self.ctx.line_col(start);
         self.ctx.diagnostics.push(Diagnostic {
             rule: RULE_NAME.to_string(),
             severity: self.ctx.severity,
@@ -152,7 +179,7 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
     }
 
     fn report_hardcoded(&mut self, found: &str, start: usize, end: usize) {
-        let lc = self.ctx.line_index.line_col(self.ctx.source, start);
+        let lc = self.ctx.line_col(start);
         self.ctx.diagnostics.push(Diagnostic {
             rule: RULE_NAME.to_string(),
             severity: self.ctx.severity,
@@ -168,7 +195,7 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
         });
     }
 
-    fn check_literals(&mut self, literals: Vec<ClassLiteral>) {
+    fn check_literals(&mut self, literals: Vec<ClassLiteral<'a>>) {
         for literal in literals {
             if !self
                 .seen_literals
@@ -178,9 +205,9 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
             }
             for token in split_classes(&literal.value) {
                 let (start, end) = literal.token_span(&token);
-                if let Some(color) = self.palette.of_utility(&token.utility) {
-                    if !self.is_allowed(&[&token.raw, &token.utility, &color]) {
-                        self.report_palette(&token.raw, &color, start, end);
+                if let Some(color) = self.palette.of_utility(token.utility) {
+                    if !self.is_allowed(&[token.raw, token.utility, &color]) {
+                        self.report_palette(token.raw, &color, start, end);
                     }
                     continue;
                 }
@@ -189,23 +216,23 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
                 }
                 if let Some(reference) = self
                     .palette
-                    .references_in(&token.utility)
+                    .references_in(token.utility)
                     .into_iter()
-                    .find(|name| !self.is_allowed(&[&token.raw, &token.utility, name]))
+                    .find(|name| !self.is_allowed(&[token.raw, token.utility, name]))
                 {
-                    self.report_palette(&token.raw, &reference, start, end);
+                    self.report_palette(token.raw, &reference, start, end);
                     continue;
                 }
                 if !self.check_hardcoded {
                     continue;
                 }
-                if let Some((_, val)) = arbitrary_value(&token.utility) {
+                if let Some((_, val)) = arbitrary_value(token.utility) {
                     if !has_token_reference(&val)
                         && !val.contains("url(")
                         && color_regex().is_match(&val)
-                        && !self.is_allowed(&[&token.raw, &token.utility, &val])
+                        && !self.is_allowed(&[token.raw, token.utility, &val])
                     {
-                        self.report_hardcoded(&token.raw, start, end);
+                        self.report_hardcoded(token.raw, start, end);
                     }
                 }
             }
@@ -344,8 +371,10 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
 
 impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
     fn visit_jsx_element(&mut self, elem: &JSXElement<'a>) {
-        let name = jsx_name(&elem.opening_element.name);
-        let ignored = self.ignore_elements.iter().any(|r| r.is_match(&name));
+        let ignored = !self.ignore_elements.is_empty() && {
+            let name = jsx_name(&elem.opening_element.name);
+            self.ignore_elements.iter().any(|r| r.is_match(&name))
+        };
         if ignored {
             self.ignored_depth += 1;
         }
@@ -372,7 +401,7 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
                 collect_from_jsx_attribute(
                     self.ctx.source,
                     attr,
-                    &self.class_helpers,
+                    self.class_helpers,
                     None,
                     &mut lits,
                 );
@@ -437,14 +466,14 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
                     }
                 }
             }
-        } else if is_class_helper_call(call, &self.class_helpers) {
+        } else if is_class_helper_call(call, self.class_helpers) {
             let mut lits = Vec::new();
             let mut seen = HashSet::new();
             for arg in &call.arguments {
                 collect_from_arg(
                     self.ctx.source,
                     arg,
-                    &self.class_helpers,
+                    self.class_helpers,
                     None,
                     0,
                     &mut seen,
@@ -458,40 +487,56 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
 }
 
 pub fn check_css(ctx: &mut CssRuleContext<'_, '_>) {
-    let raw: RawOptions = serde_json::from_value(ctx.options.clone()).unwrap_or_default();
+    let raw: RawOptions = if ctx.has_custom_options() {
+        serde_json::from_value(ctx.options.clone()).unwrap_or_default()
+    } else {
+        RawOptions::default()
+    };
     if file_matches_ignore(ctx.rel_path, raw.ignore.as_deref()) {
         return;
     }
 
-    let palette = Palette::new(raw.palette.as_deref(), raw.extend_tailwind.unwrap_or(true));
+    let extend = raw.extend_tailwind.unwrap_or(true);
+    let custom_palette = if raw.palette.is_some() || !extend {
+        Some(Palette::new(raw.palette.as_deref(), extend))
+    } else {
+        None
+    };
+    let palette: &Palette = custom_palette
+        .as_ref()
+        .unwrap_or_else(|| Palette::default_tailwind());
     // Matches Stylelint behavior: CSS checks hardcoded colors by default unless disabled.
     let check_hardcoded = raw.hardcoded.unwrap_or(true);
     let allow: Vec<Regex> = raw
         .allow
+        .as_deref()
         .unwrap_or_default()
         .iter()
         .map(|g| glob_to_regex(g))
         .collect();
     let is_allowed = |candidates: &[&str]| {
+        if allow.is_empty() {
+            return false;
+        }
         candidates
             .iter()
             .any(|c| allow.iter().any(|r| r.is_match(c)))
     };
 
-    let rules = collect_css_rules(ctx.stylesheet, ctx.block_source, ctx.block_offset);
-    for rule in &rules {
+    let rules = ctx.css_rules;
+    for rule in rules {
         for decl in &rule.decls {
             // Custom properties / preprocessor variables define tokens.
             if decl.prop.starts_with("--") || decl.prop.starts_with('$') || decl.prop.starts_with('@') {
                 continue;
             }
-            let found = format!("{}: {}", decl.prop, decl.value);
             if let Some(reference) = palette
                 .references_in(decl.value)
                 .into_iter()
                 .find(|c| !is_allowed(&[decl.value, c]))
             {
-                let lc = ctx.line_index.line_col(ctx.host_source, decl.value_start);
+                let found = format!("{}: {}", decl.prop, decl.value);
+                let lc = ctx.line_col(decl.value_start);
                 ctx.diagnostics.push(Diagnostic {
                     rule: RULE_NAME.to_string(),
                     severity: ctx.severity,
@@ -511,7 +556,8 @@ pub fn check_css(ctx: &mut CssRuleContext<'_, '_>) {
                 continue;
             }
             if hardcodes_color(&to_camel_case(&decl.prop.to_ascii_lowercase()), decl.value) {
-                let lc = ctx.line_index.line_col(ctx.host_source, decl.value_start);
+                let found = format!("{}: {}", decl.prop, decl.value);
+                let lc = ctx.line_col(decl.value_start);
                 ctx.diagnostics.push(Diagnostic {
                     rule: RULE_NAME.to_string(),
                     severity: ctx.severity,
@@ -534,17 +580,17 @@ pub fn check_css(ctx: &mut CssRuleContext<'_, '_>) {
                 let end = start + token.raw.len();
 
                 let mut colors = Vec::new();
-                if let Some(c) = palette.of_utility(&token.utility) {
+                if let Some(c) = palette.of_utility(token.utility) {
                     colors.push(c);
                 }
-                colors.extend(palette.references_in(&token.utility));
+                colors.extend(palette.references_in(token.utility));
 
                 if !colors.is_empty() {
                     if let Some(color) = colors
                         .into_iter()
-                        .find(|name| !is_allowed(&[&token.raw, &token.utility, name]))
+                        .find(|name| !is_allowed(&[token.raw, token.utility, name]))
                     {
-                        let lc = ctx.line_index.line_col(ctx.host_source, start);
+                        let lc = ctx.line_col(start);
                         ctx.diagnostics.push(Diagnostic {
                             rule: RULE_NAME.to_string(),
                             severity: ctx.severity,
@@ -566,13 +612,13 @@ pub fn check_css(ctx: &mut CssRuleContext<'_, '_>) {
                 if !check_hardcoded {
                     continue;
                 }
-                if let Some((_, val)) = arbitrary_value(&token.utility) {
+                if let Some((_, val)) = arbitrary_value(token.utility) {
                     if !has_token_reference(&val)
                         && !val.contains("url(")
                         && color_regex().is_match(&val)
-                        && !is_allowed(&[&token.raw, &token.utility, &val])
+                        && !is_allowed(&[token.raw, token.utility, &val])
                     {
-                        let lc = ctx.line_index.line_col(ctx.host_source, start);
+                        let lc = ctx.line_col(start);
                         ctx.diagnostics.push(Diagnostic {
                             rule: RULE_NAME.to_string(),
                             severity: ctx.severity,

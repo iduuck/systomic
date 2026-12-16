@@ -11,6 +11,9 @@ pub struct Suppressions {
 
 impl Suppressions {
     pub fn parse(source: &str) -> Self {
+        if !source.contains("systomic-disable") {
+            return Self::default();
+        }
         static DIRECTIVE: OnceLock<Regex> = OnceLock::new();
         let re = DIRECTIVE.get_or_init(|| {
             Regex::new(r"systomic-disable(-next-line|-line)\b([^\r\n*]*)").unwrap()

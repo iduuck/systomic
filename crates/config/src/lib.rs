@@ -1,6 +1,7 @@
 pub mod registry;
 pub mod schema;
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -272,16 +273,24 @@ impl ResolvedConfig {
     }
 
     /// Compute the effective rule map for a file relative to `root_dir`.
-    pub fn rules_for_file(&self, rel_path: &Path) -> BTreeMap<String, RuleSetting> {
-        let mut effective = self.rules.clone();
+    /// Borrows `self.rules` with zero allocations when no overrides match.
+    pub fn rules_for_file(&self, rel_path: &Path) -> Cow<'_, BTreeMap<String, RuleSetting>> {
+        if self.overrides.is_empty() {
+            return Cow::Borrowed(&self.rules);
+        }
+        let mut owned: Option<BTreeMap<String, RuleSetting>> = None;
         for ov in &self.overrides {
             if ov.matches(rel_path) {
+                let map = owned.get_or_insert_with(|| self.rules.clone());
                 for (name, setting) in &ov.rules {
-                    effective.insert(name.clone(), setting.clone());
+                    map.insert(name.clone(), setting.clone());
                 }
             }
         }
-        effective
+        match owned {
+            Some(map) => Cow::Owned(map),
+            None => Cow::Borrowed(&self.rules),
+        }
     }
 
     /// Return the effective setting for a single rule on a file relative to `root_dir`.

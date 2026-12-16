@@ -12,7 +12,7 @@ use serde::Deserialize;
 
 use crate::classes::{
     ClassLiteral, ClassToken, arbitrary_value, collect_from_arg, collect_from_jsx_attribute,
-    format_class, is_class_helper_call, split_classes,
+    format_class_with_utility, is_class_helper_call, split_classes,
 };
 use crate::diagnostic::Diagnostic;
 use crate::helpers::colors::{
@@ -66,29 +66,50 @@ struct RawOptions {
     style_attributes: Option<Vec<String>>,
 }
 
-struct Options {
+fn default_radii() -> &'static [(String, f64)] {
+    static RADII: OnceLock<Vec<(String, f64)>> = OnceLock::new();
+    RADII.get_or_init(|| {
+        TAILWIND_RADII
+            .iter()
+            .map(|&(k, v)| (k.to_string(), v))
+            .collect()
+    })
+}
+
+fn default_font_sizes() -> &'static [(String, f64)] {
+    static SIZES: OnceLock<Vec<(String, f64)>> = OnceLock::new();
+    SIZES.get_or_init(|| {
+        TAILWIND_FONT_SIZES
+            .iter()
+            .map(|&(k, v)| (k.to_string(), v))
+            .collect()
+    })
+}
+
+struct Options<'c> {
     spacing: f64,
-    radii: Vec<(String, f64)>,
-    font_sizes: Vec<(String, f64)>,
+    radii: &'c [(String, f64)],
+    font_sizes: &'c [(String, f64)],
     check_lengths: bool,
     check_colors: bool,
     allow: Vec<Regex>,
     ignore_elements: Vec<Regex>,
-    class_attributes: Vec<String>,
-    class_helpers: Vec<String>,
-    style_attributes: Vec<String>,
+    class_attributes: &'c [String],
+    class_helpers: &'c [String],
+    style_attributes: &'c [String],
 }
 
 fn scale_entries(
     tailwind: &[(&str, f64)],
-    custom: Option<HashMap<String, f64>>,
+    custom: Option<&HashMap<String, f64>>,
     extend: bool,
 ) -> Vec<(String, f64)> {
-    let custom = custom.unwrap_or_default();
-    let mut out: Vec<(String, f64)> = custom.iter().map(|(k, v)| (k.clone(), *v)).collect();
+    let mut out: Vec<(String, f64)> = custom
+        .map(|m| m.iter().map(|(k, v)| (k.clone(), *v)).collect())
+        .unwrap_or_default();
     if extend {
         for &(name, val) in tailwind {
-            if !custom.contains_key(name) {
+            if !custom.is_some_and(|m| m.contains_key(name)) {
                 out.push((name.to_string(), val));
             }
         }
@@ -115,31 +136,31 @@ fn length_regex() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"(?:^|[^\w-])(-?\d*\.?\d+)(?:px|rem)\b").unwrap())
 }
 
-fn on_scale(prefix: &str, px: f64, token: &ClassToken, opts: &Options) -> Option<(String, &'static str)> {
+fn on_scale(prefix: &str, px: f64, token: &ClassToken<'_>, opts: &Options<'_>) -> Option<(String, &'static str)> {
     let negative = (px < 0.0) != token.negative;
     let size = px.abs();
 
-    let build = |utility: String, allow_negative: bool| -> Option<String> {
+    let build = |utility: &str, allow_negative: bool| -> Option<String> {
         if negative && !allow_negative {
             return None;
         }
-        Some(format_class(&ClassToken {
+        Some(format_class_with_utility(
+            token,
             utility,
-            negative: negative && allow_negative,
-            ..token.clone()
-        }))
+            negative && allow_negative,
+        ))
     };
 
     if SPACING_PREFIXES.contains(&prefix) {
         if (size - 1.0).abs() < 1e-9 {
-            return build(format!("{prefix}-px"), true).map(|r| (r, "spacing"));
+            return build(&format!("{prefix}-px"), true).map(|r| (r, "spacing"));
         }
         let steps = size / opts.spacing;
         if (steps * 2.0 - (steps * 2.0).round()).abs() > 1e-9 {
             return None;
         }
         let step_str = format_number(steps);
-        return build(format!("{prefix}-{step_str}"), true).map(|r| (r, "spacing"));
+        return build(&format!("{prefix}-{step_str}"), true).map(|r| (r, "spacing"));
     }
 
     if widths_regex().is_match(prefix) && size.fract() == 0.0 && !negative {
@@ -149,7 +170,7 @@ fn on_scale(prefix: &str, px: f64, token: &ClassToken, opts: &Options) -> Option
         } else {
             format!("{prefix}-{int_size}")
         };
-        return build(util, false).map(|r| (r, "width"));
+        return build(&util, false).map(|r| (r, "width"));
     }
 
     if radius_regex().is_match(prefix) && !negative {
@@ -159,7 +180,7 @@ fn on_scale(prefix: &str, px: f64, token: &ClassToken, opts: &Options) -> Option
         } else {
             format!("{prefix}-{name}")
         };
-        return build(util, false).map(|r| (r, "radius"));
+        return build(&util, false).map(|r| (r, "radius"));
     }
 
     if prefix == "text" && !negative {
@@ -167,48 +188,78 @@ fn on_scale(prefix: &str, px: f64, token: &ClassToken, opts: &Options) -> Option
             .font_sizes
             .iter()
             .find(|(n, v)| n != "DEFAULT" && (*v - size).abs() < 1e-9)?;
-        return build(format!("text-{name}"), false).map(|r| (r, "font size"));
+        return build(&format!("text-{name}"), false).map(|r| (r, "font size"));
     }
 
     None
 }
 
 pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
-    let raw: RawOptions = serde_json::from_value(ctx.options.clone()).unwrap_or_default();
+    if !ctx.source.contains('<')
+        && !ctx.source.contains('[')
+        && !ctx.source.contains("create(")
+    {
+        return;
+    }
+    let raw: RawOptions = if ctx.has_custom_options() {
+        serde_json::from_value(ctx.options.clone()).unwrap_or_default()
+    } else {
+        RawOptions::default()
+    };
     if file_matches_ignore(ctx.rel_path, raw.ignore.as_deref()) {
         return;
     }
 
     let extend = raw.extend_tailwind.unwrap_or(true);
+    let custom_radii = if raw.radii.is_some() || !extend {
+        Some(scale_entries(TAILWIND_RADII, raw.radii.as_ref(), extend))
+    } else {
+        None
+    };
+    let custom_font_sizes = if raw.font_sizes.is_some() || !extend {
+        Some(scale_entries(
+            TAILWIND_FONT_SIZES,
+            raw.font_sizes.as_ref(),
+            extend,
+        ))
+    } else {
+        None
+    };
+    let styling = ctx.styling;
     let options = Options {
         spacing: raw.spacing.unwrap_or(4.0),
-        radii: scale_entries(TAILWIND_RADII, raw.radii, extend),
-        font_sizes: scale_entries(TAILWIND_FONT_SIZES, raw.font_sizes, extend),
+        radii: custom_radii.as_deref().unwrap_or_else(|| default_radii()),
+        font_sizes: custom_font_sizes
+            .as_deref()
+            .unwrap_or_else(|| default_font_sizes()),
         check_lengths: raw.lengths.unwrap_or(true),
         check_colors: raw.colors.unwrap_or(true),
         allow: raw
             .allow
+            .as_deref()
             .unwrap_or_default()
             .iter()
             .map(|g| glob_to_regex(g))
             .collect(),
         ignore_elements: raw
             .ignore_elements
+            .as_deref()
             .unwrap_or_default()
             .iter()
             .map(|g| glob_to_regex(g))
             .collect(),
         class_attributes: raw
             .attributes
-            .unwrap_or_else(|| ctx.styling.class_attributes.clone()),
-        class_helpers: raw
-            .callees
-            .unwrap_or_else(|| ctx.styling.class_helpers.clone()),
+            .as_deref()
+            .unwrap_or(&styling.class_attributes),
+        class_helpers: raw.callees.as_deref().unwrap_or(&styling.class_helpers),
         style_attributes: raw
             .style_attributes
-            .unwrap_or_else(|| ctx.styling.style_attributes.clone()),
+            .as_deref()
+            .unwrap_or(&styling.style_attributes),
     };
-    let styles = StyleResolver::new(ctx.program);
+    let styles = ctx.styles();
+    let program = ctx.program;
 
     let mut visitor = JsVisitor {
         ctx,
@@ -217,25 +268,28 @@ pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
         ignored_depth: 0,
         seen_literals: HashSet::new(),
     };
-    visitor.visit_program(visitor.ctx.program);
+    visitor.visit_program(program);
 }
 
 struct JsVisitor<'a, 'b, 'c> {
     ctx: &'c mut JsRuleContext<'a, 'b>,
-    options: Options,
-    styles: StyleResolver<'a, 'b>,
+    options: Options<'c>,
+    styles: &'a StyleResolver<'a, 'a>,
     ignored_depth: usize,
     seen_literals: HashSet<(usize, usize)>,
 }
 
 impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
     fn is_allowed(&self, candidates: &[&str]) -> bool {
+        if self.options.allow.is_empty() {
+            return false;
+        }
         candidates
             .iter()
             .any(|c| self.options.allow.iter().any(|r| r.is_match(c)))
     }
 
-    fn check_literals(&mut self, literals: Vec<ClassLiteral>) {
+    fn check_literals(&mut self, literals: Vec<ClassLiteral<'a>>) {
         for literal in literals {
             if !literal.value.contains('[') {
                 continue;
@@ -247,17 +301,17 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
                 continue;
             }
             for token in split_classes(&literal.value) {
-                let Some((prefix, val)) = arbitrary_value(&token.utility) else {
+                let Some((prefix, val)) = arbitrary_value(token.utility) else {
                     continue;
                 };
                 if has_token_reference(&val) || val.contains("url(") {
                     continue;
                 }
-                if self.is_allowed(&[&token.utility, &token.raw, &val]) {
+                if self.is_allowed(&[token.utility, token.raw, &val]) {
                     continue;
                 }
                 let (start, end) = literal.token_span(&token);
-                let lc = self.ctx.line_index.line_col(self.ctx.source, start);
+                let lc = self.ctx.line_col(start);
 
                 if self.options.check_colors && color_regex().is_match(&val) {
                     self.ctx.diagnostics.push(Diagnostic {
@@ -280,8 +334,8 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
                 if !self.options.check_lengths || !length_regex().is_match(&val) {
                     continue;
                 }
-                let px = prefix.as_deref().and_then(|_| css_length_to_px(&val));
-                let scaled = match (prefix.as_deref(), px) {
+                let px = prefix.and_then(|_| css_length_to_px(&val));
+                let scaled = match (prefix, px) {
                     (Some(p), Some(px_val)) => on_scale(p, px_val, &token, &self.options),
                     _ => None,
                 };
@@ -359,9 +413,9 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
         if self.is_allowed(&[&raw, &found]) {
             return;
         }
-        let lc = self.ctx.line_index.line_col(self.ctx.source, start);
 
         if self.options.check_colors && hardcodes_color(property, &raw) {
+            let lc = self.ctx.line_col(start);
             self.ctx.diagnostics.push(Diagnostic {
                 rule: RULE_NAME.to_string(),
                 severity: self.ctx.severity,
@@ -397,6 +451,7 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
         if !bad {
             return;
         }
+        let lc = self.ctx.line_col(start);
         self.ctx.diagnostics.push(Diagnostic {
             rule: RULE_NAME.to_string(),
             severity: self.ctx.severity,
@@ -413,12 +468,13 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
 
 impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
     fn visit_jsx_element(&mut self, elem: &JSXElement<'a>) {
-        let name = jsx_name(&elem.opening_element.name);
-        let ignored = self
-            .options
-            .ignore_elements
-            .iter()
-            .any(|r| r.is_match(&name));
+        let ignored = !self.options.ignore_elements.is_empty() && {
+            let name = jsx_name(&elem.opening_element.name);
+            self.options
+                .ignore_elements
+                .iter()
+                .any(|r| r.is_match(&name))
+        };
         if ignored {
             self.ignored_depth += 1;
         }
@@ -445,7 +501,7 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
                 collect_from_jsx_attribute(
                     self.ctx.source,
                     attr,
-                    &self.options.class_helpers,
+                    self.options.class_helpers,
                     None,
                     &mut lits,
                 );
@@ -467,7 +523,7 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
                     if color_regex().is_match(val) && !self.is_allowed(&[val, &found]) {
                         let start = lit.span.start as usize;
                         let end = lit.span.end as usize;
-                        let lc = self.ctx.line_index.line_col(self.ctx.source, start);
+                        let lc = self.ctx.line_col(start);
                         self.ctx.diagnostics.push(Diagnostic {
                             rule: RULE_NAME.to_string(),
                             severity: self.ctx.severity,
@@ -504,14 +560,14 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
                     }
                 }
             }
-        } else if is_class_helper_call(call, &self.options.class_helpers) {
+        } else if is_class_helper_call(call, self.options.class_helpers) {
             let mut lits = Vec::new();
             let mut seen = HashSet::new();
             for arg in &call.arguments {
                 collect_from_arg(
                     self.ctx.source,
                     arg,
-                    &self.options.class_helpers,
+                    self.options.class_helpers,
                     None,
                     0,
                     &mut seen,

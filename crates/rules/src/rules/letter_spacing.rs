@@ -11,11 +11,11 @@ use regex::Regex;
 use serde::Deserialize;
 
 use crate::classes::{
-    ClassLiteral, ClassToken, collect_from_arg, collect_from_jsx_attribute, format_class,
-    is_class_helper_call, parse_class, split_classes,
+    ClassLiteral, ClassToken, collect_from_arg, collect_from_jsx_attribute,
+    format_class_with_utility, is_class_helper_call, parse_class, split_classes,
 };
 use crate::diagnostic::{Diagnostic, TextEdit};
-use crate::helpers::css_walk::{CssRuleInfo, collect_css_rules};
+use crate::helpers::css_walk::CssRuleInfo;
 use crate::helpers::jsx::file_matches_ignore;
 use crate::helpers::styles::{StaticValue, property_key, static_value};
 use crate::helpers::units::{css_length_to_px, font_shorthand_size, tailwind_font_size};
@@ -68,23 +68,48 @@ struct RawOptions {
     callees: Option<Vec<String>>,
 }
 
-struct Options {
+fn default_scale() -> &'static [(String, f64)] {
+    static SCALE: OnceLock<Vec<(String, f64)>> = OnceLock::new();
+    SCALE.get_or_init(|| {
+        TAILWIND_TRACKINGS
+            .iter()
+            .map(|&(k, v)| (k.to_string(), v))
+            .collect()
+    })
+}
+
+fn empty_font_sizes() -> &'static HashMap<String, f64> {
+    static EMPTY: OnceLock<HashMap<String, f64>> = OnceLock::new();
+    EMPTY.get_or_init(HashMap::new)
+}
+
+struct Options<'c> {
     min_em: f64,
     max_em: f64,
     min_label: String,
     max_label: String,
     base_font_size: f64,
-    scale: Vec<(String, f64)>,
-    font_sizes: HashMap<String, f64>,
-    class_attributes: Vec<String>,
-    class_helpers: Vec<String>,
+    custom_scale: Option<Vec<(String, f64)>>,
+    custom_font_sizes: Option<HashMap<String, f64>>,
+    class_attributes: &'c [String],
+    class_helpers: &'c [String],
 }
 
-impl Options {
+impl<'c> Options<'c> {
+    fn scale(&self) -> &[(String, f64)] {
+        self.custom_scale.as_deref().unwrap_or_else(|| default_scale())
+    }
+
+    fn font_sizes(&self) -> &HashMap<String, f64> {
+        self.custom_font_sizes
+            .as_ref()
+            .unwrap_or_else(|| empty_font_sizes())
+    }
+
     fn from_raw(
-        raw: RawOptions,
-        default_attrs: &[String],
-        default_helpers: &[String],
+        raw: &'c RawOptions,
+        default_attrs: &'c [String],
+        default_helpers: &'c [String],
     ) -> Option<Self> {
         let base_font_size = raw.base_font_size.unwrap_or(DEFAULT_BASE_FONT_SIZE);
         let min_em = parse_bound(raw.min.as_deref().unwrap_or(DEFAULT_MIN), base_font_size)?;
@@ -92,31 +117,29 @@ impl Options {
         if min_em > max_em {
             return None;
         }
-        let mut scale: Vec<(String, f64)> = TAILWIND_TRACKINGS
-            .iter()
-            .map(|&(k, v)| (k.to_string(), v))
-            .collect();
-        if let Some(custom) = raw.trackings {
+        let custom_scale = raw.trackings.as_ref().map(|custom| {
+            let mut scale: Vec<(String, f64)> = default_scale().to_vec();
             for (name, val) in custom {
-                if let Some(em) = parse_bound(&val, base_font_size) {
-                    if let Some(entry) = scale.iter_mut().find(|(k, _)| k == &name) {
+                if let Some(em) = parse_bound(val, base_font_size) {
+                    if let Some(entry) = scale.iter_mut().find(|(k, _)| k == name) {
                         entry.1 = em;
                     } else {
-                        scale.push((name, em));
+                        scale.push((name.clone(), em));
                     }
                 }
             }
-        }
+            scale
+        });
         Some(Self {
             min_em,
             max_em,
             min_label: format_percent(min_em),
             max_label: format_percent(max_em),
             base_font_size,
-            scale,
-            font_sizes: raw.font_sizes.unwrap_or_default(),
-            class_attributes: raw.attributes.unwrap_or_else(|| default_attrs.to_vec()),
-            class_helpers: raw.callees.unwrap_or_else(|| default_helpers.to_vec()),
+            custom_scale,
+            custom_font_sizes: raw.font_sizes.clone(),
+            class_attributes: raw.attributes.as_deref().unwrap_or(default_attrs),
+            class_helpers: raw.callees.as_deref().unwrap_or(default_helpers),
         })
     }
 }
@@ -316,7 +339,7 @@ fn tracking_utility_for(em: f64, scale: &[(String, f64)]) -> String {
 }
 
 fn tracking_class(
-    token: &ClassToken,
+    token: &ClassToken<'_>,
     scale: &[(String, f64)],
     font_size_px: Option<f64>,
     root_font_size: f64,
@@ -353,13 +376,13 @@ fn arbitrary_letter_spacing(utility: &str) -> Option<String> {
     None
 }
 
-fn font_size_from_tokens(tokens: &[ClassToken], custom: &HashMap<String, f64>) -> Option<f64> {
+fn font_size_from_tokens(tokens: &[ClassToken<'_>], custom: &HashMap<String, f64>) -> Option<f64> {
     let mut found = None;
     for token in tokens {
         if !token.variants.is_empty() {
             continue;
         }
-        if let Some(Some(px)) = tailwind_font_size(&token.utility, custom) {
+        if let Some(Some(px)) = tailwind_font_size(token.utility, custom) {
             if px > 0.0 {
                 found = Some(px);
             }
@@ -411,34 +434,40 @@ pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
     {
         return;
     }
-    let raw: RawOptions = serde_json::from_value(ctx.options.clone()).unwrap_or_default();
+    let raw: RawOptions = if ctx.has_custom_options() {
+        serde_json::from_value(ctx.options.clone()).unwrap_or_default()
+    } else {
+        RawOptions::default()
+    };
     if file_matches_ignore(ctx.rel_path, raw.ignore.as_deref()) {
         return;
     }
+    let styling = ctx.styling;
     let Some(options) = Options::from_raw(
-        raw,
-        &ctx.styling.class_attributes,
-        &ctx.styling.class_helpers,
+        &raw,
+        &styling.class_attributes,
+        &styling.class_helpers,
     ) else {
         return;
     };
+    let program = ctx.program;
 
     let mut visitor = JsVisitor {
         ctx,
         options,
         seen_literals: HashSet::new(),
     };
-    visitor.visit_program(visitor.ctx.program);
+    visitor.visit_program(program);
 }
 
 struct JsVisitor<'a, 'b, 'c> {
     ctx: &'c mut JsRuleContext<'a, 'b>,
-    options: Options,
+    options: Options<'c>,
     seen_literals: HashSet<(usize, usize)>,
 }
 
 impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
-    fn check_literals(&mut self, literals: Vec<ClassLiteral>) {
+    fn check_literals(&mut self, literals: Vec<ClassLiteral<'a>>) {
         for literal in literals {
             if !literal.value.contains("tracking-") && !literal.value.contains("letter-spacing") {
                 continue;
@@ -450,31 +479,28 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
                 continue;
             }
             let tokens = split_classes(&literal.value);
-            let font_size_px = font_size_from_tokens(&tokens, &self.options.font_sizes);
+            let font_size_px = font_size_from_tokens(&tokens, self.options.font_sizes());
 
             for token in &tokens {
                 if let Some(parsed) = tracking_class(
                     token,
-                    &self.options.scale,
+                    self.options.scale(),
                     font_size_px,
                     self.options.base_font_size,
                 ) {
                     if let Some(violation) =
                         check_range(parsed, self.options.min_em, self.options.max_em)
                     {
-                        let replacement = format_class(&ClassToken {
-                            negative: false,
-                            utility: tracking_utility_for(violation.bound_em, &self.options.scale),
-                            ..token.clone()
-                        });
+                        let util = tracking_utility_for(violation.bound_em, self.options.scale());
+                        let replacement = format_class_with_utility(token, &util, false);
                         let (start, end) = literal.token_span(token);
                         let fix = literal.replace_token_fix(token, replacement);
-                        let lc = self.ctx.line_index.line_col(self.ctx.source, start);
+                        let lc = self.ctx.line_col(start);
                         self.ctx.diagnostics.push(Diagnostic {
                             rule: RULE_NAME.to_string(),
                             severity: self.ctx.severity,
                             message: format_message(
-                                &token.raw,
+                                token.raw,
                                 parsed,
                                 violation,
                                 &self.options.min_label,
@@ -491,7 +517,7 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
                     continue;
                 }
 
-                if let Some(raw_prop) = arbitrary_letter_spacing(&token.utility) {
+                if let Some(raw_prop) = arbitrary_letter_spacing(token.utility) {
                     if let Some(parsed) = parse_letter_spacing_str(
                         &raw_prop,
                         font_size_px,
@@ -501,22 +527,19 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
                         if let Some(violation) =
                             check_range(parsed, self.options.min_em, self.options.max_em)
                         {
-                            let replacement = format_class(&ClassToken {
-                                negative: false,
-                                utility: format!(
-                                    "[letter-spacing:{}]",
-                                    format_css_em(violation.bound_em)
-                                ),
-                                ..token.clone()
-                            });
+                            let util = format!(
+                                "[letter-spacing:{}]",
+                                format_css_em(violation.bound_em)
+                            );
+                            let replacement = format_class_with_utility(token, &util, false);
                             let (start, end) = literal.token_span(token);
                             let fix = literal.replace_token_fix(token, replacement);
-                            let lc = self.ctx.line_index.line_col(self.ctx.source, start);
+                            let lc = self.ctx.line_col(start);
                             self.ctx.diagnostics.push(Diagnostic {
                                 rule: RULE_NAME.to_string(),
                                 severity: self.ctx.severity,
                                 message: format_message(
-                                    &token.raw,
+                                    token.raw,
                                     parsed,
                                     violation,
                                     &self.options.min_label,
@@ -598,7 +621,7 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
                     end,
                     replacement: r,
                 });
-                let lc = self.ctx.line_index.line_col(self.ctx.source, start);
+                let lc = self.ctx.line_col(start);
                 self.ctx.diagnostics.push(Diagnostic {
                     rule: RULE_NAME.to_string(),
                     severity: self.ctx.severity,
@@ -635,7 +658,7 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
                 collect_from_jsx_attribute(
                     self.ctx.source,
                     attr,
-                    &self.options.class_helpers,
+                    self.options.class_helpers,
                     None,
                     &mut lits,
                 );
@@ -646,14 +669,14 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
     }
 
     fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
-        if is_class_helper_call(call, &self.options.class_helpers) {
+        if is_class_helper_call(call, self.options.class_helpers) {
             let mut lits = Vec::new();
             let mut seen = HashSet::new();
             for arg in &call.arguments {
                 collect_from_arg(
                     self.ctx.source,
                     arg,
-                    &self.options.class_helpers,
+                    self.options.class_helpers,
                     None,
                     0,
                     &mut seen,
@@ -721,21 +744,26 @@ pub fn check_css(ctx: &mut CssRuleContext<'_, '_>) {
     if !ctx.block_source.contains("letter-spacing") && !ctx.block_source.contains("tracking-") {
         return;
     }
-    let raw: RawOptions = serde_json::from_value(ctx.options.clone()).unwrap_or_default();
+    let raw: RawOptions = if ctx.has_custom_options() {
+        serde_json::from_value(ctx.options.clone()).unwrap_or_default()
+    } else {
+        RawOptions::default()
+    };
     if file_matches_ignore(ctx.rel_path, raw.ignore.as_deref()) {
         return;
     }
+    let styling = ctx.styling;
     let Some(options) = Options::from_raw(
-        raw,
-        &ctx.styling.class_attributes,
-        &ctx.styling.class_helpers,
+        &raw,
+        &styling.class_attributes,
+        &styling.class_helpers,
     ) else {
         return;
     };
 
-    let rules = collect_css_rules(ctx.stylesheet, ctx.block_source, ctx.block_offset);
-    for rule in &rules {
-        let rule_fs = rule_font_size_px(rule, &options.font_sizes);
+    let rules = ctx.css_rules;
+    for rule in rules {
+        let rule_fs = rule_font_size_px(rule, options.font_sizes());
 
         for decl in &rule.decls {
             if !decl.prop.eq_ignore_ascii_case("letter-spacing") {
@@ -749,7 +777,7 @@ pub fn check_css(ctx: &mut CssRuleContext<'_, '_>) {
             let Some(violation) = check_range(parsed, options.min_em, options.max_em) else {
                 continue;
             };
-            let lc = ctx.line_index.line_col(ctx.host_source, decl.value_start);
+            let lc = ctx.line_col(decl.value_start);
             ctx.diagnostics.push(Diagnostic {
                 rule: RULE_NAME.to_string(),
                 severity: ctx.severity,
@@ -778,23 +806,20 @@ pub fn check_css(ctx: &mut CssRuleContext<'_, '_>) {
                 continue;
             }
             let tokens = split_classes(apply.params);
-            let fs = font_size_from_tokens(&tokens, &options.font_sizes).or(rule_fs);
+            let fs = font_size_from_tokens(&tokens, options.font_sizes()).or(rule_fs);
             for token in &tokens {
-                if let Some(parsed) = tracking_class(token, &options.scale, fs, options.base_font_size) {
+                if let Some(parsed) = tracking_class(token, options.scale(), fs, options.base_font_size) {
                     if let Some(violation) = check_range(parsed, options.min_em, options.max_em) {
-                        let replacement = format_class(&ClassToken {
-                            negative: false,
-                            utility: tracking_utility_for(violation.bound_em, &options.scale),
-                            ..token.clone()
-                        });
+                        let util = tracking_utility_for(violation.bound_em, options.scale());
+                        let replacement = format_class_with_utility(token, &util, false);
                         let start = apply.params_start + token.offset;
                         let end = start + token.raw.len();
-                        let lc = ctx.line_index.line_col(ctx.host_source, start);
+                        let lc = ctx.line_col(start);
                         ctx.diagnostics.push(Diagnostic {
                             rule: RULE_NAME.to_string(),
                             severity: ctx.severity,
                             message: format_message(
-                                &token.raw,
+                                token.raw,
                                 parsed,
                                 violation,
                                 &options.min_label,
@@ -814,28 +839,25 @@ pub fn check_css(ctx: &mut CssRuleContext<'_, '_>) {
                     }
                     continue;
                 }
-                if let Some(raw_prop) = arbitrary_letter_spacing(&token.utility) {
+                if let Some(raw_prop) = arbitrary_letter_spacing(token.utility) {
                     if let Some(parsed) =
                         parse_letter_spacing_str(&raw_prop, fs, options.base_font_size, false)
                     {
                         if let Some(violation) = check_range(parsed, options.min_em, options.max_em)
                         {
-                            let replacement = format_class(&ClassToken {
-                                negative: false,
-                                utility: format!(
-                                    "[letter-spacing:{}]",
-                                    format_css_em(violation.bound_em)
-                                ),
-                                ..token.clone()
-                            });
+                            let util = format!(
+                                "[letter-spacing:{}]",
+                                format_css_em(violation.bound_em)
+                            );
+                            let replacement = format_class_with_utility(token, &util, false);
                             let start = apply.params_start + token.offset;
                             let end = start + token.raw.len();
-                            let lc = ctx.line_index.line_col(ctx.host_source, start);
+                            let lc = ctx.line_col(start);
                             ctx.diagnostics.push(Diagnostic {
                                 rule: RULE_NAME.to_string(),
                                 severity: ctx.severity,
                                 message: format_message(
-                                    &token.raw,
+                                    token.raw,
                                     parsed,
                                     violation,
                                     &options.min_label,

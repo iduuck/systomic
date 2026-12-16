@@ -52,7 +52,11 @@ fn number_literal(expr: Option<&Expression<'_>>) -> Option<f64> {
 }
 
 pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
-    let raw: RawOptions = serde_json::from_value(ctx.options.clone()).unwrap_or_default();
+    let raw: RawOptions = if ctx.has_custom_options() {
+        serde_json::from_value(ctx.options.clone()).unwrap_or_default()
+    } else {
+        RawOptions::default()
+    };
     if file_matches_ignore(ctx.rel_path, raw.ignore.as_deref()) {
         return;
     }
@@ -125,10 +129,11 @@ struct JsVisitor<'a, 'b, 'c> {
 
 impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
     fn is_global_ident(&self, id: &IdentifierReference<'a>) -> bool {
+        let semantic = self.ctx.semantic();
         let Some(ref_id) = id.reference_id.get() else {
             return true;
         };
-        self.ctx.semantic.scoping().get_reference(ref_id).symbol_id().is_none()
+        semantic.scoping().get_reference(ref_id).symbol_id().is_none()
     }
 
     fn is_global_date(&self, expr: &Expression<'a>) -> bool {
@@ -136,7 +141,7 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
     }
 
     fn report(&mut self, start: usize, end: usize, message: String, fix: Option<TextEdit>) {
-        let lc = self.ctx.line_index.line_col(self.ctx.source, start);
+        let lc = self.ctx.line_col(start);
         self.ctx.diagnostics.push(Diagnostic {
             rule: RULE_NAME.to_string(),
             severity: self.ctx.severity,

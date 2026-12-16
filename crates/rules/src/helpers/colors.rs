@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
@@ -97,7 +98,14 @@ pub fn has_token_reference(value: &str) -> bool {
     value.contains("var(") || value.contains("theme(") || value.contains("--")
 }
 
-fn strip_quoted_and_urls(value: &str) -> String {
+fn strip_quoted_and_urls(value: &str) -> Cow<'_, str> {
+    if !value.contains('"')
+        && !value.contains('\'')
+        && !value.contains("url(")
+        && !value.contains("URL(")
+    {
+        return Cow::Borrowed(value);
+    }
     static URL_RE: OnceLock<Regex> = OnceLock::new();
     let mut out = String::with_capacity(value.len());
     let bytes = value.as_bytes();
@@ -123,10 +131,12 @@ fn strip_quoted_and_urls(value: &str) -> String {
             i += ch.len_utf8();
         }
     }
-    URL_RE
-        .get_or_init(|| Regex::new(r"(?i)url\([^)]*\)").unwrap())
-        .replace_all(&out, "")
-        .into_owned()
+    Cow::Owned(
+        URL_RE
+            .get_or_init(|| Regex::new(r"(?i)url\([^)]*\)").unwrap())
+            .replace_all(&out, "")
+            .into_owned(),
+    )
 }
 
 fn named_colors_set() -> &'static HashSet<&'static str> {
@@ -164,6 +174,12 @@ pub struct Palette {
 }
 
 impl Palette {
+    /// Cached default Tailwind palette (27 families + white/black), compiled once per process.
+    pub fn default_tailwind() -> &'static Self {
+        static DEFAULT: OnceLock<Palette> = OnceLock::new();
+        DEFAULT.get_or_init(|| Self::new(None, true))
+    }
+
     pub fn new(extra_palette: Option<&[String]>, extend_tailwind: bool) -> Self {
         let mut families: Vec<String> = if extend_tailwind {
             TAILWIND_COLOR_FAMILIES.iter().map(|s| (*s).to_string()).collect()
@@ -217,7 +233,7 @@ impl Palette {
     }
 
     pub fn of_utility(&self, utility: &str) -> Option<String> {
-        if self.empty {
+        if self.empty || !utility.contains('-') {
             return None;
         }
         self.class_re.captures(utility).map(|c| c[1].to_string())

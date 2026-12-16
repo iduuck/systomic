@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use oxc_ast::ast::{
     ConditionalExpression, Expression, ImportDeclarationSpecifier, JSXAttribute,
@@ -96,34 +97,59 @@ fn has_key_attr(elem: &JSXElement<'_>) -> bool {
     })
 }
 
+fn default_icon_sources() -> &'static SourceMatcher {
+    static MATCHER: OnceLock<SourceMatcher> = OnceLock::new();
+    MATCHER.get_or_init(|| {
+        let patterns: Vec<String> = DEFAULT_ICON_SOURCES.iter().map(|s| (*s).to_string()).collect();
+        SourceMatcher::compile(&patterns)
+    })
+}
+
+fn default_icon_name_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(DEFAULT_ICON_NAME_PATTERN).unwrap())
+}
+
+fn default_animated_el_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(DEFAULT_ANIMATED_ELEMENT_PATTERN).unwrap())
+}
+
+fn default_wrappers() -> &'static [String] {
+    static WRAPPERS: OnceLock<Vec<String>> = OnceLock::new();
+    WRAPPERS.get_or_init(|| DEFAULT_ANIMATED_WRAPPERS.iter().map(|s| (*s).to_string()).collect())
+}
+
 pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
-    if !ctx.source.contains('?') {
+    if !ctx.source.contains('?') || !ctx.source.contains('<') {
         return;
     }
-    let raw: RawOptions = serde_json::from_value(ctx.options.clone()).unwrap_or_default();
-    let source_patterns = raw
-        .icon_sources
-        .unwrap_or_else(|| DEFAULT_ICON_SOURCES.iter().map(|s| (*s).to_string()).collect());
-    let icon_sources = SourceMatcher::compile(&source_patterns);
-    let icon_name_re = Regex::new(
-        raw.icon_name_pattern
-            .as_deref()
-            .unwrap_or(DEFAULT_ICON_NAME_PATTERN),
-    )
-    .unwrap_or_else(|_| Regex::new(DEFAULT_ICON_NAME_PATTERN).unwrap());
-    let wrappers = raw
+    let raw: RawOptions = if ctx.has_custom_options() {
+        serde_json::from_value(ctx.options.clone()).unwrap_or_default()
+    } else {
+        RawOptions::default()
+    };
+    let custom_sources = raw.icon_sources.as_deref().map(SourceMatcher::compile);
+    let icon_sources: &SourceMatcher = custom_sources.as_ref().unwrap_or_else(|| default_icon_sources());
+    let custom_icon_re = raw
+        .icon_name_pattern
+        .as_deref()
+        .and_then(|p| Regex::new(p).ok());
+    let icon_name_re: &Regex = custom_icon_re.as_ref().unwrap_or_else(|| default_icon_name_re());
+    let wrappers: &[String] = raw
         .animated_wrappers
-        .unwrap_or_else(|| DEFAULT_ANIMATED_WRAPPERS.iter().map(|s| (*s).to_string()).collect());
-    let animated_el_re = Regex::new(
-        raw.animated_element_pattern
-            .as_deref()
-            .unwrap_or(DEFAULT_ANIMATED_ELEMENT_PATTERN),
-    )
-    .unwrap_or_else(|_| Regex::new(DEFAULT_ANIMATED_ELEMENT_PATTERN).unwrap());
+        .as_deref()
+        .unwrap_or_else(|| default_wrappers());
+    let custom_el_re = raw
+        .animated_element_pattern
+        .as_deref()
+        .and_then(|p| Regex::new(p).ok());
+    let animated_el_re: &Regex = custom_el_re.as_ref().unwrap_or_else(|| default_animated_el_re());
     let check_attributes = raw.check_attributes.unwrap_or(false);
 
+    let program = ctx.program;
     let mut imports = HashMap::new();
-    for stmt in &ctx.program.body {
+    for stmt in &program.body {
         if let Statement::ImportDeclaration(decl) = stmt {
             let src = decl.source.value.as_str();
             if let Some(specs) = &decl.specifiers {
@@ -133,7 +159,7 @@ pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
                         ImportDeclarationSpecifier::ImportDefaultSpecifier(s) => s.local.name.as_str(),
                         ImportDeclarationSpecifier::ImportNamespaceSpecifier(s) => s.local.name.as_str(),
                     };
-                    imports.insert(local.to_string(), src.to_string());
+                    imports.insert(local, src);
                 }
             }
         }
@@ -149,17 +175,17 @@ pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
         imports,
         jsx_ancestors: Vec::new(),
     };
-    visitor.visit_program(visitor.ctx.program);
+    visitor.visit_program(program);
 }
 
 struct JsVisitor<'a, 'b, 'c> {
     ctx: &'c mut JsRuleContext<'a, 'b>,
-    icon_sources: SourceMatcher,
-    icon_name_re: Regex,
-    wrappers: Vec<String>,
-    animated_el_re: Regex,
+    icon_sources: &'c SourceMatcher,
+    icon_name_re: &'c Regex,
+    wrappers: &'c [String],
+    animated_el_re: &'c Regex,
     check_attributes: bool,
-    imports: HashMap<String, String>,
+    imports: HashMap<&'a str, &'a str>,
     jsx_ancestors: Vec<String>,
 }
 
@@ -214,7 +240,7 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
                 if !has_key_attr(a) || !has_key_attr(b) {
                     let start = cond.span.start as usize;
                     let end = cond.span.end as usize;
-                    let lc = self.ctx.line_index.line_col(self.ctx.source, start);
+                    let lc = self.ctx.line_col(start);
                     self.ctx.diagnostics.push(Diagnostic {
                         rule: RULE_NAME.to_string(),
                         severity: self.ctx.severity,
@@ -237,7 +263,7 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
 
         let start = cond.span.start as usize;
         let end = cond.span.end as usize;
-        let lc = self.ctx.line_index.line_col(self.ctx.source, start);
+        let lc = self.ctx.line_col(start);
         let wrappers_desc = self
             .wrappers
             .iter()

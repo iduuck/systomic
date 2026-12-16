@@ -11,7 +11,6 @@ use serde::Deserialize;
 
 use crate::classes::{LocalConsts, collect_from_jsx_attribute, parse_class, split_classes};
 use crate::diagnostic::{Diagnostic, TextEdit};
-use crate::helpers::css_walk::collect_css_rules;
 use crate::helpers::jsx::{
     append_class_fix, attribute, class_attribute_of, file_matches_ignore, is_interactive_name,
     is_interactive_role, kebab_name, may_carry_classes, string_attribute,
@@ -109,22 +108,31 @@ fn object_sets_user_select(obj: &ObjectExpression<'_>) -> bool {
 }
 
 pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
-    let raw: RawOptions = serde_json::from_value(ctx.options.clone()).unwrap_or_default();
+    if !ctx.source.contains('<') {
+        return;
+    }
+    let raw: RawOptions = if ctx.has_custom_options() {
+        serde_json::from_value(ctx.options.clone()).unwrap_or_default()
+    } else {
+        RawOptions::default()
+    };
     if file_matches_ignore(ctx.rel_path, raw.ignore.as_deref()) {
         return;
     }
-    let class_attributes = raw
+    let styling = ctx.styling;
+    let class_attributes: &[String] = raw
         .attributes
-        .unwrap_or_else(|| ctx.styling.class_attributes.clone());
-    let class_helpers = raw
-        .callees
-        .unwrap_or_else(|| ctx.styling.class_helpers.clone());
-    let style_attributes = raw
+        .as_deref()
+        .unwrap_or(&styling.class_attributes);
+    let class_helpers: &[String] = raw.callees.as_deref().unwrap_or(&styling.class_helpers);
+    let style_attributes: &[String] = raw
         .style_attributes
-        .unwrap_or_else(|| ctx.styling.style_attributes.clone());
+        .as_deref()
+        .unwrap_or(&styling.style_attributes);
 
-    let styles = StyleResolver::new(ctx.program);
-    let consts = LocalConsts::collect(ctx.program);
+    let styles = ctx.styles();
+    let consts = ctx.consts();
+    let program = ctx.program;
 
     let mut visitor = JsVisitor {
         ctx,
@@ -134,16 +142,16 @@ pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
         styles,
         consts,
     };
-    visitor.visit_program(visitor.ctx.program);
+    visitor.visit_program(program);
 }
 
 struct JsVisitor<'a, 'b, 'c> {
     ctx: &'c mut JsRuleContext<'a, 'b>,
-    class_attributes: Vec<String>,
-    class_helpers: Vec<String>,
-    style_attributes: Vec<String>,
-    styles: StyleResolver<'a, 'b>,
-    consts: LocalConsts<'a, 'b>,
+    class_attributes: &'c [String],
+    class_helpers: &'c [String],
+    style_attributes: &'c [String],
+    styles: &'a StyleResolver<'a, 'a>,
+    consts: &'a LocalConsts<'a, 'a>,
 }
 
 impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
@@ -154,37 +162,37 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
                 return;
             };
             let name = id.name.as_str();
-            let class_attr = class_attribute_of(elem, &self.class_attributes);
+            let class_attr = class_attribute_of(elem, self.class_attributes);
             let mut literals = Vec::new();
             if let Some(attr) = class_attr {
                 collect_from_jsx_attribute(
                     self.ctx.source,
                     attr,
-                    &self.class_helpers,
-                    Some(&self.consts),
+                    self.class_helpers,
+                    Some(self.consts),
                     &mut literals,
                 );
             }
 
             let has_select_class = literals
                 .iter()
-                .any(|lit| split_classes(&lit.value).iter().any(|t| is_select_utility(&t.utility)));
+                .any(|lit| split_classes(&lit.value).iter().any(|t| is_select_utility(t.utility)));
             let has_style = self
                 .styles
-                .objects_of_element(elem, &self.style_attributes)
+                .objects_of_element(elem, self.style_attributes)
                 .iter()
                 .any(|obj| object_sets_user_select(obj));
 
             if !has_select_class
                 && !has_style
-                && !may_carry_classes(elem, class_attr, &self.styles)
+                && !may_carry_classes(elem, class_attr, self.styles)
             {
                 let span = elem.name.span();
                 let start = span.start as usize;
                 let end = span.end as usize;
-                let lc = self.ctx.line_index.line_col(self.ctx.source, start);
+                let lc = self.ctx.line_col(start);
                 let fix = if kind == ClickKind::Control {
-                    append_class_fix(elem, class_attr, &self.class_attributes, "select-none")
+                    append_class_fix(elem, class_attr, self.class_attributes, "select-none")
                 } else {
                     None
                 };
@@ -232,14 +240,18 @@ pub fn check_css(ctx: &mut CssRuleContext<'_, '_>) {
     static PSEUDO_RE: OnceLock<Regex> = OnceLock::new();
     static ATTR_RE: OnceLock<Regex> = OnceLock::new();
 
-    let raw: RawOptions = serde_json::from_value(ctx.options.clone()).unwrap_or_default();
+    let raw: RawOptions = if ctx.has_custom_options() {
+        serde_json::from_value(ctx.options.clone()).unwrap_or_default()
+    } else {
+        RawOptions::default()
+    };
     if file_matches_ignore(ctx.rel_path, raw.ignore.as_deref()) {
         return;
     }
 
     let pseudo_re = PSEUDO_RE.get_or_init(|| Regex::new(r"::?[\w-]+(?:\([^)]*\))?").unwrap());
     let attr_re = ATTR_RE.get_or_init(|| Regex::new(r"\[[^\]]*\]").unwrap());
-    let rules = collect_css_rules(ctx.stylesheet, ctx.block_source, ctx.block_offset);
+    let rules = ctx.css_rules;
 
     // base -> (best_rule_idx, best_rank, has_user_select)
     let mut controls: HashMap<String, (Option<usize>, i32, bool)> = HashMap::new();
@@ -248,13 +260,13 @@ pub fn check_css(ctx: &mut CssRuleContext<'_, '_>) {
 
     for (idx, rule) in rules.iter().enumerate() {
         let declared = rule.decls.iter().any(|d| {
-            let p = d.prop.to_ascii_lowercase();
-            p == "user-select" || p == "-webkit-user-select"
+            d.prop.eq_ignore_ascii_case("user-select")
+                || d.prop.eq_ignore_ascii_case("-webkit-user-select")
         });
         let applied = rule.applies.iter().any(|a| {
             a.params
                 .split_whitespace()
-                .any(|t| is_select_utility(&parse_class(t, 0).utility))
+                .any(|t| is_select_utility(parse_class(t, 0).utility))
         });
 
         for raw_sel in rule.resolved_selector.split(',') {
@@ -309,7 +321,7 @@ pub fn check_css(ctx: &mut CssRuleContext<'_, '_>) {
                 replacement: "  -webkit-user-select: none;\n  user-select: none;\n".to_string(),
             })
         };
-        let lc = ctx.line_index.line_col(ctx.host_source, rule.rule_start);
+        let lc = ctx.line_col(rule.rule_start);
         ctx.diagnostics.push(Diagnostic {
             rule: RULE_NAME.to_string(),
             severity: ctx.severity,

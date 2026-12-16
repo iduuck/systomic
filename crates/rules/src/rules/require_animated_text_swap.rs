@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use oxc_ast::ast::{
     ArrowFunctionExpression, AssignmentExpression, AssignmentOperator, AssignmentTarget,
@@ -67,13 +68,30 @@ struct DomAssignment {
     swaps_itself: bool,
 }
 
+fn default_wrappers() -> &'static [String] {
+    static WRAPPERS: OnceLock<Vec<String>> = OnceLock::new();
+    WRAPPERS.get_or_init(|| vec!["TextMorph".to_string()])
+}
+
 pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
-    let raw: RawOptions = serde_json::from_value(ctx.options.clone()).unwrap_or_default();
+    if !ctx.source.contains('?')
+        && !ctx.source.contains("textContent")
+        && !ctx.source.contains("innerText")
+    {
+        return;
+    }
+    let raw: RawOptions = if ctx.has_custom_options() {
+        serde_json::from_value(ctx.options.clone()).unwrap_or_default()
+    } else {
+        RawOptions::default()
+    };
     let custom_wrappers = raw.animated_wrappers.is_some();
-    let wrappers = raw
+    let wrappers: &[String] = raw
         .animated_wrappers
-        .unwrap_or_else(|| vec!["TextMorph".to_string()]);
+        .as_deref()
+        .unwrap_or_else(|| default_wrappers());
     let check_dom = raw.check_dom.unwrap_or(true);
+    let program = ctx.program;
 
     let mut visitor = JsVisitor {
         ctx,
@@ -84,14 +102,14 @@ pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
         fn_stack: Vec::new(),
         assignments: HashMap::new(),
     };
-    visitor.visit_program(visitor.ctx.program);
+    visitor.visit_program(program);
     visitor.finish_dom();
 }
 
 struct JsVisitor<'a, 'b, 'c> {
     ctx: &'c mut JsRuleContext<'a, 'b>,
     custom_wrappers: bool,
-    wrappers: Vec<String>,
+    wrappers: &'c [String],
     check_dom: bool,
     jsx_ancestors: Vec<String>,
     fn_stack: Vec<usize>,
@@ -128,7 +146,7 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
             };
             let start = cond.span.start as usize;
             let end = cond.span.end as usize;
-            let lc = self.ctx.line_index.line_col(self.ctx.source, start);
+            let lc = self.ctx.line_col(start);
             self.ctx.diagnostics.push(Diagnostic {
                 rule: RULE_NAME.to_string(),
                 severity: self.ctx.severity,
@@ -166,7 +184,7 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
                 if !entry.swaps_itself && !pairs {
                     continue;
                 }
-                let lc = self.ctx.line_index.line_col(self.ctx.source, entry.start);
+                let lc = self.ctx.line_col(entry.start);
                 self.ctx.diagnostics.push(Diagnostic {
                     rule: RULE_NAME.to_string(),
                     severity: self.ctx.severity,

@@ -11,12 +11,11 @@ use regex::Regex;
 use serde::Deserialize;
 
 use crate::classes::{
-    ClassLiteral, ClassToken, collect_from_arg, collect_from_jsx_attribute, format_class,
+    ClassLiteral, collect_from_arg, collect_from_jsx_attribute, format_class_with_utility,
     is_class_helper_call, split_classes,
 };
 use crate::diagnostic::Diagnostic;
-use crate::helpers::css_walk::collect_css_rules;
-use crate::helpers::styles::{StyleResolver, property_key, static_style_value, to_camel_case};
+use crate::helpers::styles::{property_key, static_style_value, to_camel_case};
 use crate::{CssRuleContext, JsRuleContext};
 
 pub const RULE_NAME: &str = "prefer-dvh";
@@ -51,6 +50,9 @@ fn vh_regex() -> &'static Regex {
 }
 
 fn replace_100vh(value: &str) -> Option<String> {
+    if !value.contains("100vh") {
+        return None;
+    }
     let re = vh_regex();
     let mut out = String::with_capacity(value.len() + 8);
     let mut cursor = 0;
@@ -74,40 +76,45 @@ pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
         return;
     }
 
-    let raw: RawOptions = serde_json::from_value(ctx.options.clone()).unwrap_or_default();
-    let class_attributes = raw
+    let raw: RawOptions = if ctx.has_custom_options() {
+        serde_json::from_value(ctx.options.clone()).unwrap_or_default()
+    } else {
+        RawOptions::default()
+    };
+
+    let styling = ctx.styling;
+    let class_attrs: &[String] = raw
         .attributes
-        .unwrap_or_else(|| ctx.styling.class_attributes.clone());
-    let class_helpers = raw
-        .callees
-        .unwrap_or_else(|| ctx.styling.class_helpers.clone());
-    let style_attributes = raw
+        .as_deref()
+        .unwrap_or(&styling.class_attributes);
+    let class_helpers: &[String] = raw.callees.as_deref().unwrap_or(&styling.class_helpers);
+    let style_attrs: &[String] = raw
         .style_attributes
-        .unwrap_or_else(|| ctx.styling.style_attributes.clone());
-    let styles = StyleResolver::new(ctx.program);
+        .as_deref()
+        .unwrap_or(&styling.style_attributes);
+    let program = ctx.program;
 
     let mut visitor = JsVisitor {
         ctx,
-        class_attributes,
+        class_attrs,
         class_helpers,
-        style_attributes,
-        styles,
+        style_attrs,
         seen_literals: HashSet::new(),
     };
-    visitor.visit_program(visitor.ctx.program);
+    visitor.visit_program(program);
 }
 
 struct JsVisitor<'a, 'b, 'c> {
     ctx: &'c mut JsRuleContext<'a, 'b>,
-    class_attributes: Vec<String>,
-    class_helpers: Vec<String>,
-    style_attributes: Vec<String>,
-    styles: StyleResolver<'a, 'b>,
+    class_attrs: &'c [String],
+    class_helpers: &'c [String],
+    style_attrs: &'c [String],
     seen_literals: HashSet<(usize, usize)>,
 }
 
 impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
-    fn check_literals(&mut self, literals: Vec<ClassLiteral>) {
+
+    fn check_literals(&mut self, literals: Vec<ClassLiteral<'a>>) {
         for literal in literals {
             if !literal.value.contains("screen") {
                 continue;
@@ -122,15 +129,12 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
                 if token.negative {
                     continue;
                 }
-                let Some(replacement_util) = replacement_for_screen(&token.utility) else {
+                let Some(replacement_util) = replacement_for_screen(token.utility) else {
                     continue;
                 };
-                let replacement = format_class(&ClassToken {
-                    utility: replacement_util.to_string(),
-                    ..token.clone()
-                });
+                let replacement = format_class_with_utility(&token, replacement_util, false);
                 let (start, end) = literal.token_span(&token);
-                let lc = self.ctx.line_index.line_col(self.ctx.source, start);
+                let lc = self.ctx.line_col(start);
                 self.ctx.diagnostics.push(Diagnostic {
                     rule: RULE_NAME.to_string(),
                     severity: self.ctx.severity,
@@ -186,7 +190,7 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
         let span = expr.span();
         let start = span.start as usize;
         let end = span.end as usize;
-        let lc = self.ctx.line_index.line_col(self.ctx.source, start);
+        let lc = self.ctx.line_col(start);
         self.ctx.diagnostics.push(Diagnostic {
             rule: RULE_NAME.to_string(),
             severity: self.ctx.severity,
@@ -213,21 +217,21 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
                 continue;
             };
             let name = id.name.as_str();
-            if self.class_attributes.iter().any(|a| a == name) {
+            if self.class_attrs.iter().any(|a| a == name) {
                 let mut lits = Vec::new();
                 collect_from_jsx_attribute(
                     self.ctx.source,
                     attr,
-                    &self.class_helpers,
+                    self.class_helpers,
                     None,
                     &mut lits,
                 );
                 self.check_literals(lits);
-            } else if self.style_attributes.iter().any(|a| a == name) {
+            } else if self.style_attrs.iter().any(|a| a == name) {
                 if let Some(oxc_ast::ast::JSXAttributeValue::ExpressionContainer(c)) = &attr.value {
                     if let Some(expr) = c.expression.as_expression() {
                         let mut objs = Vec::new();
-                        self.styles.objects_of(expr, &mut objs);
+                        self.ctx.styles().objects_of(expr, &mut objs);
                         for obj in objs {
                             self.check_style_object(obj);
                         }
@@ -239,7 +243,7 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
     }
 
     fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
-        if self.styles.imports.is_create(call) {
+        if self.ctx.styles().imports.is_create(call) {
             for arg in &call.arguments {
                 if let Some(Expression::ObjectExpression(sheet)) = arg.as_expression() {
                     for prop in &sheet.properties {
@@ -251,14 +255,14 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
                     }
                 }
             }
-        } else if is_class_helper_call(call, &self.class_helpers) {
+        } else if is_class_helper_call(call, self.class_helpers) {
             let mut lits = Vec::new();
             let mut seen = HashSet::new();
             for arg in &call.arguments {
                 collect_from_arg(
                     self.ctx.source,
                     arg,
-                    &self.class_helpers,
+                    self.class_helpers,
                     None,
                     0,
                     &mut seen,
@@ -275,8 +279,7 @@ pub fn check_css(ctx: &mut CssRuleContext<'_, '_>) {
     if !ctx.block_source.contains("100vh") && !ctx.block_source.contains("screen") {
         return;
     }
-    let rules = collect_css_rules(ctx.stylesheet, ctx.block_source, ctx.block_offset);
-    for rule in rules {
+    for rule in ctx.css_rules {
         for decl in &rule.decls {
             if !is_height_property(&to_camel_case(&decl.prop.to_ascii_lowercase())) {
                 continue;
@@ -284,7 +287,7 @@ pub fn check_css(ctx: &mut CssRuleContext<'_, '_>) {
             let Some(replacement) = replace_100vh(decl.value) else {
                 continue;
             };
-            let lc = ctx.line_index.line_col(ctx.host_source, decl.value_start);
+            let lc = ctx.line_col(decl.value_start);
             ctx.diagnostics.push(Diagnostic {
                 rule: RULE_NAME.to_string(),
                 severity: ctx.severity,
@@ -308,16 +311,13 @@ pub fn check_css(ctx: &mut CssRuleContext<'_, '_>) {
                 if token.negative {
                     continue;
                 }
-                let Some(replacement_util) = replacement_for_screen(&token.utility) else {
+                let Some(replacement_util) = replacement_for_screen(token.utility) else {
                     continue;
                 };
-                let replacement = format_class(&ClassToken {
-                    utility: replacement_util.to_string(),
-                    ..token.clone()
-                });
+                let replacement = format_class_with_utility(&token, replacement_util, false);
                 let start = apply.params_start + token.offset;
                 let end = start + token.raw.len();
-                let lc = ctx.line_index.line_col(ctx.host_source, start);
+                let lc = ctx.line_col(start);
                 ctx.diagnostics.push(Diagnostic {
                     rule: RULE_NAME.to_string(),
                     severity: ctx.severity,
