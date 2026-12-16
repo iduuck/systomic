@@ -1,4 +1,6 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::RwLock;
 
 use oxc_resolver::{ResolveOptions, Resolver, TsconfigDiscovery, TsconfigOptions, TsconfigReferences};
 use systomic_config::ResolveConfig;
@@ -8,6 +10,8 @@ pub struct ModuleResolver {
     inner: Resolver,
     root_dir: PathBuf,
     fallback_aliases: Vec<(String, String)>,
+    cache: RwLock<HashMap<(PathBuf, String), Option<PathBuf>>>,
+    pkg_root_cache: RwLock<HashMap<PathBuf, PathBuf>>,
 }
 
 impl ModuleResolver {
@@ -31,6 +35,10 @@ impl ModuleResolver {
                 .trim_end_matches('/')
                 .to_string();
             alias.push((clean_prefix, vec![oxc_resolver::AliasValue::Path(abs_target)]));
+        }
+        // Match systomic v0.x default `@/` -> `src/` fallback when no explicit `@/` alias is set.
+        if !config.alias.contains_key("@/") && !config.alias.contains_key("@") {
+            fallback_aliases.push(("@/".to_string(), "src/".to_string()));
         }
 
         let options = ResolveOptions {
@@ -78,22 +86,80 @@ impl ModuleResolver {
             inner: Resolver::new(options),
             root_dir,
             fallback_aliases,
+            cache: RwLock::new(HashMap::new()),
+            pkg_root_cache: RwLock::new(HashMap::new()),
         }
+    }
+
+    /// Nearest directory containing `package.json`, falling back to `self.root_dir`.
+    pub fn package_root(&self, from_dir: &Path) -> PathBuf {
+        if let Ok(guard) = self.pkg_root_cache.read() {
+            if let Some(hit) = guard.get(from_dir) {
+                return hit.clone();
+            }
+        }
+        let mut visited = Vec::new();
+        let mut current = from_dir.to_path_buf();
+        let found = loop {
+            if let Ok(guard) = self.pkg_root_cache.read() {
+                if let Some(hit) = guard.get(&current) {
+                    break hit.clone();
+                }
+            }
+            visited.push(current.clone());
+            if current.join("package.json").is_file() {
+                break current;
+            }
+            if !current.pop() {
+                break self.root_dir.clone();
+            }
+        };
+        if let Ok(mut guard) = self.pkg_root_cache.write() {
+            for step in visited {
+                guard.insert(step, found.clone());
+            }
+        }
+        found
     }
 
     /// Resolve `specifier` imported from `from_file`.
     pub fn resolve(&self, from_file: &Path, specifier: &str) -> Option<PathBuf> {
-        let canonical_file =
-            std::fs::canonicalize(from_file).unwrap_or_else(|_| from_file.to_path_buf());
-        if let Ok(res) = self.inner.resolve_file(&canonical_file, specifier) {
+        let dir = from_file.parent().unwrap_or(&self.root_dir);
+        let is_relative = specifier.starts_with("./") || specifier.starts_with("../") || specifier == ".";
+        let cache_scope = if is_relative {
+            dir.to_path_buf()
+        } else {
+            self.package_root(dir)
+        };
+        let cache_key = (cache_scope.clone(), specifier.to_string());
+        if let Ok(guard) = self.cache.read() {
+            if let Some(hit) = guard.get(&cache_key) {
+                return hit.clone();
+            }
+        }
+
+        let resolved = self.resolve_uncached(dir, &cache_scope, specifier);
+
+        if let Ok(mut guard) = self.cache.write() {
+            guard.insert(cache_key, resolved.clone());
+        }
+        resolved
+    }
+
+    fn resolve_uncached(&self, dir: &Path, pkg_root: &Path, specifier: &str) -> Option<PathBuf> {
+        if let Ok(res) = self.inner.resolve(dir, specifier) {
             return Some(res.full_path());
         }
-        // Fallback prefix aliases (e.g. `@/` -> `src/`) if not resolved via tsconfig.
+        // Fallback prefix aliases (e.g. `@/` -> `src/`) relative to nearest package root or config root.
         for (prefix, target) in &self.fallback_aliases {
             if let Some(rest) = specifier.strip_prefix(prefix) {
-                let candidate = self.root_dir.join(target).join(rest);
-                if let Ok(res) = self.inner.resolve(&self.root_dir, candidate.to_str()?) {
-                    return Some(res.full_path());
+                for base in [pkg_root, self.root_dir.as_path()] {
+                    let candidate = base.join(target).join(rest);
+                    if let Some(cand_str) = candidate.to_str() {
+                        if let Ok(res) = self.inner.resolve(base, cand_str) {
+                            return Some(res.full_path());
+                        }
+                    }
                 }
             }
         }

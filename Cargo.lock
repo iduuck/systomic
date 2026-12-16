@@ -1253,10 +1253,14 @@ name = "systomic-cli"
 version = "1.0.0-alpha.0"
 dependencies = [
  "clap",
+ "ignore",
+ "jsonc-parser",
+ "regex",
  "serde_json",
  "systomic-config",
  "systomic-project",
  "systomic-rules",
+ "tempfile",
 ]
 
 [[package]]

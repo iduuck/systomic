@@ -1,6 +1,9 @@
+pub mod annotations;
 pub mod colors;
 pub mod css_walk;
 pub mod durations;
 pub mod jsx;
+pub mod overlays;
+pub mod project_index;
 pub mod styles;
 pub mod units;

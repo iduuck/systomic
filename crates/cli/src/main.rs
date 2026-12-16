@@ -1,9 +1,12 @@
+mod migrate;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
 use clap::{Parser, Subcommand, ValueEnum};
+use migrate::{MigrateArgs, run_migrate};
 use systomic_config::{
     RuleStatus, Severity, all_rules, generate_schema, load_config,
 };
@@ -59,6 +62,30 @@ enum Commands {
         #[arg(long)]
         force: bool,
     },
+    /// Migrate an existing Oxlint / Stylelint systomic v0.x setup to systomic.json.
+    Migrate {
+        /// Path to .oxlintrc.json / .oxlintrc.jsonc (auto-detected if omitted).
+        #[arg(long)]
+        from: Option<PathBuf>,
+        /// Path to Stylelint config (auto-detected if omitted).
+        #[arg(long)]
+        stylelint: Option<PathBuf>,
+        /// Output config file path.
+        #[arg(short, long, default_value = "systomic.json")]
+        output: PathBuf,
+        /// Print generated config and planned changes without writing files.
+        #[arg(long)]
+        dry_run: bool,
+        /// Overwrite an existing systomic.json.
+        #[arg(long)]
+        force: bool,
+        /// Strip systomic plugin, rules, and settings from the source .oxlintrc.json.
+        #[arg(long)]
+        clean_oxlint: bool,
+        /// Rewrite inline oxlint/stylelint disable comments for systomic/* rules to systomic-disable*.
+        #[arg(long)]
+        comments: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -85,6 +112,23 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some(Commands::Init { force }) => run_init(force),
+        Some(Commands::Migrate {
+            from,
+            stylelint,
+            output,
+            dry_run,
+            force,
+            clean_oxlint,
+            comments,
+        }) => run_migrate(MigrateArgs {
+            from,
+            stylelint,
+            output,
+            dry_run,
+            force,
+            clean_oxlint,
+            comments,
+        }),
         Some(Commands::Check { paths }) => {
             run_check(&paths, cli.config.as_deref(), cli.fix, cli.format)
         }

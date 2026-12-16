@@ -51,10 +51,18 @@ fn implemented_rules_match_examples_directory() {
     let mut config = ResolvedConfig::default_recommended(examples_root.clone());
     // Enable suggestions too so every implemented rule (recommended + suggestions) is checked.
     for r in all_rules() {
-        config.rules.entry(r.name.to_string()).or_insert_with(|| RuleSetting {
-            severity: r.default_severity,
-            options: json!({}),
-        });
+        let options = if r.name == "prefer-component" {
+            json!({ "replace": { "a": "Link" } })
+        } else {
+            json!({})
+        };
+        config.rules.insert(
+            r.name.to_string(),
+            RuleSetting {
+                severity: r.default_severity,
+                options,
+            },
+        );
     }
 
     let implemented: Vec<_> = all_rules()

@@ -252,6 +252,34 @@ pub fn append_class_fix(
     })
 }
 
+pub fn unwrap_parens<'a, 'e>(mut expr: &'e Expression<'a>) -> &'e Expression<'a> {
+    loop {
+        match expr {
+            Expression::ParenthesizedExpression(p) => expr = &p.expression,
+            Expression::TSAsExpression(a) => expr = &a.expression,
+            Expression::TSSatisfiesExpression(s) => expr = &s.expression,
+            Expression::TSTypeAssertion(t) => expr = &t.expression,
+            Expression::TSNonNullExpression(n) => expr = &n.expression,
+            _ => return expr,
+        }
+    }
+}
+
+pub fn expr_static_string(expr: &Expression<'_>) -> Option<String> {
+    match unwrap_parens(expr) {
+        Expression::StringLiteral(s) => Some(s.value.to_string()),
+        Expression::TemplateLiteral(tpl) if tpl.expressions.is_empty() => {
+            let cooked = tpl.quasis.first()?.value.cooked.as_ref();
+            Some(
+                cooked
+                    .map(|c| c.to_string())
+                    .unwrap_or_else(|| tpl.quasis[0].value.raw.to_string()),
+            )
+        }
+        _ => None,
+    }
+}
+
 pub fn glob_to_regex(glob: &str) -> Regex {
     let escaped = regex::escape(glob).replace(r"\*", ".*");
     Regex::new(&format!("^{escaped}$")).unwrap()

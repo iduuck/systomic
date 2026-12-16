@@ -8,6 +8,7 @@ use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::Program;
@@ -16,7 +17,7 @@ use raffia::ast::Stylesheet;
 use rayon::prelude::*;
 use serde::Serialize;
 use serde_json::Value;
-use systomic_config::{ResolvedConfig, Severity, StylingConfig};
+use systomic_config::{OverlaysConfig, ResolvedConfig, Severity, StylingConfig};
 use systomic_project::{
     CssSyntax, FileKind, LineCol, LineIndex, ProjectFile, discover_files, extract_embedded_styles,
     parse_css, parse_js, source_type_for_path,
@@ -24,6 +25,7 @@ use systomic_project::{
 
 use crate::classes::LocalConsts;
 use crate::helpers::css_walk::{CssKeyframeDecl, CssRuleInfo, collect_css_sheet};
+use crate::helpers::project_index::{ModuleSummary, ProjectIndex};
 use crate::helpers::styles::StyleResolver;
 
 pub use diagnostic::{Diagnostic, TextEdit, apply_edits};
@@ -37,6 +39,7 @@ pub struct JsFileCache<'a> {
     semantic: OnceCell<Semantic<'a>>,
     styles: OnceCell<StyleResolver<'a, 'a>>,
     consts: OnceCell<LocalConsts<'a, 'a>>,
+    module_summary: OnceCell<Arc<ModuleSummary>>,
 }
 
 impl<'a> JsFileCache<'a> {
@@ -46,6 +49,7 @@ impl<'a> JsFileCache<'a> {
             semantic: OnceCell::new(),
             styles: OnceCell::new(),
             consts: OnceCell::new(),
+            module_summary: OnceCell::new(),
         }
     }
 }
@@ -57,6 +61,8 @@ pub struct JsRuleContext<'a, 'b> {
     pub source: &'a str,
     pub program: &'a Program<'a>,
     cache: &'a JsFileCache<'a>,
+    pub project: &'b ProjectIndex,
+    pub overlays: &'b OverlaysConfig,
     pub severity: Severity,
     pub options: &'b Value,
     pub styling: &'b StylingConfig,
@@ -94,6 +100,17 @@ impl<'a, 'b> JsRuleContext<'a, 'b> {
         self.cache
             .consts
             .get_or_init(|| LocalConsts::collect(self.program))
+    }
+
+    #[inline]
+    pub fn module_summary(&self) -> &'a Arc<ModuleSummary> {
+        self.cache.module_summary.get_or_init(|| {
+            Arc::new(ProjectIndex::summarize_program(
+                self.file,
+                self.source,
+                self.program,
+            ))
+        })
     }
 }
 
@@ -176,6 +193,15 @@ const JS_RULES: &[(&str, JsRuleFn)] = &[
     (rules::require_origin_aware_scale::RULE_NAME, rules::require_origin_aware_scale::check_js),
     (rules::require_dropdown_scroll_padding::RULE_NAME, rules::require_dropdown_scroll_padding::check_js),
     (rules::max_animation_duration::RULE_NAME, rules::max_animation_duration::check_js),
+    (rules::require_tabular_nums::RULE_NAME, rules::require_tabular_nums::check_js),
+    (rules::require_skeleton::RULE_NAME, rules::require_skeleton::check_js),
+    (rules::no_conditional_overlay::RULE_NAME, rules::no_conditional_overlay::check_js),
+    (rules::no_conditional_exit_content::RULE_NAME, rules::no_conditional_exit_content::check_js),
+    (rules::prefer_component::RULE_NAME, rules::prefer_component::check_js),
+    (rules::require_parent::RULE_NAME, rules::require_parent::check_js),
+    (rules::require_parts::RULE_NAME, rules::require_parts::check_js),
+    (rules::component_icons::RULE_NAME, rules::component_icons::check_js),
+    (rules::component_overrides::RULE_NAME, rules::component_overrides::check_js),
 ];
 
 const CSS_RULES: &[(&str, CssRuleFn)] = &[
@@ -247,6 +273,18 @@ pub fn lint_source(
     source: &str,
     config: &ResolvedConfig,
 ) -> Vec<Diagnostic> {
+    let project = ProjectIndex::new(config.root_dir.clone(), &config.resolve);
+    lint_source_with_index(path, rel_path, kind, source, config, &project)
+}
+
+fn lint_source_with_index(
+    path: &Path,
+    rel_path: &Path,
+    kind: FileKind,
+    source: &str,
+    config: &ResolvedConfig,
+    project: &ProjectIndex,
+) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
 
     match kind {
@@ -270,6 +308,8 @@ pub fn lint_source(
                         source,
                         program: &parsed.program,
                         cache: &cache,
+                        project,
+                        overlays: &config.overlays,
                         severity: setting.severity,
                         options: &setting.options,
                         styling: &config.styling,
@@ -333,11 +373,23 @@ pub fn lint_and_fix_source(
     source: &str,
     config: &ResolvedConfig,
 ) -> (Vec<Diagnostic>, Option<String>) {
+    let project = ProjectIndex::new(config.root_dir.clone(), &config.resolve);
+    lint_and_fix_source_with_index(path, rel_path, kind, source, config, &project)
+}
+
+fn lint_and_fix_source_with_index(
+    path: &Path,
+    rel_path: &Path,
+    kind: FileKind,
+    source: &str,
+    config: &ResolvedConfig,
+    project: &ProjectIndex,
+) -> (Vec<Diagnostic>, Option<String>) {
     let mut current = source.to_string();
     let mut modified = false;
 
     for _ in 0..MAX_FIX_PASSES {
-        let diags = lint_source(path, rel_path, kind, &current, config);
+        let diags = lint_source_with_index(path, rel_path, kind, &current, config, project);
         let edits: Vec<TextEdit> = diags.iter().filter_map(|d| d.fix.clone()).collect();
         if edits.is_empty() {
             return (diags, if modified { Some(current) } else { None });
@@ -350,7 +402,7 @@ pub fn lint_and_fix_source(
         modified = true;
     }
 
-    let final_diags = lint_source(path, rel_path, kind, &current, config);
+    let final_diags = lint_source_with_index(path, rel_path, kind, &current, config, project);
     (final_diags, if modified { Some(current) } else { None })
 }
 
@@ -358,6 +410,7 @@ pub fn lint_and_fix_source(
 pub fn lint_project(config: &ResolvedConfig, targets: &[PathBuf], fix: bool) -> LintReport {
     let files: Vec<ProjectFile> = discover_files(config, targets);
     let files_checked = files.len();
+    let project = ProjectIndex::new(config.root_dir.clone(), &config.resolve);
 
     let results: Vec<(Vec<Diagnostic>, bool)> = files
         .par_iter()
@@ -366,15 +419,28 @@ pub fn lint_project(config: &ResolvedConfig, targets: &[PathBuf], fix: bool) -> 
                 return (Vec::new(), false);
             };
             if fix {
-                let (diags, updated) =
-                    lint_and_fix_source(&file.path, &file.rel_path, file.kind, &source, config);
+                let (diags, updated) = lint_and_fix_source_with_index(
+                    &file.path,
+                    &file.rel_path,
+                    file.kind,
+                    &source,
+                    config,
+                    &project,
+                );
                 if let Some(new_source) = updated {
                     let _ = fs::write(&file.path, new_source);
                     return (diags, true);
                 }
                 (diags, false)
             } else {
-                let diags = lint_source(&file.path, &file.rel_path, file.kind, &source, config);
+                let diags = lint_source_with_index(
+                    &file.path,
+                    &file.rel_path,
+                    file.kind,
+                    &source,
+                    config,
+                    &project,
+                );
                 (diags, false)
             }
         })
@@ -586,5 +652,33 @@ mod tests {
             fixed.unwrap(),
             r#"<Select.Content className="max-h-64 overflow-y-auto p-1 scroll-py-1"><Select.Item /></Select.Content>"#
         );
+    }
+
+    #[test]
+    fn wave3_autofix_and_contract_smoke_tests() {
+        let tab_cfg = single_rule_cfg("require-tabular-nums", json!({}));
+        let (rem, fixed) = lint_and_fix_source(
+            Path::new("a.tsx"),
+            Path::new("a.tsx"),
+            FileKind::Js,
+            "export function Stat({ count }: { count: number }) { return <span className=\"font-medium\">{count}</span>; }",
+            &tab_cfg,
+        );
+        assert!(rem.is_empty());
+        assert_eq!(
+            fixed.unwrap(),
+            "export function Stat({ count }: { count: number }) { return <span className=\"font-medium tabular-nums\">{count}</span>; }"
+        );
+
+        let ov_cfg = single_rule_cfg("component-overrides", json!({}));
+        let diags = lint_source(
+            Path::new("a.tsx"),
+            Path::new("a.tsx"),
+            FileKind::Js,
+            "/** @systomic-allow className placement */\nfunction Btn(props: { className?: string }) { return <button {...props} />; }\nexport const x = <Btn className=\"mt-2 bg-red-500\" />;",
+            &ov_cfg,
+        );
+        assert_eq!(diags.len(), 1);
+        assert!(diags[0].message.contains("bg-red-500"));
     }
 }

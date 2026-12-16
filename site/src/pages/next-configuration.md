@@ -157,3 +157,22 @@ Suppress a finding on the next line or same line in JS, TS, JSX, CSS, or SCSS:
   outline: 2px solid blue;
 }
 ```
+
+## Migrating from v0.x (Oxlint / Stylelint)
+
+Run `systomic migrate` in your project root to convert an existing `.oxlintrc.json(c)` (and optional Stylelint JSON config) into `systomic.json`:
+
+```sh
+# Preview the generated systomic.json without writing files
+systomic migrate --dry-run
+
+# Write systomic.json, strip systomic entries from .oxlintrc.json, and rewrite disable comments
+systomic migrate --clean-oxlint --comments
+```
+
+What `systomic migrate` handles automatically:
+
+- Maps all legacy `systomic/*` rule names (e.g. `systomic/focus-visible` → `prefer-focus-visible`, `systomic/hit-slop` → `min-hit-area`, `systomic/enforce-skeleton` → `require-skeleton`) and preserves severities, options, and `overrides`.
+- Converts `settings.systomic` (`stylesheets`, `attributes`, `callees`, `styleAttributes`, `resolve`, `overlays`, `ignoreOverlays`) to the top-level `styling`, `resolve`, and `overlays` sections.
+- With `--clean-oxlint`: removes `systomic` from `jsPlugins`, `extends`, `settings`, `rules`, and `overrides` in `.oxlintrc.json` while keeping all non-systomic Oxlint rules untouched.
+- With `--comments`: rewrites inline `oxlint-disable-next-line systomic/<old>` and `stylelint-disable-next-line systomic/<old>` directives across your codebase to `systomic-disable-next-line <v1-name>`.

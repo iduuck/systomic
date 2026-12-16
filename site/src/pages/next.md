@@ -24,7 +24,7 @@ The Rust workspace lives under `crates/`:
 | `systomic-config` | `crates/config` | JSONC config loader (`systomic.json` / `systomic.jsonc`), `extends` resolution (presets, relative paths, npm packages via `oxc_resolver`), `...defaults` expansion, `overrides`, rule registry, and JSON Schema generator. |
 | `systomic-project` | `crates/project` | `.gitignore`-aware file discovery (`ignore`), `oxc_parser`, `oxc_resolver` with automatic `tsconfig.json` discovery, `raffia` CSS/SCSS parsing, and `<style>` extraction for `.astro` / `.vue` / `.svelte`. |
 | `systomic-rules` | `crates/rules` | Rule execution engine, Tailwind class parser, inline suppression directives (`systomic-disable-next-line`), multi-pass conflict-free autofixer, and parallel project runner. |
-| `systomic-cli` | `crates/cli` | `systomic` CLI (`check`, `--fix`, `--format pretty\|json\|github`, `rules`, `schema`, `init`). |
+| `systomic-cli` | `crates/cli` | `systomic` CLI (`check`, `--fix`, `--format pretty\|json\|github`, `rules`, `schema`, `init`, `migrate`). |
 
 ## Consistent v1 rule naming
 
@@ -62,22 +62,23 @@ Every implemented rule is verified directly against the existing `examples/src/r
 | `max-animation-duration` | `animation-duration` | 2 | ✓ | ✓ | | **Implemented** |
 | `min-hit-area` | `hit-slop` | 2 | ✓ | ✓ | | **Implemented** |
 | `min-input-font-size` | `input-font-size` | 2 | ✓ | ✓ | | **Implemented** |
-| `no-conditional-overlay` | `no-conditional-overlay` | 3 | ✓ | | | Planned |
-| `no-conditional-exit-content` | `no-conditional-exit-content` | 3 | ✓ | | | Planned |
-| `prefer-component` | `prefer-component` | 3 | ✓ | | | Planned |
-| `require-parent` | `required-parent` | 3 | ✓ | | | Planned |
-| `require-parts` | `required-parts` | 3 | ✓ | | | Planned |
-| `require-skeleton` | `enforce-skeleton` | 3 | ✓ | | | Planned |
-| `require-tabular-nums` | `tabular-nums` | 3 | ✓ | | | Planned |
-| `component-icons` | `component-icons` | 3 | ✓ | | | Planned |
-| `component-overrides` | `component-overrides` | 3 | ✓ | | | Planned |
+| `no-conditional-overlay` | `no-conditional-overlay` | 3 | ✓ | | | **Implemented** |
+| `no-conditional-exit-content` | `no-conditional-exit-content` | 3 | ✓ | | | **Implemented** |
+| `prefer-component` | `prefer-component` | 3 | ✓ | | | **Implemented** |
+| `require-parent` | `required-parent` | 3 | ✓ | | | **Implemented** |
+| `require-parts` | `required-parts` | 3 | ✓ | | | **Implemented** |
+| `require-skeleton` | `enforce-skeleton` | 3 | ✓ | | | **Implemented** |
+| `require-tabular-nums` | `tabular-nums` | 3 | ✓ | | ✓ | **Implemented** |
+| `component-icons` | `component-icons` | 3 | ✓ | | | **Implemented** |
+| `component-overrides` | `component-overrides` | 3 | ✓ | | | **Implemented** |
 
-## Running the prototype locally
+## Running locally & migrating from v0.x
 
 ```sh
-cargo run --bin systomic -- check examples/src/rules/focus-visible
+cargo run --bin systomic -- check examples/src/rules
 cargo run --bin systomic -- rules
 cargo run --bin systomic -- schema
+cargo run --bin systomic -- migrate --dry-run
 cargo test --workspace
 ```
 
