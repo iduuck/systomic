@@ -1,5 +1,15 @@
 # systomic
 
+## 0.7.0
+
+### Minor Changes
+
+- [#58](https://github.com/iduuck/systomic/pull/58) [`ec7d49b`](https://github.com/iduuck/systomic/commit/ec7d49b3946a0196168d6a40660d26fd2e3db77b) Thanks [@iduuck](https://github.com/iduuck)! - `prefer-semantic-colors` gets an `ignoreElements` option, the same as `no-hardcoded-values`. It skips matching JSX elements and everything inside them, for example `["svg", "*.svg"]` for inline SVG illustrations and logos.
+
+- [#55](https://github.com/iduuck/systomic/pull/55) [`f67c254`](https://github.com/iduuck/systomic/commit/f67c254f933d53e44d41dda5afa79d900d88bfb9) Thanks [@iduuck](https://github.com/iduuck)! - New rule `prefer-semantic-colors` (`warn` in `recommended` and the Stylelint preset): reports palette colors where a semantic color token belongs, in Tailwind classes (`bg-blue-500`, `text-white`, `hover:border-gray-200/50`), palette variables (`var(--color-blue-500)`, `bg-(--gray-9)`, `theme(colors.blue.500)`), StyleX / inline styles (`colors.blue500`) and color attributes. Add your own palette families with `palette`. Raw colors stay with `no-hardcoded-values` by default; `hardcoded: true` reports them here as well (pair it with `no-hardcoded-values`' `colors: false`). In stylesheets, raw colors are reported by default.
+  
+  `no-hardcoded-values` now also reports named colors inside shorthands (`border: "1px solid red"`) and no longer reports words that aren't colors (`background: "repeat"`) or quoted text (`content: "'#fff'"`).
+
 ## 0.6.0
 
 ### Minor Changes
