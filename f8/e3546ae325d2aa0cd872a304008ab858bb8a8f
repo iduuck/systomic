@@ -1,0 +1,30 @@
+.github/workflows/ci.yml
+  h_aef26163127bf7 5,75-94
+.github/workflows/release-next.yml
+  h_aef26163127bf7 1-182
+.gitignore
+  h_aef26163127bf7 7
+npm/systomic/bin/systomic.mjs
+  h_aef26163127bf7 1-95
+package.json
+  h_aef26163127bf7 35,38,46
+scripts/pack-next.ts
+  h_aef26163127bf7 1-309
+scripts/publish-next.ts
+  h_aef26163127bf7 1-58
+scripts/smoke-next.ts
+  h_aef26163127bf7 1-118
+site/src/pages/next.md
+  h_aef26163127bf7 75-85,89-91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f8e3546ae325d2aa0cd872a304008ab858bb8a8f",
+  "prompts": {},
+  "humans": {
+    "h_aef26163127bf7": {
+      "author": "Nick <nick@Nicks-Mac-Mini.local>"
+    }
+  }
+}
