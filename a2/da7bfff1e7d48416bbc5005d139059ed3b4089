@@ -1,0 +1,19 @@
+site/src/components/SiteHead.astro
+  s_63d6968b96e388::t_84de44a022e4e7 19-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a2da7bfff1e7d48416bbc5005d139059ed3b4089",
+  "prompts": {},
+  "sessions": {
+    "s_63d6968b96e388": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a4e-f8f7-7972-a3c7-30f172abbc79",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick <nick@Nicks-Mac-Mini.local>"
+    }
+  }
+}
