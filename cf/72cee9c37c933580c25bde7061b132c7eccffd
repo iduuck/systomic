@@ -1,0 +1,24 @@
+crates/cli/src/check_stdin.rs
+  h_aef26163127bf7 1,18-24,30-33,191-225
+crates/rules/src/helpers/css_walk.rs
+  h_aef26163127bf7 260-288
+crates/rules/src/rules/interactive_cursor.rs
+  h_aef26163127bf7 352,357-362,375
+crates/rules/src/rules/require_interactive_select_none.rs
+  h_aef26163127bf7 320-324,327-338
+test/rust-stylelint-shim.ts
+  h_aef26163127bf7 1-144
+vitest.rust.config.ts
+  h_aef26163127bf7 13-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cf72cee9c37c933580c25bde7061b132c7eccffd",
+  "prompts": {},
+  "humans": {
+    "h_aef26163127bf7": {
+      "author": "Nick <nick@Nicks-Mac-Mini.local>"
+    }
+  }
+}
