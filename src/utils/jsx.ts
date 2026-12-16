@@ -4,6 +4,35 @@ import type { StyleResolver } from "./styles.ts";
 /** Handlers that make an element clickable. */
 export const CLICK_HANDLERS = new Set(["onClick", "onPointerDown", "onPointerUp", "onMouseDown", "onMouseUp"]);
 
+/** `<svg>`, `<motion.svg>`, `<svg:path>` to their source name. */
+export function jsxName(name: ESTree.JSXElementName): string {
+  switch (name.type) {
+    case "JSXIdentifier":
+      return name.name;
+    case "JSXNamespacedName":
+      return `${name.namespace.name}:${name.name.name}`;
+    case "JSXMemberExpression":
+      return `${jsxName(name.object as ESTree.JSXElementName)}.${name.property.name}`;
+  }
+}
+
+/**
+ * The `ignoreElements` option: whether a node sits inside a JSX element whose name matches one of `patterns`
+ * (`["svg", "*.svg"]`, `*` as a wildcard). Always `false` without patterns.
+ */
+export function ignoredElements(patterns: string[] | undefined): (node: ESTree.Node) => boolean {
+  const regexes = (patterns ?? []).map((glob) => new RegExp(`^${glob.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`));
+  if (regexes.length === 0) return () => false;
+  return (node) => {
+    for (let current: ESTree.Node | null | undefined = node; current; current = current.parent as ESTree.Node | undefined) {
+      if (current.type !== "JSXElement") continue;
+      const name = jsxName(current.openingElement.name);
+      if (regexes.some((pattern) => pattern.test(name))) return true;
+    }
+    return false;
+  };
+}
+
 /** Props a component passes its classes through (`className={className}`): what they hold isn't visible here. */
 const PASSTHROUGH = /^(className|class|classes|classNames)$/;
 

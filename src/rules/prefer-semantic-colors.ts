@@ -2,6 +2,7 @@ import { defineRule, type ESTree, type Node } from "@oxlint/plugins";
 import { type ClassOptions, arbitraryValue, classLoc, classVisitor, splitClasses } from "../utils/classes.ts";
 import { COLOR, COLOR_ATTRIBUTES, Palette, type PaletteOptions, TOKEN_REFERENCE, hardcodesColor } from "../utils/colors.ts";
 import { fileMatches } from "../utils/files.ts";
+import { ignoredElements } from "../utils/jsx.ts";
 import { DEFAULT_STYLE_ATTRIBUTES, type StyleOptions, StyleResolver, propertyKey, staticStyleValue, toCamelCase } from "../utils/styles.ts";
 
 interface Options extends ClassOptions, StyleOptions, PaletteOptions {
@@ -12,6 +13,8 @@ interface Options extends ClassOptions, StyleOptions, PaletteOptions {
   hardcoded?: boolean;
   /** Classes, colors or values that are fine, for example `["white", "text-black", "--gray-*"]`. `*` works as a wildcard. */
   allow?: string[];
+  /** JSX elements (and their descendants) where palette colors are fine, for example `["svg"]`. `*` works as a wildcard. */
+  ignoreElements?: string[];
   /** Files where palette colors are fine (globs relative to the package root), for example the token definitions. */
   ignore?: string[];
 }
@@ -52,6 +55,7 @@ export default defineRule({
           extendTailwind: { type: "boolean" },
           hardcoded: { type: "boolean" },
           allow: { type: "array", items: { type: "string" } },
+          ignoreElements: { type: "array", items: { type: "string" } },
           ignore: { type: "array", items: { type: "string" } },
           attributes: { type: "array", items: { type: "string" } },
           callees: { type: "array", items: { type: "string" } },
@@ -68,6 +72,7 @@ export default defineRule({
     const checkHardcoded = options.hardcoded ?? false;
     const allow = (options.allow ?? []).map(globToRegExp);
     const allowed = (...candidates: string[]) => candidates.some((candidate) => allow.some((pattern) => pattern.test(candidate)));
+    const inIgnoredElement = ignoredElements(options.ignoreElements);
     const styleAttributes = options.styleAttributes ?? DEFAULT_STYLE_ATTRIBUTES;
     const styles = new StyleResolver(context.sourceCode.ast as unknown as ESTree.Program);
 
@@ -146,8 +151,12 @@ export default defineRule({
     }
 
     return {
-      ...classes,
+      CallExpression(node: ESTree.CallExpression) {
+        if (inIgnoredElement(node)) return;
+        classes.CallExpression(node);
+      },
       Property(node: ESTree.ObjectProperty) {
+        if (inIgnoredElement(node)) return;
         const key = propertyKey(node);
         // Pseudo / media blocks and StyleX `default:` branches are checked through their declaration.
         if (!key || key === "default" || /^[:@]/.test(key)) return;
@@ -163,6 +172,7 @@ export default defineRule({
         checkLeaves(toCamelCase(key), node.value);
       },
       JSXAttribute(node: ESTree.JSXAttribute) {
+        if (inIgnoredElement(node)) return;
         classes.JSXAttribute(node);
         if (node.name.type !== "JSXIdentifier" || !COLOR_ATTRIBUTES.has(node.name.name)) return;
         const name = node.name.name;
