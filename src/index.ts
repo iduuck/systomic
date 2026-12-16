@@ -17,6 +17,7 @@ import maxBlur from "./suggestions/max-blur.ts";
 import noConditionalExitContent from "./rules/no-conditional-exit-content.ts";
 import noConditionalOverlay from "./rules/no-conditional-overlay.ts";
 import noNativeScrollbar from "./rules/no-native-scrollbar.ts";
+import noReachIn from "./rules/no-reach-in.ts";
 import noHardcodedValues from "./rules/no-hardcoded-values.ts";
 import originAwareScale from "./rules/origin-aware-scale.ts";
 import preferComponent from "./rules/prefer-component.ts";
@@ -51,6 +52,7 @@ const plugin = definePlugin({
     "no-conditional-overlay": noConditionalOverlay,
     "no-hardcoded-values": noHardcodedValues,
     "no-native-scrollbar": noNativeScrollbar,
+    "no-reach-in": noReachIn,
     "origin-aware-scale": originAwareScale,
     "prefer-component": preferComponent,
     "prefer-dvh": preferDvh,

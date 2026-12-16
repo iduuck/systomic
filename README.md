@@ -69,6 +69,7 @@ Two presets:
 | [`no-conditional-exit-content`](docs/rules/no-conditional-exit-content.md) | warn | | Content in a dialog, popover or collapsible hidden by a value that is cleared as it closes (`{selected && …}` with `open={!!selected}`), so it disappears before the exit animation ends. |
 | [`no-hardcoded-values`](docs/rules/no-hardcoded-values.md) | warn | | Hardcoded lengths and colors (`p-[12px]`, `bg-[#fff]`, `padding: 12`). Autofix to the scale. |
 | [`no-native-scrollbar`](docs/rules/no-native-scrollbar.md) | warn | ✓ | Scrolling elements with the default scrollbar, which is wide and gray on Windows and Linux. Autofix to `scrollbar-thin`. |
+| [`no-reach-in`](docs/rules/no-reach-in.md) | warn | | Classes on a sealed component's call site that style what is inside it (`[&_svg]:size-5`, `*:p-2`), based on `@systomic-sealed` or the `components` option. |
 | [`prefer-temporal`](docs/rules/prefer-temporal.md) | warn | | `Date` instead of Temporal (`new Date()`, `Date.parse`, `: Date`, …), with the trap each pattern hides. |
 | [`prefer-temporal-over-libraries`](docs/rules/prefer-temporal-over-libraries.md) | warn | | Imports of date libraries (moment, dayjs, date-fns, luxon, …). |
 | [`prefer-semantic-colors`](docs/rules/prefer-semantic-colors.md) | warn | ✓ | Palette colors (`bg-blue-500`, `var(--color-gray-200)`, `colors.blue500`) instead of semantic tokens (`bg-primary`). |
