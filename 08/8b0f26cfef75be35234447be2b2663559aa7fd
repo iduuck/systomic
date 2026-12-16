@@ -1,0 +1,19 @@
+README.md
+  s_63d6968b96e388::t_cb7c6598a9673f 1-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "088b0f26cfef75be35234447be2b2663559aa7fd",
+  "prompts": {},
+  "sessions": {
+    "s_63d6968b96e388": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a4e-f8f7-7972-a3c7-30f172abbc79",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick <nick@Nicks-Mac-Mini.local>"
+    }
+  }
+}
