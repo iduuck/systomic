@@ -22,6 +22,7 @@
     "systomic/no-conditional-exit-content": "warn",
     "systomic/no-hardcoded-values": "warn",
     "systomic/no-native-scrollbar": "warn",
+    "systomic/no-reach-in": "warn",
     "systomic/prefer-temporal": "warn",
     "systomic/prefer-temporal-over-libraries": "warn",
     "systomic/prefer-semantic-colors": "warn",

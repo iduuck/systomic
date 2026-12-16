@@ -42,7 +42,7 @@ export const rules: Rule[] = [
     fix: null,
     summary: "Icons inside components that don't match the allowed name, props or import source.",
     lede: "Buttons expect 16px icons from one set, alerts only allow status icons, and compact variants take none at all. Declare the rule once and every call site is checked.",
-    related: ["component-overrides", "animated-icon-swap", "required-parts"],
+    related: ["component-overrides", "no-reach-in", "animated-icon-swap", "required-parts"],
     demo: {
       before: `<ActionButton>
   <ArrowRight size={24} />
@@ -64,7 +64,7 @@ export const rules: Rule[] = [
     fix: null,
     summary: "Props, classes and styles a component doesn't allow.",
     lede: "A component says which props, classes and styles a call site may pass. Everything else stays the component's business, so a Button looks like a Button everywhere.",
-    related: ["required-parts", "no-hardcoded-values"],
+    related: ["no-reach-in", "required-parts", "no-hardcoded-values"],
     demo: {
       before: `<Button className="h-[52px] bg-red-500">
   Delete
@@ -202,6 +202,28 @@ export const rules: Rule[] = [
 ) : (
   <Skeleton />
 )}`,
+    },
+  },
+  {
+    id: "no-reach-in",
+    title: "No reach-in",
+    group: "components",
+    preset: "rule",
+    severity: "warn",
+    stylelint: false,
+    fix: null,
+    summary: "Classes on a sealed component that style what is inside it, like `[&_svg]:size-5`.",
+    lede: "`[&_svg]:size-5` on a Button resizes its icon from the outside, past the props and variants the Button offers. Sealed components keep their insides to themselves: call sites style the box, the component decides what is in it.",
+    related: ["component-overrides", "component-icons"],
+    demo: {
+      before: `<Button className="[&_svg]:size-5">
+  <SaveIcon />
+  Save
+</Button>`,
+      after: `<Button iconSize="lg">
+  <SaveIcon />
+  Save
+</Button>`,
     },
   },
   {

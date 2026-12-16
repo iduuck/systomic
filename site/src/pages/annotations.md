@@ -198,6 +198,20 @@ Marks an app component as an overlay that must stay mounted and open through `op
 export function Confirm(props: ConfirmProps) {}
 ```
 
+## `@systomic-sealed`
+
+Call sites may style the component's box, but not what is inside it. Classes like `[&_svg]:size-5`, `[&>div]:p-6` or `*:p-2` on its `className` are reported. List exceptions with `except:`, separated by spaces or commas; `*` in the utility is a wildcard. Used by [`no-reach-in`](/rules/no-reach-in).
+
+```tsx
+/** @systomic-sealed except:[&_svg]:shrink-0 */
+export function Button(props: ButtonProps) {}
+```
+
+```tsx
+<Button className="mt-4 [&_svg]:shrink-0" /> // fine
+<Button className="[&_svg]:size-5" />        // reported
+```
+
 ## Across files and packages
 
 Annotations are read where the component is declared: relative and aliased imports, barrel files, default exports and packages in `node_modules`.
