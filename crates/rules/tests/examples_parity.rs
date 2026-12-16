@@ -2,7 +2,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use regex::Regex;
-use systomic_config::{ResolvedConfig, RuleStatus, all_rules, find_by_legacy_name};
+use serde_json::json;
+use systomic_config::{ResolvedConfig, RuleSetting, RuleStatus, all_rules, find_by_legacy_name};
 use systomic_rules::lint_project;
 
 fn repo_root() -> PathBuf {
@@ -47,7 +48,14 @@ fn implemented_rules_match_examples_directory() {
     let root = repo_root();
     let examples_root = root.join("examples");
     let rules_dir = examples_root.join("src/rules");
-    let config = ResolvedConfig::default_recommended(examples_root.clone());
+    let mut config = ResolvedConfig::default_recommended(examples_root.clone());
+    // Enable suggestions too so every implemented rule (recommended + suggestions) is checked.
+    for r in all_rules() {
+        config.rules.entry(r.name.to_string()).or_insert_with(|| RuleSetting {
+            severity: r.default_severity,
+            options: json!({}),
+        });
+    }
 
     let implemented: Vec<_> = all_rules()
         .iter()
@@ -74,6 +82,11 @@ fn implemented_rules_match_examples_directory() {
                 expected.extend(expected_in_file(&examples_root, &path, rule.name));
             }
         }
+        assert!(
+            !expected.is_empty(),
+            "expected at least one diagnostic in {}",
+            rule_folder.display()
+        );
         expected.sort();
 
         let report = lint_project(&config, std::slice::from_ref(&rule_folder), false);

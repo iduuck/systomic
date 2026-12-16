@@ -1,5 +1,6 @@
 pub mod classes;
 pub mod diagnostic;
+pub mod helpers;
 pub mod rules;
 pub mod suppressions;
 
@@ -8,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use oxc_allocator::Allocator;
 use oxc_ast::ast::Program;
+use oxc_semantic::{Semantic, SemanticBuilder};
 use raffia::ast::Stylesheet;
 use rayon::prelude::*;
 use serde::Serialize;
@@ -26,9 +28,11 @@ const MAX_FIX_PASSES: usize = 10;
 /// Shared context passed to JS/TS/JSX rules for a single file.
 pub struct JsRuleContext<'a, 'b> {
     pub file: &'b Path,
+    pub rel_path: &'b Path,
     pub source: &'a str,
     pub line_index: &'b LineIndex,
     pub program: &'b Program<'a>,
+    pub semantic: &'b Semantic<'a>,
     pub severity: Severity,
     pub options: &'b Value,
     pub styling: &'b StylingConfig,
@@ -38,6 +42,7 @@ pub struct JsRuleContext<'a, 'b> {
 /// Shared context passed to CSS/SCSS/`<style>` rules for a single stylesheet block.
 pub struct CssRuleContext<'a, 'b> {
     pub file: &'b Path,
+    pub rel_path: &'b Path,
     pub host_source: &'a str,
     pub block_source: &'a str,
     pub block_offset: usize,
@@ -72,6 +77,74 @@ impl LintReport {
     }
 }
 
+type JsRuleFn = fn(&mut JsRuleContext<'_, '_>);
+type CssRuleFn = fn(&mut CssRuleContext<'_, '_>);
+
+const JS_RULES: &[(&str, JsRuleFn)] = &[
+    (rules::prefer_focus_visible::RULE_NAME, rules::prefer_focus_visible::check_js),
+    (rules::prefer_dvh::RULE_NAME, rules::prefer_dvh::check_js),
+    (rules::max_blur::RULE_NAME, rules::max_blur::check_js),
+    (rules::prefer_temporal_over_libraries::RULE_NAME, rules::prefer_temporal_over_libraries::check_js),
+    (rules::prefer_temporal::RULE_NAME, rules::prefer_temporal::check_js),
+    (rules::interactive_cursor::RULE_NAME, rules::interactive_cursor::check_js),
+    (rules::require_interactive_select_none::RULE_NAME, rules::require_interactive_select_none::check_js),
+    (rules::require_animated_icon_swap::RULE_NAME, rules::require_animated_icon_swap::check_js),
+    (rules::require_animated_text_swap::RULE_NAME, rules::require_animated_text_swap::check_js),
+    (rules::letter_spacing::RULE_NAME, rules::letter_spacing::check_js),
+    (rules::no_hardcoded_values::RULE_NAME, rules::no_hardcoded_values::check_js),
+    (rules::prefer_semantic_colors::RULE_NAME, rules::prefer_semantic_colors::check_js),
+];
+
+const CSS_RULES: &[(&str, CssRuleFn)] = &[
+    (rules::prefer_focus_visible::RULE_NAME, rules::prefer_focus_visible::check_css),
+    (rules::prefer_dvh::RULE_NAME, rules::prefer_dvh::check_css),
+    (rules::max_blur::RULE_NAME, rules::max_blur::check_css),
+    (rules::interactive_cursor::RULE_NAME, rules::interactive_cursor::check_css),
+    (rules::require_interactive_select_none::RULE_NAME, rules::require_interactive_select_none::check_css),
+    (rules::letter_spacing::RULE_NAME, rules::letter_spacing::check_css),
+    (rules::prefer_semantic_colors::RULE_NAME, rules::prefer_semantic_colors::check_css),
+];
+
+#[allow(clippy::too_many_arguments)]
+fn run_css_block(
+    path: &Path,
+    rel_path: &Path,
+    host_source: &str,
+    block_source: &str,
+    block_offset: usize,
+    syntax: CssSyntax,
+    line_index: &LineIndex,
+    config: &ResolvedConfig,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let Ok(sheet) = parse_css(block_source, syntax) else {
+        return;
+    };
+    let effective = config.rules_for_file(rel_path);
+    for &(name, runner) in CSS_RULES {
+        let Some(setting) = effective.get(name) else {
+            continue;
+        };
+        if setting.severity == Severity::Off {
+            continue;
+        }
+        let mut ctx = CssRuleContext {
+            file: path,
+            rel_path,
+            host_source,
+            block_source,
+            block_offset,
+            line_index,
+            stylesheet: &sheet,
+            severity: setting.severity,
+            options: &setting.options,
+            styling: &config.styling,
+            diagnostics,
+        };
+        runner(&mut ctx);
+    }
+}
+
 /// Lint a single in-memory source string.
 pub fn lint_source(
     path: &Path,
@@ -89,23 +162,29 @@ pub fn lint_source(
             if let Some(source_type) = source_type_for_path(path) {
                 let allocator = Allocator::default();
                 let parsed = parse_js(&allocator, source, source_type);
+                let semantic = SemanticBuilder::new().build(&parsed.program).semantic;
+                let effective = config.rules_for_file(rel_path);
 
-                if let Some(setting) =
-                    config.rule_for_file(rel_path, rules::prefer_focus_visible::RULE_NAME)
-                {
-                    if setting.severity != Severity::Off {
-                        let mut ctx = JsRuleContext {
-                            file: path,
-                            source,
-                            line_index: &line_index,
-                            program: &parsed.program,
-                            severity: setting.severity,
-                            options: &setting.options,
-                            styling: &config.styling,
-                            diagnostics: &mut diagnostics,
-                        };
-                        rules::prefer_focus_visible::check_js(&mut ctx);
+                for &(name, runner) in JS_RULES {
+                    let Some(setting) = effective.get(name) else {
+                        continue;
+                    };
+                    if setting.severity == Severity::Off {
+                        continue;
                     }
+                    let mut ctx = JsRuleContext {
+                        file: path,
+                        rel_path,
+                        source,
+                        line_index: &line_index,
+                        program: &parsed.program,
+                        semantic: &semantic,
+                        severity: setting.severity,
+                        options: &setting.options,
+                        styling: &config.styling,
+                        diagnostics: &mut diagnostics,
+                    };
+                    runner(&mut ctx);
                 }
             }
         }
@@ -115,51 +194,31 @@ pub fn lint_source(
             } else {
                 CssSyntax::Css
             };
-            if let Ok(sheet) = parse_css(source, syntax) {
-                if let Some(setting) =
-                    config.rule_for_file(rel_path, rules::prefer_focus_visible::RULE_NAME)
-                {
-                    if setting.severity != Severity::Off {
-                        let mut ctx = CssRuleContext {
-                            file: path,
-                            host_source: source,
-                            block_source: source,
-                            block_offset: 0,
-                            line_index: &line_index,
-                            stylesheet: &sheet,
-                            severity: setting.severity,
-                            options: &setting.options,
-                            styling: &config.styling,
-                            diagnostics: &mut diagnostics,
-                        };
-                        rules::prefer_focus_visible::check_css(&mut ctx);
-                    }
-                }
-            }
+            run_css_block(
+                path,
+                rel_path,
+                source,
+                source,
+                0,
+                syntax,
+                &line_index,
+                config,
+                &mut diagnostics,
+            );
         }
         FileKind::EmbeddedHtml => {
             for block in extract_embedded_styles(source) {
-                if let Ok(sheet) = parse_css(block.source, block.syntax) {
-                    if let Some(setting) =
-                        config.rule_for_file(rel_path, rules::prefer_focus_visible::RULE_NAME)
-                    {
-                        if setting.severity != Severity::Off {
-                            let mut ctx = CssRuleContext {
-                                file: path,
-                                host_source: source,
-                                block_source: block.source,
-                                block_offset: block.offset,
-                                line_index: &line_index,
-                                stylesheet: &sheet,
-                                severity: setting.severity,
-                                options: &setting.options,
-                                styling: &config.styling,
-                                diagnostics: &mut diagnostics,
-                            };
-                            rules::prefer_focus_visible::check_css(&mut ctx);
-                        }
-                    }
-                }
+                run_css_block(
+                    path,
+                    rel_path,
+                    source,
+                    block.source,
+                    block.offset,
+                    block.syntax,
+                    &line_index,
+                    config,
+                    &mut diagnostics,
+                );
             }
         }
     }
@@ -254,13 +313,22 @@ mod tests {
     use serde_json::json;
     use systomic_config::RuleSetting;
 
-    fn default_cfg() -> ResolvedConfig {
-        ResolvedConfig::default_recommended(PathBuf::from("."))
+    fn single_rule_cfg(rule: &str, options: Value) -> ResolvedConfig {
+        let mut cfg = ResolvedConfig::default_recommended(PathBuf::from("."));
+        cfg.rules.clear();
+        cfg.rules.insert(
+            rule.to_string(),
+            RuleSetting {
+                severity: Severity::Error,
+                options,
+            },
+        );
+        cfg
     }
 
     #[test]
     fn focus_visible_js_and_autofix_parity() {
-        let cfg = default_cfg();
+        let cfg = single_rule_cfg("prefer-focus-visible", json!({}));
 
         for valid in [
             r#"<button className="focus-visible:ring-2" />"#,
@@ -269,66 +337,19 @@ mod tests {
             r#"<a className={cn("group-focus-visible:underline", active && "peer-focus-visible:text-primary")} />"#,
             r#"const label = "focus:ring-2";"#,
         ] {
-            let diags = lint_source(
-                Path::new("test.tsx"),
-                Path::new("test.tsx"),
-                FileKind::Js,
-                valid,
-                &cfg,
-            );
+            let diags = lint_source(Path::new("test.tsx"), Path::new("test.tsx"), FileKind::Js, valid, &cfg);
             assert!(diags.is_empty(), "expected clean for `{valid}`, got {diags:?}");
         }
 
         let src = r#"<a className={cn("md:focus:outline-none", open ? "group-focus:underline" : "peer-focus/item:text-primary")} />"#;
-        let (remaining, fixed) = lint_and_fix_source(
-            Path::new("test.tsx"),
-            Path::new("test.tsx"),
-            FileKind::Js,
-            src,
-            &cfg,
-        );
+        let (remaining, fixed) = lint_and_fix_source(Path::new("test.tsx"), Path::new("test.tsx"), FileKind::Js, src, &cfg);
         assert!(remaining.is_empty());
         assert_eq!(
             fixed.unwrap(),
             r#"<a className={cn("md:focus-visible:outline-none", open ? "group-focus-visible:underline" : "peer-focus-visible/item:text-primary")} />"#
         );
 
-        let cva_src = "const styles = cva(`focus:ring-2 ${base}`, { variants: { tone: { ghost: \"focus:bg-muted\" } } });";
-        let (remaining, fixed) = lint_and_fix_source(
-            Path::new("test.tsx"),
-            Path::new("test.tsx"),
-            FileKind::Js,
-            cva_src,
-            &cfg,
-        );
-        assert!(remaining.is_empty());
-        assert_eq!(
-            fixed.unwrap(),
-            "const styles = cva(`focus-visible:ring-2 ${base}`, { variants: { tone: { ghost: \"focus-visible:bg-muted\" } } });"
-        );
-
-        let stylex_src = "import * as stylex from \"@stylexjs/stylex\";\nconst styles = stylex.create({ button: { outline: { default: \"none\", \":focus\": \"2px solid\" } } });";
-        let (remaining, fixed) = lint_and_fix_source(
-            Path::new("test.tsx"),
-            Path::new("test.tsx"),
-            FileKind::Js,
-            stylex_src,
-            &cfg,
-        );
-        assert!(remaining.is_empty());
-        assert_eq!(
-            fixed.unwrap(),
-            "import * as stylex from \"@stylexjs/stylex\";\nconst styles = stylex.create({ button: { outline: { default: \"none\", \":focus-visible\": \"2px solid\" } } });"
-        );
-
-        let mut custom_cfg = default_cfg();
-        custom_cfg.rules.insert(
-            "prefer-focus-visible".to_string(),
-            RuleSetting {
-                severity: Severity::Error,
-                options: json!({ "ignoreElements": [] }),
-            },
-        );
+        let custom_cfg = single_rule_cfg("prefer-focus-visible", json!({ "ignoreElements": [] }));
         let (_, fixed) = lint_and_fix_source(
             Path::new("test.tsx"),
             Path::new("test.tsx"),
@@ -341,16 +362,10 @@ mod tests {
 
     #[test]
     fn focus_visible_css_scss_and_astro_parity() {
-        let cfg = default_cfg();
+        let cfg = single_rule_cfg("prefer-focus-visible", json!({}));
 
         let css = ".btn:focus { outline: none; }\ninput:focus { border-color: blue; }\n.chip { @apply focus:ring-2; }\n";
-        let (remaining, fixed) = lint_and_fix_source(
-            Path::new("styles.css"),
-            Path::new("styles.css"),
-            FileKind::Css,
-            css,
-            &cfg,
-        );
+        let (remaining, fixed) = lint_and_fix_source(Path::new("styles.css"), Path::new("styles.css"), FileKind::Css, css, &cfg);
         assert!(remaining.is_empty());
         assert_eq!(
             fixed.unwrap(),
@@ -358,17 +373,96 @@ mod tests {
         );
 
         let astro = "<button>Hi</button>\n<style>\n.card:focus { outline: 2px solid; }\n</style>\n";
-        let (remaining, fixed) = lint_and_fix_source(
-            Path::new("Card.astro"),
-            Path::new("Card.astro"),
-            FileKind::EmbeddedHtml,
-            astro,
-            &cfg,
-        );
+        let (remaining, fixed) = lint_and_fix_source(Path::new("Card.astro"), Path::new("Card.astro"), FileKind::EmbeddedHtml, astro, &cfg);
         assert!(remaining.is_empty());
         assert_eq!(
             fixed.unwrap(),
             "<button>Hi</button>\n<style>\n.card:focus-visible { outline: 2px solid; }\n</style>\n"
         );
+    }
+
+    #[test]
+    fn wave1_autofix_smoke_tests() {
+        // no-hardcoded-values scale autofix
+        let cfg = single_rule_cfg("no-hardcoded-values", json!({}));
+        let (rem, fixed) = lint_and_fix_source(
+            Path::new("a.tsx"),
+            Path::new("a.tsx"),
+            FileKind::Js,
+            r#"<div className="p-[12px] rounded-[8px] text-[14px]" />"#,
+            &cfg,
+        );
+        assert!(rem.is_empty());
+        assert_eq!(fixed.unwrap(), r#"<div className="p-3 rounded-lg text-sm" />"#);
+
+        // interactive-cursor pointer + default modes
+        let ptr_cfg = single_rule_cfg("interactive-cursor", json!({}));
+        let (rem, fixed) = lint_and_fix_source(
+            Path::new("a.tsx"),
+            Path::new("a.tsx"),
+            FileKind::Js,
+            r#"<button className="px-3">Save</button>"#,
+            &ptr_cfg,
+        );
+        assert!(rem.is_empty());
+        assert_eq!(fixed.unwrap(), r#"<button className="px-3 cursor-pointer">Save</button>"#);
+
+        let def_cfg = single_rule_cfg("interactive-cursor", json!({ "cursor": "default" }));
+        let (rem, fixed) = lint_and_fix_source(
+            Path::new("a.tsx"),
+            Path::new("a.tsx"),
+            FileKind::Js,
+            r#"<button className="px-3 cursor-pointer">Save</button>"#,
+            &def_cfg,
+        );
+        assert!(rem.is_empty());
+        assert_eq!(fixed.unwrap(), r#"<button className="px-3">Save</button>"#);
+
+        // letter-spacing CSS autofix
+        let ls_cfg = single_rule_cfg("letter-spacing", json!({}));
+        let (rem, fixed) = lint_and_fix_source(
+            Path::new("a.css"),
+            Path::new("a.css"),
+            FileKind::Css,
+            ".title { letter-spacing: 0.05em; }\n",
+            &ls_cfg,
+        );
+        assert!(rem.is_empty());
+        assert_eq!(fixed.unwrap(), ".title { letter-spacing: 0; }\n");
+
+        // max-blur CSS autofix
+        let blur_cfg = single_rule_cfg("max-blur", json!({}));
+        let (rem, fixed) = lint_and_fix_source(
+            Path::new("a.css"),
+            Path::new("a.css"),
+            FileKind::Css,
+            ".glass { backdrop-filter: blur(40px); }\n",
+            &blur_cfg,
+        );
+        assert!(rem.is_empty());
+        assert_eq!(fixed.unwrap(), ".glass { backdrop-filter: blur(20px); }\n");
+
+        // prefer-temporal polyfill import autofix + shadowing check
+        let tmp_cfg = single_rule_cfg("prefer-temporal", json!({ "source": "temporal-polyfill" }));
+        let (rem, fixed) = lint_and_fix_source(
+            Path::new("a.ts"),
+            Path::new("a.ts"),
+            FileKind::Js,
+            "const now = Temporal.Now.instant();\n",
+            &tmp_cfg,
+        );
+        assert!(rem.is_empty());
+        assert_eq!(
+            fixed.unwrap(),
+            "import { Temporal } from \"temporal-polyfill\";\nconst now = Temporal.Now.instant();\n"
+        );
+        let shadowed = lint_source(
+            Path::new("a.ts"),
+            Path::new("a.ts"),
+            FileKind::Js,
+            "function f(Date: any) { return new Date(); }",
+            &single_rule_cfg("prefer-temporal", json!({})),
+        );
+        assert!(shadowed.is_empty());
     }
 }

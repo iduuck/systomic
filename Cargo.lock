@@ -1293,9 +1293,11 @@ dependencies = [
 name = "systomic-rules"
 version = "1.0.0-alpha.0"
 dependencies = [
+ "globset",
  "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",
+ "oxc_semantic",
  "oxc_span",
  "raffia",
  "rayon",

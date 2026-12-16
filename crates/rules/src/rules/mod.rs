@@ -1,1 +1,12 @@
+pub mod interactive_cursor;
+pub mod letter_spacing;
+pub mod max_blur;
+pub mod no_hardcoded_values;
+pub mod prefer_dvh;
 pub mod prefer_focus_visible;
+pub mod prefer_semantic_colors;
+pub mod prefer_temporal;
+pub mod prefer_temporal_over_libraries;
+pub mod require_animated_icon_swap;
+pub mod require_animated_text_swap;
+pub mod require_interactive_select_none;

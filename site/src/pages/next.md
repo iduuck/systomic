@@ -43,17 +43,17 @@ Every implemented rule is verified directly against the existing `examples/src/r
 | v1 Rule | v0.x JS Plugin Name | Wave | JS/TS | CSS | Fix | Status |
 | --- | --- | :---: | :---: | :---: | :---: | --- |
 | `prefer-focus-visible` | `focus-visible` | 0 | ✓ | ✓ | ✓ | **Implemented** |
-| `no-hardcoded-values` | `no-hardcoded-values` | 1 | ✓ | | ✓ | Planned |
-| `prefer-dvh` | `prefer-dvh` | 1 | ✓ | ✓ | | Planned |
-| `prefer-semantic-colors` | `prefer-semantic-colors` | 1 | ✓ | ✓ | | Planned |
-| `prefer-temporal` | `prefer-temporal` | 1 | ✓ | | ✓ | Planned |
-| `prefer-temporal-over-libraries` | `prefer-temporal-over-libraries` | 1 | ✓ | | | Planned |
-| `require-animated-icon-swap` | `animated-icon-swap` | 1 | ✓ | | | Planned |
-| `require-animated-text-swap` | `animated-text-swap` | 1 | ✓ | | | Planned |
-| `require-interactive-select-none` | `interactive-select-none` | 1 | ✓ | ✓ | ✓ | Planned |
-| `max-blur` | `max-blur` | 1 | ✓ | ✓ | ✓ | Planned |
-| `interactive-cursor` | `interactive-cursor` | 1 | ✓ | ✓ | ✓ | Planned |
-| `letter-spacing` | `letter-spacing` | 1 | ✓ | ✓ | ✓ | Planned |
+| `no-hardcoded-values` | `no-hardcoded-values` | 1 | ✓ | | ✓ | **Implemented** |
+| `prefer-dvh` | `prefer-dvh` | 1 | ✓ | ✓ | | **Implemented** |
+| `prefer-semantic-colors` | `prefer-semantic-colors` | 1 | ✓ | ✓ | | **Implemented** |
+| `prefer-temporal` | `prefer-temporal` | 1 | ✓ | | ✓ | **Implemented** |
+| `prefer-temporal-over-libraries` | `prefer-temporal-over-libraries` | 1 | ✓ | | | **Implemented** |
+| `require-animated-icon-swap` | `animated-icon-swap` | 1 | ✓ | | | **Implemented** |
+| `require-animated-text-swap` | `animated-text-swap` | 1 | ✓ | | | **Implemented** |
+| `require-interactive-select-none` | `interactive-select-none` | 1 | ✓ | ✓ | ✓ | **Implemented** |
+| `max-blur` | `max-blur` | 1 | ✓ | ✓ | ✓ | **Implemented** |
+| `interactive-cursor` | `interactive-cursor` | 1 | ✓ | ✓ | ✓ | **Implemented** |
+| `letter-spacing` | `letter-spacing` | 1 | ✓ | ✓ | ✓ | **Implemented** |
 | `no-native-scrollbar` | `no-native-scrollbar` | 2 | ✓ | ✓ | ✓ | Planned |
 | `prefer-transition` | `prefer-transition` | 2 | ✓ | ✓ | | Planned |
 | `require-concentric-radius` | `concentric-radius` | 2 | ✓ | ✓ | | Planned |

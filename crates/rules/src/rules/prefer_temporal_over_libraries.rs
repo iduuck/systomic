@@ -1,0 +1,177 @@
+use oxc_ast::ast::{
+    CallExpression, ExportAllDeclaration, ExportNamedDeclaration, Expression, ImportDeclaration,
+    ImportExpression, ImportOrExportKind,
+};
+use oxc_ast_visit::{Visit, walk};
+use regex::Regex;
+use serde::Deserialize;
+
+use crate::diagnostic::Diagnostic;
+use crate::helpers::jsx::{file_matches_ignore, glob_to_regex};
+use crate::JsRuleContext;
+
+pub const RULE_NAME: &str = "prefer-temporal-over-libraries";
+
+const DEFAULT_LIBRARIES: &[&str] = &[
+    "moment",
+    "moment-timezone",
+    "dayjs",
+    "date-fns",
+    "date-fns-tz",
+    "@date-fns/*",
+    "luxon",
+    "spacetime",
+    "timeago.js",
+];
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawOptions {
+    libraries: Option<Vec<String>>,
+    allow: Option<Vec<String>>,
+    ignore: Option<Vec<String>>,
+}
+
+fn hint_for(pkg: &str) -> &'static str {
+    match pkg {
+        "moment" => "Temporal is immutable and covers parsing, math (`add`, `until`, `round`) and formatting (`toLocaleString`)",
+        "moment-timezone" => "`Temporal.ZonedDateTime` handles time zones natively (`withTimeZone`, `timeZoneId`)",
+        "dayjs" => "Temporal covers parsing, math (`add`, `until`, `round`) and formatting (`toLocaleString`) without plugins",
+        "date-fns" => "date-fns works on `Date`; Temporal has the same operations as methods (`add`, `subtract`, `until`, `since`, `round`, `compare`)",
+        "date-fns-tz" | "@date-fns/tz" => "`Temporal.ZonedDateTime` handles time zones natively",
+        "luxon" => "Temporal is the standard for what Luxon does (`ZonedDateTime`, `Duration`, `PlainDate`)",
+        _ => "Temporal covers parsing, math and formatting of dates and times",
+    }
+}
+
+fn package_name(specifier: &str) -> String {
+    let parts: Vec<&str> = specifier.split('/').collect();
+    if specifier.starts_with('@') && parts.len() >= 2 {
+        format!("{}/{}", parts[0], parts[1])
+    } else {
+        parts.first().copied().unwrap_or(specifier).to_string()
+    }
+}
+
+pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
+    let raw: RawOptions = serde_json::from_value(ctx.options.clone()).unwrap_or_default();
+    if file_matches_ignore(ctx.rel_path, raw.ignore.as_deref()) {
+        return;
+    }
+
+    let libraries: Vec<Regex> = raw
+        .libraries
+        .unwrap_or_else(|| DEFAULT_LIBRARIES.iter().map(|s| (*s).to_string()).collect())
+        .iter()
+        .map(|g| glob_to_regex(g))
+        .collect();
+    let allow: Vec<Regex> = raw
+        .allow
+        .unwrap_or_default()
+        .iter()
+        .map(|g| glob_to_regex(g))
+        .collect();
+
+    let mut visitor = JsVisitor {
+        ctx,
+        libraries,
+        allow,
+    };
+    visitor.visit_program(visitor.ctx.program);
+}
+
+struct JsVisitor<'a, 'b, 'c> {
+    ctx: &'c mut JsRuleContext<'a, 'b>,
+    libraries: Vec<Regex>,
+    allow: Vec<Regex>,
+}
+
+impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
+    fn check_source(&mut self, specifier: &str, start: usize, end: usize) {
+        if specifier.starts_with('.') || specifier.starts_with('/') {
+            return;
+        }
+        let name = package_name(specifier);
+        if !self.libraries.iter().any(|r| r.is_match(&name)) {
+            return;
+        }
+        if self.allow.iter().any(|r| r.is_match(&name)) {
+            return;
+        }
+        let lc = self.ctx.line_index.line_col(self.ctx.source, start);
+        self.ctx.diagnostics.push(Diagnostic {
+            rule: RULE_NAME.to_string(),
+            severity: self.ctx.severity,
+            message: format!("`{name}`: use Temporal instead. {}.", hint_for(&name)),
+            file: self.ctx.file.to_path_buf(),
+            start,
+            end,
+            line: lc.line,
+            column: lc.column,
+            fix: None,
+        });
+    }
+}
+
+impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
+    fn visit_import_declaration(&mut self, decl: &ImportDeclaration<'a>) {
+        if decl.import_kind != ImportOrExportKind::Type {
+            self.check_source(
+                decl.source.value.as_str(),
+                decl.span.start as usize,
+                decl.span.end as usize,
+            );
+        }
+    }
+
+    fn visit_export_named_declaration(&mut self, decl: &ExportNamedDeclaration<'a>) {
+        if decl.export_kind != ImportOrExportKind::Type {
+            if let Some(src) = &decl.source {
+                self.check_source(
+                    src.value.as_str(),
+                    decl.span.start as usize,
+                    decl.span.end as usize,
+                );
+            }
+        }
+        walk::walk_export_named_declaration(self, decl);
+    }
+
+    fn visit_export_all_declaration(&mut self, decl: &ExportAllDeclaration<'a>) {
+        if decl.export_kind != ImportOrExportKind::Type {
+            self.check_source(
+                decl.source.value.as_str(),
+                decl.span.start as usize,
+                decl.span.end as usize,
+            );
+        }
+    }
+
+    fn visit_import_expression(&mut self, expr: &ImportExpression<'a>) {
+        if let Expression::StringLiteral(lit) = &expr.source {
+            self.check_source(
+                lit.value.as_str(),
+                expr.span.start as usize,
+                expr.span.end as usize,
+            );
+        }
+        walk::walk_import_expression(self, expr);
+    }
+
+    fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
+        if let Expression::Identifier(id) = &call.callee {
+            if id.name.as_str() == "require" {
+                if let Some(Some(Expression::StringLiteral(lit))) =
+                    call.arguments.first().map(|a| a.as_expression())
+                {
+                    self.check_source(
+                        lit.value.as_str(),
+                        call.span.start as usize,
+                        call.span.end as usize,
+                    );
+                }
+            }
+        }
+        walk::walk_call_expression(self, call);
+    }
+}
