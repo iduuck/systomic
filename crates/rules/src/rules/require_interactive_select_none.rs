@@ -317,8 +317,25 @@ pub fn check_css(ctx: &mut CssRuleContext<'_, '_>) {
             || rule_controls
                 .get(&idx)
                 .is_some_and(|list| list.iter().any(|b| controls.get(b).is_some_and(|e| e.2)));
+        let rule_slice = ctx
+            .host_source
+            .get(rule.rule_start..rule.rule_end)
+            .unwrap_or("");
+        let is_single_line = !rule_slice.contains('\n');
         let fix = if others {
             None
+        } else if is_single_line {
+            let mut insert_at = rule.block_close_offset;
+            while insert_at > rule.rule_start
+                && ctx.host_source.as_bytes().get(insert_at - 1) == Some(&b' ')
+            {
+                insert_at -= 1;
+            }
+            Some(TextEdit {
+                start: insert_at,
+                end: insert_at,
+                replacement: " -webkit-user-select: none; user-select: none;".to_string(),
+            })
         } else {
             Some(TextEdit {
                 start: rule.block_close_offset,

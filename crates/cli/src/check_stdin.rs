@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -15,11 +16,21 @@ struct BatchRequest {
 }
 
 #[derive(Debug, Deserialize)]
+struct BatchRuleSpec {
+    severity: String,
+    #[serde(default)]
+    options: Value,
+}
+
+#[derive(Debug, Deserialize)]
 struct BatchCase {
     id: usize,
     filename: String,
     code: String,
-    rule: String,
+    #[serde(default)]
+    rule: Option<String>,
+    #[serde(default)]
+    rules: Option<HashMap<String, BatchRuleSpec>>,
     #[serde(default)]
     options: Value,
     #[serde(default)]
@@ -175,23 +186,43 @@ pub fn run_check_stdin() -> ExitCode {
                 .map(Path::to_path_buf)
                 .unwrap_or_else(|_| path.clone());
 
-            let bare = case.rule.strip_prefix("systomic/").unwrap_or(&case.rule);
-            let canonical = find_by_legacy_name(bare).map(|m| m.name).unwrap_or(bare);
-
             let mut cfg = ResolvedConfig::default_recommended(root_dir);
             cfg.rules.clear();
-            let options = if case.options.is_object() {
-                case.options
-            } else {
-                Value::Object(Default::default())
-            };
-            cfg.rules.insert(
-                canonical.to_string(),
-                RuleSetting {
-                    severity: Severity::Error,
-                    options,
-                },
-            );
+            if let Some(rules_map) = case.rules {
+                for (rule_name, spec) in rules_map {
+                    let bare = rule_name.strip_prefix("systomic/").unwrap_or(&rule_name);
+                    let canonical = find_by_legacy_name(bare).map(|m| m.name).unwrap_or(bare);
+                    let severity = match spec.severity.as_str() {
+                        "warn" | "warning" => Severity::Warn,
+                        "off" => Severity::Off,
+                        _ => Severity::Error,
+                    };
+                    let options = if spec.options.is_object() {
+                        spec.options
+                    } else {
+                        Value::Object(Default::default())
+                    };
+                    cfg.rules.insert(
+                        canonical.to_string(),
+                        RuleSetting { severity, options },
+                    );
+                }
+            } else if let Some(rule_name) = case.rule {
+                let bare = rule_name.strip_prefix("systomic/").unwrap_or(&rule_name);
+                let canonical = find_by_legacy_name(bare).map(|m| m.name).unwrap_or(bare);
+                let options = if case.options.is_object() {
+                    case.options
+                } else {
+                    Value::Object(Default::default())
+                };
+                cfg.rules.insert(
+                    canonical.to_string(),
+                    RuleSetting {
+                        severity: Severity::Error,
+                        options,
+                    },
+                );
+            }
             apply_settings_to_config(&mut cfg, &case.settings);
 
             let kind = kind_for_filename(&path);

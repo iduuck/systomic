@@ -349,9 +349,16 @@ pub fn check_css(ctx: &mut CssRuleContext<'_, '_>) {
                         continue;
                     }
                     let lc = ctx.line_col(decl.decl_start);
+                    let mut remove_start = decl.decl_start;
                     let mut remove_end = decl.decl_end;
                     if ctx.host_source.as_bytes().get(remove_end) == Some(&b';') {
                         remove_end += 1;
+                    }
+                    if remove_start > 0
+                        && ctx.host_source.as_bytes()[remove_start - 1] == b' '
+                        && ctx.host_source.as_bytes().get(remove_end) == Some(&b' ')
+                    {
+                        remove_start -= 1;
                     }
                     ctx.diagnostics.push(Diagnostic {
                         rule: RULE_NAME.to_string(),
@@ -365,7 +372,7 @@ pub fn check_css(ctx: &mut CssRuleContext<'_, '_>) {
                         line: lc.line,
                         column: lc.column,
                         fix: Some(TextEdit {
-                            start: decl.decl_start,
+                            start: remove_start,
                             end: remove_end,
                             replacement: String::new(),
                         }),

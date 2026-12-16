@@ -10,6 +10,10 @@ export default defineConfig({
         find: /^\.\/rule-tester\.ts$/,
         replacement: path.join(root, "test/rust-rule-tester.ts"),
       },
+      {
+        find: /^stylelint$/,
+        replacement: path.join(root, "test/rust-stylelint-shim.ts"),
+      },
     ],
   },
   test: {
@@ -20,7 +24,6 @@ export default defineConfig({
       "test/packages.test.ts",
       "test/site-worker.test.ts",
       "test/smoke.test.ts",
-      "test/stylelint.test.ts",
     ],
   },
 });

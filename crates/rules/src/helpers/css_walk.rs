@@ -257,6 +257,35 @@ fn walk_statements<'a>(
                             }
                         }
                     }
+                    if let Some(parent) = parent_selector {
+                        let (decls, applies) = extract_direct_members(block, src, offset);
+                        if !decls.is_empty() || !applies.is_empty() {
+                            let b_span = block.span();
+                            let r_span = at_rule.span();
+                            let raw_sel = ancestor_selectors.last().copied().unwrap_or("");
+                            let anc = ancestor_selectors
+                                .iter()
+                                .rev()
+                                .skip(1)
+                                .copied()
+                                .collect();
+                            data.rules.push(CssRuleInfo {
+                                raw_selector: raw_sel,
+                                resolved_selector: parent.to_string(),
+                                ancestor_selectors: anc,
+                                selector_start: offset + r_span.start,
+                                selector_end: offset + r_span.end,
+                                rule_start: offset + r_span.start,
+                                rule_end: offset + r_span.end,
+                                block_close_offset: offset + b_span.end.saturating_sub(1),
+                                conditional: next_state.conditional,
+                                layered: next_state.layered,
+                                desktop_only: next_state.desktop_only,
+                                decls,
+                                applies,
+                            });
+                        }
+                    }
                     walk_statements(
                         &block.statements,
                         src,
