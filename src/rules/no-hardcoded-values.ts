@@ -2,6 +2,7 @@ import { defineRule, type ESTree, type Node } from "@oxlint/plugins";
 import { type ClassOptions, type ClassToken, arbitraryValue, classLoc, classVisitor, formatClass, replaceClassFix, splitClasses } from "../utils/classes.ts";
 import { COLOR, COLOR_ATTRIBUTES, TOKEN_REFERENCE, hardcodesColor } from "../utils/colors.ts";
 import { fileMatches } from "../utils/files.ts";
+import { ignoredElements } from "../utils/jsx.ts";
 import { TAILWIND_RADII } from "../utils/radius.ts";
 import { cssLengthToPx } from "../utils/font-size.ts";
 import { DEFAULT_STYLE_ATTRIBUTES, type StyleOptions, StyleResolver, propertyKey, staticStyleValue, toCamelCase } from "../utils/styles.ts";
@@ -66,17 +67,6 @@ function globToRegExp(glob: string): RegExp {
   return new RegExp(`^${glob.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`);
 }
 
-function jsxName(name: ESTree.JSXElementName): string {
-  switch (name.type) {
-    case "JSXIdentifier":
-      return name.name;
-    case "JSXNamespacedName":
-      return `${name.namespace.name}:${name.name.name}`;
-    case "JSXMemberExpression":
-      return `${jsxName(name.object as ESTree.JSXElementName)}.${name.property.name}`;
-  }
-}
-
 const stepName = (steps: number) => String(steps);
 
 /** Scale entries for value lookup: configured names first, so they win over Tailwind's names for the same value. */
@@ -131,17 +121,7 @@ export default defineRule({
     const checkColors = options.colors ?? true;
     const allow = (options.allow ?? []).map(globToRegExp);
     const allowed = (...candidates: string[]) => candidates.some((candidate) => allow.some((pattern) => pattern.test(candidate)));
-    const ignoreElements = (options.ignoreElements ?? []).map(globToRegExp);
-    const inIgnoredElement = (node: ESTree.Node): boolean => {
-      if (ignoreElements.length === 0) return false;
-      for (let current: ESTree.Node | null | undefined = node; current; current = current.parent as ESTree.Node | undefined) {
-        if (current.type === "JSXElement") {
-          const name = jsxName(current.openingElement.name);
-          if (ignoreElements.some((pattern) => pattern.test(name))) return true;
-        }
-      }
-      return false;
-    };
+    const inIgnoredElement = ignoredElements(options.ignoreElements);
     const styleAttributes = options.styleAttributes ?? DEFAULT_STYLE_ATTRIBUTES;
     const styles = new StyleResolver(context.sourceCode.ast as unknown as ESTree.Program);
 

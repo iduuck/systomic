@@ -50,9 +50,13 @@ Stylelint has no `no-hardcoded-values`, so there `hardcoded` defaults to `true`.
 
 The theme itself has to reference the palette. Exclude it with `ignore` (Oxlint). In Stylelint, use `ignoreFiles` or an `overrides` entry. Custom property definitions are never reported.
 
+Inline `<svg>` illustrations and logos often carry their own colors. Skip them with `ignoreElements`:
+
 ```jsonc
-"systomic/prefer-semantic-colors": ["warn", { "ignore": ["src/theme/**"] }]
+"systomic/prefer-semantic-colors": ["warn", { "ignore": ["src/theme/**"], "ignoreElements": ["svg", "*.svg"] }]
 ```
+
+`ignoreElements` skips matching JSX elements **and all of their descendants** (color attributes, classes, and inline styles). `*` works as a wildcard, so `"*.svg"` matches `<motion.svg>`. Sibling elements and shared class variables outside the ignored subtree are still checked.
 
 | Option | Default |
 | --- | --- |
@@ -60,5 +64,6 @@ The theme itself has to reference the palette. Exclude it with `ignore` (Oxlint)
 | `extendTailwind` | `true`; `false` drops Tailwind's families and `white` / `black` and uses only `palette` |
 | `hardcoded` | `false` in Oxlint (left to `no-hardcoded-values`), `true` in Stylelint: also report raw colors |
 | `allow` | `[]`: classes, colors (`white`, `gray-*`) or values, `*` wildcards |
+| `ignoreElements` | `[]` (Oxlint): JSX element names (and their descendants) to skip, e.g. `["svg"]`; `*` wildcards |
 | `ignore` | `[]` (Oxlint): file globs relative to the nearest `package.json`; see [monorepos](https://systomic.dev/configuration#ignoring-files) |
 | `attributes`, `callees`, `styleAttributes` | Oxlint, see [styling](../styling.md) |

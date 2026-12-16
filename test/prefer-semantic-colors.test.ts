@@ -30,6 +30,11 @@ ruleTester.run("prefer-semantic-colors", rule, {
     // allow / ignore / extendTailwind.
     { code: `<div className="bg-white text-black/80 hover:bg-gray-100" />`, options: [{ allow: ["white", "text-black*", "gray-*"] }] },
     { code: `<div className="bg-blue-500" />`, options: [{ ignore: ["**/*.tsx"] }] },
+    {
+      code: `<svg className="text-gray-400" style={{ color: "var(--color-blue-500)" }}><path fill="var(--color-red-500)" className={cn("stroke-white")} /><defs><stop stopColor="#fff" /></defs></svg>`,
+      options: [{ ignoreElements: ["svg"], hardcoded: true }],
+    },
+    { code: `<motion.svg className="fill-blue-500"><path stroke="var(--color-gray-900)" /></motion.svg>`, options: [{ ignoreElements: ["*.svg"] }] },
     { code: `<div className="bg-blue-500 text-white" />`, options: [{ extendTailwind: false, palette: ["brand"] }] },
   ],
   invalid: [
@@ -126,6 +131,12 @@ ruleTester.run("prefer-semantic-colors", rule, {
         { messageId: "hardcoded", data: { found: 'fill="red"' } },
         { messageId: "hardcoded", data: { found: 'stroke={"blue"}' } },
       ],
+    },
+    // `ignoreElements` only skips matching elements and their descendants; siblings and shared classes still report.
+    {
+      code: `const cls = "bg-blue-500"; const x = <><svg className={cls}><path fill="var(--color-red-500)" /></svg><div className={cls} /></>;`,
+      options: [{ ignoreElements: ["svg"] }],
+      errors: [{ messageId: "palette", data: { found: "bg-blue-500", color: "blue-500" } }],
     },
   ],
 });

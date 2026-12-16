@@ -1,6 +1,7 @@
 import type { Context, ESTree } from "@oxlint/plugins";
 import { currentModule, resolveSettings } from "./classes.ts";
 import { componentHasTag } from "./components.ts";
+import { jsxName } from "./jsx.ts";
 import { currentModuleEpoch, findDeclaration, type ParsedModule, type ResolveSettings, settingsKey } from "./modules.ts";
 
 /**
@@ -52,16 +53,7 @@ export const MAX_COMPONENT_DEPTH = 4;
 
 export const TAG = "@systomic-overlay";
 
-export function jsxName(name: ESTree.JSXElementName): string {
-  switch (name.type) {
-    case "JSXIdentifier":
-      return name.name;
-    case "JSXNamespacedName":
-      return `${name.namespace.name}:${name.name.name}`;
-    case "JSXMemberExpression":
-      return `${jsxName(name.object as ESTree.JSXElementName)}.${name.property.name}`;
-  }
-}
+export { jsxName };
 
 export function unwrap(node: ESTree.Node | null | undefined): ESTree.Node | null {
   let current = node ?? null;
