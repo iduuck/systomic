@@ -8,10 +8,36 @@ use systomic_config::ResolveConfig;
 /// Project module resolver backed by `oxc_resolver` with automatic `tsconfig.json` discovery.
 pub struct ModuleResolver {
     inner: Resolver,
+    fallback_inner: Option<Resolver>,
     root_dir: PathBuf,
     fallback_aliases: Vec<(String, String)>,
+    packages: Option<Vec<String>>,
     cache: RwLock<HashMap<(PathBuf, String), Option<PathBuf>>>,
     pkg_root_cache: RwLock<HashMap<PathBuf, PathBuf>>,
+}
+
+fn package_name_of(specifier: &str) -> &str {
+    if specifier.starts_with('@') {
+        let mut parts = specifier.splitn(3, '/');
+        if let (Some(scope), Some(name)) = (parts.next(), parts.next()) {
+            let len = scope.len() + 1 + name.len();
+            return &specifier[..len];
+        }
+    }
+    specifier.split('/').next().unwrap_or(specifier)
+}
+
+fn pkg_pattern_matches(pattern: &str, pkg: &str) -> bool {
+    if pattern == pkg || pattern == "*" {
+        return true;
+    }
+    if let Some(prefix) = pattern.strip_suffix("/*") {
+        return pkg == prefix || pkg.starts_with(&format!("{prefix}/"));
+    }
+    if let Some(prefix) = pattern.strip_suffix('*') {
+        return pkg.starts_with(prefix);
+    }
+    false
 }
 
 impl ModuleResolver {
@@ -82,10 +108,21 @@ impl ModuleResolver {
             ..ResolveOptions::default()
         };
 
+        let fallback_inner = if config.conditions.iter().any(|c| c == "source") {
+            let mut fb_opts = options.clone();
+            fb_opts.condition_names.retain(|c| c != "source");
+            fb_opts.main_fields.retain(|f| f != "source");
+            Some(Resolver::new(fb_opts))
+        } else {
+            None
+        };
+
         Self {
             inner: Resolver::new(options),
+            fallback_inner,
             root_dir,
             fallback_aliases,
+            packages: config.packages.clone(),
             cache: RwLock::new(HashMap::new()),
             pkg_root_cache: RwLock::new(HashMap::new()),
         }
@@ -146,9 +183,39 @@ impl ModuleResolver {
         resolved
     }
 
+    fn is_alias_specifier(&self, specifier: &str) -> bool {
+        self.fallback_aliases
+            .iter()
+            .any(|(prefix, _)| specifier.starts_with(prefix.as_str()))
+    }
+
+    fn package_allowed(&self, specifier: &str) -> bool {
+        let Some(allow) = &self.packages else {
+            return true;
+        };
+        if specifier.starts_with("./")
+            || specifier.starts_with("../")
+            || specifier == "."
+            || specifier.starts_with('/')
+            || self.is_alias_specifier(specifier)
+        {
+            return true;
+        }
+        let pkg = package_name_of(specifier);
+        allow.iter().any(|pat| pkg_pattern_matches(pat, pkg))
+    }
+
     fn resolve_uncached(&self, dir: &Path, pkg_root: &Path, specifier: &str) -> Option<PathBuf> {
+        if !self.package_allowed(specifier) {
+            return None;
+        }
         if let Ok(res) = self.inner.resolve(dir, specifier) {
             return Some(res.full_path());
+        }
+        if let Some(fb) = &self.fallback_inner {
+            if let Ok(res) = fb.resolve(dir, specifier) {
+                return Some(res.full_path());
+            }
         }
         // Fallback prefix aliases (e.g. `@/` -> `src/`) relative to nearest package root or config root.
         for (prefix, target) in &self.fallback_aliases {

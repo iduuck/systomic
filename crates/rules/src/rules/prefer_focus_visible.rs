@@ -2,8 +2,8 @@ use std::collections::HashSet;
 use std::sync::OnceLock;
 
 use oxc_ast::ast::{
-    CallExpression, Expression, JSXAttributeItem, JSXAttributeName, JSXElementName,
-    JSXOpeningElement, ObjectExpression, ObjectPropertyKind, PropertyKey,
+    CallExpression, Expression, JSXAttributeItem, JSXAttributeName, JSXOpeningElement,
+    ObjectExpression, ObjectPropertyKind, PropertyKey,
 };
 use oxc_ast_visit::{Visit, walk};
 use regex::Regex;
@@ -14,6 +14,7 @@ use crate::classes::{
     is_class_helper_call, split_classes,
 };
 use crate::diagnostic::{Diagnostic, TextEdit};
+use crate::helpers::jsx::jsx_name;
 use crate::{CssRuleContext, JsRuleContext};
 
 pub const RULE_NAME: &str = "prefer-focus-visible";
@@ -221,13 +222,11 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
 
 impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
     fn visit_jsx_opening_element(&mut self, elem: &JSXOpeningElement<'a>) {
-        let ignored_element = match &elem.name {
-            JSXElementName::Identifier(id) => self.is_ignored_element(id.name.as_str()),
-            _ => false,
-        };
-        if ignored_element {
+        let name = jsx_name(&elem.name);
+        if self.is_ignored_element(&name) {
             return;
         }
+        let consts = self.ctx.consts();
         for attr_item in &elem.attributes {
             let JSXAttributeItem::Attribute(attr) = attr_item else {
                 continue;
@@ -239,7 +238,13 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
                 continue;
             }
             let mut lits = Vec::new();
-            collect_from_jsx_attribute(self.ctx.source, attr, self.class_helpers, None, &mut lits);
+            collect_from_jsx_attribute(
+                self.ctx.source,
+                attr,
+                self.class_helpers,
+                Some(consts),
+                &mut lits,
+            );
             self.check_literals(lits);
         }
         walk::walk_jsx_opening_element(self, elem);
@@ -253,6 +258,7 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
                 }
             }
         } else if is_class_helper_call(call, self.class_helpers) {
+            let consts = self.ctx.consts();
             let mut lits = Vec::new();
             let mut seen = HashSet::new();
             for arg in &call.arguments {
@@ -260,7 +266,7 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
                     self.ctx.source,
                     arg,
                     self.class_helpers,
-                    None,
+                    Some(consts),
                     0,
                     &mut seen,
                     &mut lits,

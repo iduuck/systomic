@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use oxc_ast::ast::{
     Expression, JSXAttributeItem, JSXAttributeName, JSXAttributeValue, JSXElement,
@@ -8,7 +8,9 @@ use oxc_ast_visit::{Visit, walk};
 use oxc_span::GetSpan;
 
 use crate::JsRuleContext;
-use crate::classes::{collect_from_jsx_attribute, split_classes};
+use crate::classes::{
+    collect_from_jsx_attribute, collect_imported_class_strings, split_classes,
+};
 use crate::diagnostic::Diagnostic;
 use crate::helpers::annotations::{
     Policy, allows_all, describe_policy, forbids_prop, parse_policy, policy_matches_class,
@@ -110,6 +112,49 @@ impl<'a, 'b, 'c> Visit<'a> for Visitor<'a, 'b, 'c> {
             if let Some(policy) = self.policy_for(&tag) {
                 let opening = &el.opening_element;
                 for item in &opening.attributes {
+                    if let JSXAttributeItem::SpreadAttribute(spread) = item {
+                        if self.ctx.styles().is_stylex_props_expr(&spread.argument) {
+                            let Some(rule) = policy.get("style") else {
+                                continue;
+                            };
+                            if allows_all(rule) {
+                                continue;
+                            }
+                            if forbids_prop(rule) {
+                                self.report(
+                                    spread.span(),
+                                    format!("`<{tag}>` does not allow the `style` prop."),
+                                );
+                                continue;
+                            }
+                            let mut objs = Vec::new();
+                            self.ctx.styles().objects_of(&spread.argument, &mut objs);
+                            let desc = describe_policy(rule);
+                            let mut reported_props = HashSet::new();
+                            for obj in objs {
+                                for prop in &obj.properties {
+                                    let ObjectPropertyKind::ObjectProperty(p) = prop else {
+                                        continue;
+                                    };
+                                    let Some(raw_key) = property_key(p) else {
+                                        continue;
+                                    };
+                                    let camel = to_camel_case(&raw_key);
+                                    if !policy_matches_style(rule, &camel)
+                                        && reported_props.insert(camel.clone())
+                                    {
+                                        self.report(
+                                            p.span(),
+                                            format!(
+                                                "`<{tag}>` only allows {desc} in `style` — `{camel}` is not allowed."
+                                            ),
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                        continue;
+                    }
                     let JSXAttributeItem::Attribute(attr) = item else {
                         continue;
                     };
@@ -147,9 +192,36 @@ impl<'a, 'b, 'c> Visit<'a> for Visitor<'a, 'b, 'c> {
                             Some(self.ctx.consts()),
                             &mut lits,
                         );
+                        let mut imported_lits = Vec::new();
+                        collect_imported_class_strings(
+                            attr,
+                            &self.ctx.styling.class_helpers,
+                            self.ctx.module_summary(),
+                            self.ctx.project,
+                            &mut imported_lits,
+                        );
                         let desc = describe_policy(rule);
+                        let css_matches = if self.ctx.stylesheets().is_empty() {
+                            None
+                        } else {
+                            Some(self.ctx.stylesheets().lookup_for_class_attr(
+                                self.ctx.source,
+                                attr,
+                                &self.ctx.styling.class_helpers,
+                                Some(self.ctx.consts()),
+                                self.ctx.project,
+                            ))
+                        };
+                        let matched_css_classes: HashSet<&str> = css_matches
+                            .as_ref()
+                            .map(|m| m.rules.iter().map(|r| r.class_name.as_str()).collect())
+                            .unwrap_or_default();
+
                         for lit in &lits {
                             for tok in split_classes(&lit.value) {
+                                if matched_css_classes.contains(tok.utility) {
+                                    continue;
+                                }
                                 if !policy_matches_class(rule, tok.utility) {
                                     let (start, end) = lit.token_span(&tok);
                                     self.report(
@@ -159,6 +231,57 @@ impl<'a, 'b, 'c> Visit<'a> for Visitor<'a, 'b, 'c> {
                                             tok.raw
                                         ),
                                     );
+                                }
+                            }
+                        }
+                        for (start, end, val) in &imported_lits {
+                            for tok in split_classes(val) {
+                                if !policy_matches_class(rule, tok.utility) {
+                                    self.report(
+                                        oxc_span::Span::new(*start as u32, *end as u32),
+                                        format!(
+                                            "`<{tag}>` only allows {desc} in `{prop_name}` — `{}` is not allowed.",
+                                            tok.raw
+                                        ),
+                                    );
+                                }
+                            }
+                        }
+                        if let Some(m) = css_matches {
+                            let mut reported_css: HashSet<String> = HashSet::new();
+                            for css_rule in &m.rules {
+                                for decl in &css_rule.decls {
+                                    let camel = to_camel_case(&decl.prop);
+                                    if !policy_matches_style(rule, &camel) {
+                                        let found =
+                                            format!(".{} {{ {} }}", css_rule.class_name, decl.prop);
+                                        if reported_css.insert(found.clone()) {
+                                            self.report(
+                                                attr.span(),
+                                                format!(
+                                                    "`<{tag}>` only allows {desc} in `{prop_name}` — `{found}` is not allowed."
+                                                ),
+                                            );
+                                        }
+                                    }
+                                }
+                                for apply in &css_rule.applies {
+                                    for tok in split_classes(&apply.params) {
+                                        if !policy_matches_class(rule, tok.utility) {
+                                            let found = format!(
+                                                ".{} {{ @apply {} }}",
+                                                css_rule.class_name, tok.raw
+                                            );
+                                            if reported_css.insert(found.clone()) {
+                                                self.report(
+                                                    attr.span(),
+                                                    format!(
+                                                        "`<{tag}>` only allows {desc} in `{prop_name}` — `{found}` is not allowed."
+                                                    ),
+                                                );
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -178,6 +301,7 @@ impl<'a, 'b, 'c> Visit<'a> for Visitor<'a, 'b, 'c> {
                             .styles()
                             .objects_of_element(opening, &[prop_name.to_string()]);
                         let desc = describe_policy(rule);
+                        let mut reported_props = HashSet::new();
                         for obj in objs {
                             for prop in &obj.properties {
                                 let ObjectPropertyKind::ObjectProperty(p) = prop else {
@@ -187,7 +311,9 @@ impl<'a, 'b, 'c> Visit<'a> for Visitor<'a, 'b, 'c> {
                                     continue;
                                 };
                                 let camel = to_camel_case(&raw_key);
-                                if !policy_matches_style(rule, &camel) {
+                                if !policy_matches_style(rule, &camel)
+                                    && reported_props.insert(camel.clone())
+                                {
                                     self.report(
                                         p.span(),
                                         format!(

@@ -74,7 +74,7 @@ jobs:
       - run: pnpm test:site
 
   rust:
-    name: Rust CLI (test, clippy, npm smoke)
+    name: Rust CLI (test, clippy, parity, npm smoke)
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
@@ -87,8 +87,10 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - run: cargo test --workspace
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo build --release --bin systomic
+      - run: pnpm test:rust:parity
       - run: pnpm build:next
       - run: pnpm smoke:next

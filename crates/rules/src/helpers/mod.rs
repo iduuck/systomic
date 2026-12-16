@@ -1,5 +1,6 @@
 pub mod annotations;
 pub mod colors;
+pub mod css_lookup;
 pub mod css_walk;
 pub mod durations;
 pub mod jsx;

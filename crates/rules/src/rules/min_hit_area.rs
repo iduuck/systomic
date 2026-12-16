@@ -12,6 +12,7 @@ use serde::Deserialize;
 
 use crate::classes::{ClassToken, collect_from_jsx_attribute, split_classes};
 use crate::diagnostic::Diagnostic;
+use crate::helpers::css_lookup::{MatchedCssRule, SelectorTarget};
 use crate::helpers::jsx::{
     attribute, class_attribute_of, file_matches_ignore, is_interactive_name, is_interactive_role,
     jsx_name, kebab_name, string_attribute,
@@ -344,6 +345,73 @@ fn apply_declaration(
     }
 }
 
+fn apply_matched_css_rule(
+    target: &mut Target,
+    rule: &MatchedCssRule,
+    spacing: f64,
+    hit_area_classes: &HashMap<String, f64>,
+) {
+    if rule.conditional {
+        return;
+    }
+    let pseudo = match rule.target {
+        SelectorTarget::Base => None,
+        SelectorTarget::After => Some(PseudoName::After),
+        SelectorTarget::Before => Some(PseudoName::Before),
+        SelectorTarget::State | SelectorTarget::WebkitScrollbar => return,
+    };
+
+    // Interleave declarations and `@apply` rules in exact source statement order.
+    enum Item<'a> {
+        Decl(&'a str, &'a str),
+        Apply(&'a str),
+    }
+    let mut items: Vec<(usize, Item<'_>)> = Vec::with_capacity(rule.decls.len() + rule.applies.len());
+    for d in &rule.decls {
+        items.push((d.stmt_index, Item::Decl(&d.prop, &d.value)));
+    }
+    for a in &rule.applies {
+        items.push((a.stmt_index, Item::Apply(&a.params)));
+    }
+    items.sort_by_key(|(idx, _)| *idx);
+
+    for (_, item) in items {
+        match item {
+            Item::Decl(prop, value) => {
+                let camel = to_camel_case(prop);
+                // Base element dimensions from stylesheets are left to Stylelint.
+                if pseudo.is_none()
+                    && matches!(
+                        camel.as_str(),
+                        "width" | "inlineSize" | "height" | "blockSize"
+                    )
+                {
+                    continue;
+                }
+                apply_declaration(
+                    target,
+                    &camel,
+                    &StaticValue::Str(value.to_string()),
+                    pseudo,
+                );
+            }
+            Item::Apply(params) => {
+                let tokens = split_classes(params);
+                // Ignore base element size utilities in stylesheet `@apply` too? Keep consistent with base decls.
+                let filtered: Vec<_> = if pseudo.is_none() {
+                    tokens
+                        .into_iter()
+                        .filter(|t| !(t.variants.is_empty() && parse_size_utility(t.utility).is_some()))
+                        .collect()
+                } else {
+                    tokens
+                };
+                apply_classes(target, &filtered, spacing, hit_area_classes, pseudo);
+            }
+        }
+    }
+}
+
 struct HitArea {
     size: String,
     width: f64,
@@ -541,8 +609,57 @@ pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
         consts,
         ancestor_roots: Vec::new(),
         parent_as_child_interactive: false,
+        render_replaced_spans: std::collections::HashSet::new(),
     };
     visitor.visit_program(program);
+}
+
+#[derive(Debug, Clone)]
+enum AncestorRoot {
+    Element(Option<String>),
+    AttrBarrier,
+}
+
+fn collect_render_prop_jsx_spans(expr: &Expression<'_>, out: &mut std::collections::HashSet<u32>) {
+    match crate::helpers::jsx::unwrap_parens(expr) {
+        Expression::JSXElement(el) => {
+            out.insert(el.span.start);
+        }
+        Expression::ArrowFunctionExpression(a) => {
+            for stmt in &a.body.statements {
+                match stmt {
+                    oxc_ast::ast::Statement::ExpressionStatement(e) => {
+                        collect_render_prop_jsx_spans(&e.expression, out);
+                    }
+                    oxc_ast::ast::Statement::ReturnStatement(r) => {
+                        if let Some(arg) = &r.argument {
+                            collect_render_prop_jsx_spans(arg, out);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Expression::FunctionExpression(f) => {
+            if let Some(body) = &f.body {
+                for stmt in &body.statements {
+                    if let oxc_ast::ast::Statement::ReturnStatement(r) = stmt {
+                        if let Some(arg) = &r.argument {
+                            collect_render_prop_jsx_spans(arg, out);
+                        }
+                    }
+                }
+            }
+        }
+        Expression::ConditionalExpression(c) => {
+            collect_render_prop_jsx_spans(&c.consequent, out);
+            collect_render_prop_jsx_spans(&c.alternate, out);
+        }
+        Expression::LogicalExpression(l) => {
+            collect_render_prop_jsx_spans(&l.right, out);
+        }
+        _ => {}
+    }
 }
 
 struct JsVisitor<'a, 'b, 'c> {
@@ -557,8 +674,9 @@ struct JsVisitor<'a, 'b, 'c> {
     styles: &'a StyleResolver<'a, 'a>,
     consts: &'a crate::classes::LocalConsts<'a, 'a>,
     /// Families of enclosing interactive component roots (`Switch.Root` -> `"switch"`).
-    ancestor_roots: Vec<Option<String>>,
+    ancestor_roots: Vec<AncestorRoot>,
     parent_as_child_interactive: bool,
+    render_replaced_spans: std::collections::HashSet<u32>,
 }
 
 impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
@@ -571,17 +689,36 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
         if part.ends_with("-thumb") && !decorative_thumb_re().is_match(own) {
             return false;
         }
-        self.ancestor_roots
-            .iter()
-            .any(|fam| fam.as_deref() == Some(own))
+        let mut crossed_barrier = false;
+        for entry in self.ancestor_roots.iter().rev() {
+            match entry {
+                AncestorRoot::AttrBarrier => {
+                    if crossed_barrier {
+                        return false;
+                    }
+                    crossed_barrier = true;
+                }
+                AncestorRoot::Element(fam) => {
+                    if fam.as_deref() == Some(own) {
+                        return true;
+                    }
+                    if crossed_barrier {
+                        return false;
+                    }
+                }
+            }
+        }
+        false
     }
 
-    fn check_element(&mut self, opening: &JSXOpeningElement<'a>) -> bool {
+    fn check_element(&mut self, opening: &JSXOpeningElement<'a>, elem_start: u32) -> bool {
         let kind = interactivity(opening, self.extra_components);
         let hidden = string_attribute(opening, "aria-hidden") == Some("true");
+        let replaces_ctrl =
+            self.parent_as_child_interactive || self.render_replaced_spans.contains(&elem_start);
         let is_inter = match kind {
             Some(InteractKind::Control | InteractKind::Handler) => true,
-            _ if !hidden && self.parent_as_child_interactive => true,
+            _ if !hidden && replaces_ctrl => true,
             Some(InteractKind::Name) => !self.is_inside_own_root(opening),
             None => false,
         };
@@ -592,7 +729,7 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
         let mut target = Target::default();
         let class_attr = class_attribute_of(opening, self.class_attrs);
         let mut literals = Vec::new();
-        if let Some(attr) = class_attr {
+        let css_matches = if let Some(attr) = class_attr {
             collect_from_jsx_attribute(
                 self.ctx.source,
                 attr,
@@ -600,10 +737,41 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
                 Some(self.consts),
                 &mut literals,
             );
+            if !self.ctx.stylesheets().is_empty() {
+                Some(self.ctx.stylesheets().lookup_for_class_attr(
+                    self.ctx.source,
+                    attr,
+                    self.class_helpers,
+                    Some(self.consts),
+                    self.ctx.project,
+                ))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        // CSS cascade:
+        // 1. Layered stylesheet rules (`@utility`, `@layer`) — same layer as Tailwind utilities,
+        //    so inline utility classes beat them.
+        if let Some(m) = &css_matches {
+            for rule in m.rules.iter().filter(|r| r.layered && !r.conditional) {
+                apply_matched_css_rule(&mut target, rule, self.spacing, self.hit_area_classes);
+            }
         }
+
+        // 2. Inline `className` Tailwind utilities.
         for lit in &literals {
             let tokens = split_classes(&lit.value);
             apply_classes(&mut target, &tokens, self.spacing, self.hit_area_classes, None);
+        }
+
+        // 3. Unlayered stylesheet rules — beat Tailwind's layered utilities.
+        if let Some(m) = &css_matches {
+            for rule in m.rules.iter().filter(|r| !r.layered && !r.conditional) {
+                apply_matched_css_rule(&mut target, rule, self.spacing, self.hit_area_classes);
+            }
         }
 
         let objects = self.styles.objects_of_element(opening, self.style_attrs);
@@ -724,9 +892,33 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
 }
 
 impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
+    fn visit_jsx_attribute(&mut self, attr: &oxc_ast::ast::JSXAttribute<'a>) {
+        let is_render = matches!(
+            &attr.name,
+            oxc_ast::ast::JSXAttributeName::Identifier(id) if id.name.as_str() == "render"
+        );
+        if !is_render {
+            self.ancestor_roots.push(AncestorRoot::AttrBarrier);
+        }
+        walk::walk_jsx_attribute(self, attr);
+        if !is_render {
+            self.ancestor_roots.pop();
+        }
+    }
+
     fn visit_jsx_element(&mut self, elem: &JSXElement<'a>) {
         let opening = &elem.opening_element;
-        let is_inter = self.check_element(opening);
+        let is_inter = self.check_element(opening, elem.span.start);
+
+        if is_inter {
+            if let Some(render_attr) = attribute(opening, "render") {
+                if let Some(JSXAttributeValue::ExpressionContainer(c)) = &render_attr.value {
+                    if let Some(expr) = c.expression.as_expression() {
+                        collect_render_prop_jsx_spans(expr, &mut self.render_replaced_spans);
+                    }
+                }
+            }
+        }
 
         let name = jsx_name(&opening.name);
         let own_root_fam = if is_inter
@@ -750,7 +942,7 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
 
         let prev_as_child = self.parent_as_child_interactive;
         self.parent_as_child_interactive = has_as_child && is_inter;
-        self.ancestor_roots.push(own_root_fam);
+        self.ancestor_roots.push(AncestorRoot::Element(own_root_fam));
         walk::walk_jsx_element(self, elem);
         self.ancestor_roots.pop();
         self.parent_as_child_interactive = prev_as_child;

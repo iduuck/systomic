@@ -36,6 +36,7 @@
     "bench": "node scripts/bench.ts",
     "test": "vitest run",
     "test:rust": "cargo test --workspace",
+    "test:rust:parity": "vitest run --config vitest.rust.config.ts",
     "typecheck": "NODE_OPTIONS=--max-old-space-size=8192 tsc --noEmit",
     "lint": "oxlint src test scripts site/src && pnpm lint:css",
     "lint:css": "stylelint --config site/stylelint.config.mjs 'site/src/**/*.{css,astro}'",

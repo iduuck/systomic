@@ -134,7 +134,12 @@ fn find_scroll_value(expr: &Expression<'_>) -> Option<String> {
 }
 
 pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
-    if !ctx.source.contains('<') || !ctx.source.contains("overflow") {
+    if !ctx.source.contains('<')
+        || (!ctx.source.contains("overflow")
+            && !ctx.source.contains(".css")
+            && !ctx.source.contains(".scss")
+            && ctx.styling.stylesheets.is_empty())
+    {
         return;
     }
     let raw: RawOptions = if ctx.has_custom_options() {
@@ -253,6 +258,46 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
             let mut has_scrollbar_width = false;
             for obj in self.styles.objects_of_element(opening, self.style_attrs) {
                 collect_overflow_and_scrollbar(obj, &mut scroll_entry, &mut has_scrollbar_width);
+            }
+
+            if let Some(attr) = class_attr {
+                let sheets = self.ctx.stylesheets();
+                if !sheets.is_empty() {
+                    let matches = sheets.lookup_for_class_attr(
+                        self.ctx.source,
+                        attr,
+                        self.class_helpers,
+                        Some(self.consts),
+                        self.ctx.project,
+                    );
+                    for rule in &matches.rules {
+                        if rule.target == crate::helpers::css_lookup::SelectorTarget::WebkitScrollbar {
+                            has_scrollbar_width = true;
+                            continue;
+                        }
+                        for apply in &rule.applies {
+                            for token in split_classes(&apply.params) {
+                                if scroll_token.is_none() && scroll_class_re().is_match(token.utility) {
+                                    scroll_token = Some(token.raw.to_string());
+                                }
+                                if styles_scrollbar_token(&token, self.extra_classes) {
+                                    styled_by_class = true;
+                                }
+                            }
+                        }
+                        for decl in &rule.decls {
+                            let prop = decl.prop.to_ascii_lowercase();
+                            if prop == "scrollbar-width" {
+                                has_scrollbar_width = true;
+                            } else if matches!(prop.as_str(), "overflow" | "overflow-x" | "overflow-y")
+                                && scroll_value_re().is_match(&decl.value)
+                                && scroll_entry.is_none()
+                            {
+                                scroll_entry = Some((decl.prop.clone(), decl.value.clone()));
+                            }
+                        }
+                    }
+                }
             }
 
             if (scroll_token.is_some() || scroll_entry.is_some())

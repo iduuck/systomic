@@ -6,7 +6,7 @@ use oxc_ast::ast::{
     Statement,
 };
 use oxc_ast_visit::{Visit, walk};
-use oxc_span::{GetSpan, Span};
+use oxc_span::Span;
 use regex::Regex;
 use serde::Deserialize;
 
@@ -235,32 +235,28 @@ impl<'a, 'b, 'c, 'r> Visit<'a> for Visitor<'a, 'b, 'c, 'r> {
         walk::walk_arrow_function_expression(self, arrow);
     }
 
-    fn visit_jsx_expression_container(
-        &mut self,
-        container: &oxc_ast::ast::JSXExpressionContainer<'a>,
-    ) {
-        if let Some(expr) = container.expression.as_expression() {
-            match unwrap_parens(expr) {
-                Expression::LogicalExpression(l) if l.operator == LogicalOperator::And => {
-                    if let Some(el) = self.overlay_root_in_expr(&l.right) {
-                        let tag = jsx_name(&el.opening_element.name);
-                        self.report(expr.span(), &tag);
-                    }
-                }
-                Expression::ConditionalExpression(c) => {
-                    let cons = self.overlay_root_in_expr(&c.consequent);
-                    let alt = self.overlay_root_in_expr(&c.alternate);
-                    // `isMobile ? <Drawer /> : <Dialog />` picks an overlay rather than mounting conditionally.
-                    if cons.is_some() && alt.is_some() {
-                        // ok
-                    } else if let Some(el) = cons.or(alt) {
-                        let tag = jsx_name(&el.opening_element.name);
-                        self.report(expr.span(), &tag);
-                    }
-                }
-                _ => {}
+    fn visit_logical_expression(&mut self, l: &oxc_ast::ast::LogicalExpression<'a>) {
+        if l.operator == LogicalOperator::And {
+            if let Some(el) = self.overlay_root_in_expr(&l.right) {
+                let tag = jsx_name(&el.opening_element.name);
+                self.report(l.span, &tag);
+                return;
             }
         }
-        walk::walk_jsx_expression_container(self, container);
+        walk::walk_logical_expression(self, l);
+    }
+
+    fn visit_conditional_expression(&mut self, c: &oxc_ast::ast::ConditionalExpression<'a>) {
+        let cons = self.overlay_root_in_expr(&c.consequent);
+        let alt = self.overlay_root_in_expr(&c.alternate);
+        // `isMobile ? <Drawer /> : <Dialog />` picks an overlay rather than mounting conditionally.
+        if cons.is_some() && alt.is_some() {
+            // ok
+        } else if let Some(el) = cons.or(alt) {
+            let tag = jsx_name(&el.opening_element.name);
+            self.report(c.span, &tag);
+            return;
+        }
+        walk::walk_conditional_expression(self, c);
     }
 }

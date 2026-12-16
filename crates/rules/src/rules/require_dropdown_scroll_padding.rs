@@ -550,7 +550,21 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
             }
             return FOCUSABLE_ELEMENTS.contains(&tag);
         }
-        !self.is_icon(&name) && item_component_re().is_match(&kebab_name(&name))
+        if !self.is_icon(&name) && item_component_re().is_match(&kebab_name(&name)) {
+            return true;
+        }
+        // Check local component declarations in the same file (e.g. `function Entry() { return <button />; }`)
+        let root_ident = name.split('.').next().unwrap_or(&name);
+        if let Some(decl) = self.ctx.module_summary().locals.get(root_ident) {
+            if decl.rendered_tags.iter().any(|t| {
+                let low = t.rsplit('.').next().unwrap_or(t);
+                matches!(low, "a" | "button" | "input" | "select" | "textarea" | "summary")
+                    || (!self.is_icon(t) && item_component_re().is_match(&kebab_name(t)))
+            }) {
+                return true;
+            }
+        }
+        false
     }
 
     fn is_list(&self, elem: &JSXOpeningElement<'a>) -> bool {
@@ -569,8 +583,56 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
             == Some(DurationCategory::Dropdown)
     }
 
-    fn is_close(&self, elem: &JSXOpeningElement<'a>) -> bool {
-        if close_re().is_match(&kebab_name(&jsx_name(&elem.name))) {
+    fn element_renders_link(&self, el: &JSXElement<'a>) -> bool {
+        let name = jsx_name(&el.opening_element.name);
+        if name == "a" && attribute(&el.opening_element, "href").is_some() {
+            return true;
+        }
+        let root_ident = name.split('.').next().unwrap_or(&name);
+        if let Some(decl) = self.ctx.module_summary().locals.get(root_ident) {
+            if decl.rendered_tags.iter().any(|t| t == "a") {
+                return true;
+            }
+        }
+        el.children.iter().any(|c| match c {
+            JSXChild::Element(sub) => self.element_renders_link(sub),
+            JSXChild::Fragment(f) => f.children.iter().any(|fc| match fc {
+                JSXChild::Element(sub) => self.element_renders_link(sub),
+                _ => false,
+            }),
+            _ => false,
+        })
+    }
+
+    fn static_text_label(children: &[JSXChild<'a>]) -> Option<String> {
+        let mut text = String::new();
+        for c in children {
+            match c {
+                JSXChild::Text(t) => text.push_str(t.value.as_str()),
+                JSXChild::Element(_) => return None,
+                JSXChild::ExpressionContainer(ec) => match ec.expression.as_expression() {
+                    Some(Expression::StringLiteral(s)) => text.push_str(s.value.as_str()),
+                    _ => return None,
+                },
+                _ => {}
+            }
+        }
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_string())
+        }
+    }
+
+    fn is_close(&self, el: &JSXElement<'a>) -> bool {
+        let elem = &el.opening_element;
+        let name = jsx_name(&elem.name);
+        if close_re().is_match(&kebab_name(&name)) {
+            let has_as_child = attribute(elem, "asChild").is_some();
+            if has_as_child && self.element_renders_link(el) {
+                return false;
+            }
             return true;
         }
         if !self.is_item(elem) {
@@ -583,6 +645,14 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
                 }
             }
         }
+        // `<Button onClick={...}>Close</Button>` or `<button>Close</button>` (not `<a href>`)
+        if name != "a" {
+            if let Some(label) = Self::static_text_label(&el.children) {
+                if close_label_re().is_match(&label) {
+                    return true;
+                }
+            }
+        }
         false
     }
 
@@ -590,7 +660,7 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
         for c in children {
             match c {
                 JSXChild::Element(el) => {
-                    if self.is_close(&el.opening_element) {
+                    if self.is_close(el) {
                         continue;
                     }
                     if self.is_item(&el.opening_element) || self.is_list(&el.opening_element) {
@@ -621,7 +691,7 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
     fn expr_contains_items(&self, expr: &Expression<'a>) -> bool {
         match expr {
             Expression::JSXElement(el) => {
-                if self.is_close(&el.opening_element) {
+                if self.is_close(el) {
                     return false;
                 }
                 self.is_item(&el.opening_element)

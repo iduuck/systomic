@@ -12,7 +12,9 @@ use regex::Regex;
 use serde::Deserialize;
 
 use crate::JsRuleContext;
-use crate::classes::{collect_from_jsx_attribute, split_classes};
+use crate::classes::{
+    collect_from_jsx_attribute_checked, collect_imported_class_strings, split_classes,
+};
 use crate::diagnostic::Diagnostic;
 use crate::helpers::jsx::{
     append_class_fix, class_attribute_of, jsx_name, may_carry_classes, unwrap_parens,
@@ -779,12 +781,20 @@ impl<'a, 'b, 'c> Visitor<'a, 'b, 'c> {
 
         if let Some(attr) = class_attr {
             let mut lits = Vec::new();
-            collect_from_jsx_attribute(
+            let has_unresolved = collect_from_jsx_attribute_checked(
                 self.ctx.source,
                 attr,
                 &self.ctx.styling.class_helpers,
                 Some(self.ctx.consts()),
                 &mut lits,
+            );
+            let mut imported = Vec::new();
+            let resolved_import = collect_imported_class_strings(
+                attr,
+                &self.ctx.styling.class_helpers,
+                self.ctx.module_summary(),
+                self.ctx.project,
+                &mut imported,
             );
             for lit in &lits {
                 for tok in split_classes(&lit.value) {
@@ -798,6 +808,58 @@ impl<'a, 'b, 'c> Visitor<'a, 'b, 'c> {
                         return true;
                     }
                 }
+            }
+            for (_, _, val) in &imported {
+                for tok in split_classes(val) {
+                    if matches!(
+                        tok.utility,
+                        "tabular-nums"
+                            | "normal-nums"
+                            | "[font-variant-numeric:tabular-nums]"
+                            | "[font-variant-numeric:normal]"
+                    ) {
+                        return true;
+                    }
+                }
+            }
+            let mut resolved_css_module = false;
+            let sheets = self.ctx.stylesheets();
+            if !sheets.is_empty() {
+                let matches = sheets.lookup_for_class_attr(
+                    self.ctx.source,
+                    attr,
+                    &self.ctx.styling.class_helpers,
+                    Some(self.ctx.consts()),
+                    self.ctx.project,
+                );
+                resolved_css_module = matches.has_css_module_ref;
+                for rule in &matches.rules {
+                    for apply in &rule.applies {
+                        for tok in split_classes(&apply.params) {
+                            if matches!(
+                                tok.utility,
+                                "tabular-nums"
+                                    | "normal-nums"
+                                    | "[font-variant-numeric:tabular-nums]"
+                                    | "[font-variant-numeric:normal]"
+                            ) {
+                                return true;
+                            }
+                        }
+                    }
+                    for decl in &rule.decls {
+                        let prop = decl.prop.to_ascii_lowercase();
+                        if (prop == "font-variant-numeric"
+                            && (decl.value.contains("tabular-nums") || decl.value.contains("normal")))
+                            || (prop == "font-feature-settings" && decl.value.contains("tnum"))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+            if has_unresolved && !resolved_import && !resolved_css_module {
+                return true;
             }
         }
 

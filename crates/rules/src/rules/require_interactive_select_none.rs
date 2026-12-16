@@ -9,7 +9,9 @@ use oxc_span::GetSpan;
 use regex::Regex;
 use serde::Deserialize;
 
-use crate::classes::{LocalConsts, collect_from_jsx_attribute, parse_class, split_classes};
+use crate::classes::{
+    LocalConsts, collect_from_jsx_attribute_checked, parse_class, split_classes,
+};
 use crate::diagnostic::{Diagnostic, TextEdit};
 use crate::helpers::jsx::{
     append_class_fix, attribute, class_attribute_of, file_matches_ignore, is_interactive_name,
@@ -164,15 +166,17 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
             let name = id.name.as_str();
             let class_attr = class_attribute_of(elem, self.class_attributes);
             let mut literals = Vec::new();
-            if let Some(attr) = class_attr {
-                collect_from_jsx_attribute(
+            let has_unresolved = if let Some(attr) = class_attr {
+                collect_from_jsx_attribute_checked(
                     self.ctx.source,
                     attr,
                     self.class_helpers,
                     Some(self.consts),
                     &mut literals,
-                );
-            }
+                )
+            } else {
+                false
+            };
 
             let has_select_class = literals
                 .iter()
@@ -184,6 +188,7 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
                 .any(|obj| object_sets_user_select(obj));
 
             if !has_select_class
+                && !has_unresolved
                 && !has_style
                 && !may_carry_classes(elem, class_attr, self.styles)
             {

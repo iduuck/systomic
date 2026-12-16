@@ -497,12 +497,13 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
             };
             let attr_name = id.name.as_str();
             if self.options.class_attributes.iter().any(|a| a == attr_name) {
+                let consts = self.ctx.consts();
                 let mut lits = Vec::new();
                 collect_from_jsx_attribute(
                     self.ctx.source,
                     attr,
                     self.options.class_helpers,
-                    None,
+                    Some(consts),
                     &mut lits,
                 );
                 self.check_literals(lits);

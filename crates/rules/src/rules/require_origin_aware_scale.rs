@@ -10,8 +10,12 @@ use oxc_ast_visit::{Visit, walk};
 use regex::Regex;
 use serde::Deserialize;
 
-use crate::classes::{ClassLiteral, collect_from_jsx_attribute, parse_class, split_classes};
+use crate::classes::{
+    ClassLiteral, collect_from_jsx_attribute, collect_imported_class_strings, parse_class,
+    split_classes,
+};
 use crate::diagnostic::Diagnostic;
+use crate::helpers::css_lookup::{ElementCssMatches, SelectorTarget};
 use crate::helpers::jsx::{attribute, jsx_name};
 use crate::helpers::styles::{StyleResolver, property_key, static_style_value, to_camel_case};
 use crate::{CssRuleContext, JsRuleContext};
@@ -207,7 +211,9 @@ pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
     if !ctx.source.contains('<')
         || (!ctx.source.contains("scale")
             && !ctx.source.contains("zoom-")
-            && !ctx.source.contains("keyframes"))
+            && !ctx.source.contains("keyframes")
+            && !ctx.source.contains("import")
+            && ctx.styling.stylesheets.is_empty())
     {
         return;
     }
@@ -316,9 +322,56 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
                     Some(self.consts),
                     &mut out,
                 );
+                let mut imported = Vec::new();
+                collect_imported_class_strings(
+                    attr,
+                    self.class_helpers,
+                    self.ctx.module_summary(),
+                    self.ctx.project,
+                    &mut imported,
+                );
+                for (start, end, val) in imported {
+                    out.push(ClassLiteral {
+                        value: std::borrow::Cow::Owned(val),
+                        value_start: None,
+                        span_start: start,
+                        span_end: end,
+                    });
+                }
             }
         }
         out
+    }
+
+    fn css_matches(&self, opening: &JSXOpeningElement<'a>) -> ElementCssMatches {
+        let sheets = self.ctx.stylesheets();
+        if sheets.is_empty() {
+            return ElementCssMatches::default();
+        }
+        let mut merged = ElementCssMatches::default();
+        for item in &opening.attributes {
+            let JSXAttributeItem::Attribute(attr) = item else {
+                continue;
+            };
+            let JSXAttributeName::Identifier(id) = &attr.name else {
+                continue;
+            };
+            if self.class_attrs.iter().any(|a| a == id.name.as_str()) {
+                let m = sheets.lookup_for_class_attr(
+                    self.ctx.source,
+                    attr,
+                    self.class_helpers,
+                    Some(self.consts),
+                    self.ctx.project,
+                );
+                merged.rules.extend(m.rules);
+                for (k, v) in m.keyframes {
+                    merged.keyframes.entry(k).or_insert(v);
+                }
+                merged.has_css_module_ref |= m.has_css_module_ref;
+            }
+        }
+        merged
     }
 
     fn is_overlay(&self, opening: &JSXOpeningElement<'a>) -> bool {
@@ -343,6 +396,20 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
             {
                 return true;
             }
+        }
+        let css = self.css_matches(opening);
+        if css.rules.iter().any(|r| {
+            overlay_selector_re().is_match(&r.selector)
+                || r.applies.iter().any(|a| {
+                    a.params.split_whitespace().any(|raw| {
+                        parse_class(raw, 0)
+                            .variants
+                            .iter()
+                            .any(|v| side_variant_re().is_match(v))
+                    })
+                })
+        }) {
+            return true;
         }
         false
     }
@@ -435,6 +502,68 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
                     }
                 }
             }
+
+            // Stylesheet / CSS module rules
+            let css = self.css_matches(opening);
+            if !css.rules.is_empty() {
+                let has_css_transition = has_transition
+                    || css.rules.iter().any(|r| {
+                        r.decls.iter().any(|d| {
+                            d.prop.eq_ignore_ascii_case("transition")
+                                || d.prop.eq_ignore_ascii_case("transition-property")
+                        })
+                    });
+                let mut global_kf: Option<HashMap<String, Vec<(String, String)>>> = None;
+                for r in &css.rules {
+                    let is_state = r.conditional || r.target != SelectorTarget::Base;
+                    for d in &r.decls {
+                        let d_scales = d.prop.eq_ignore_ascii_case("scale")
+                            || (d.prop.eq_ignore_ascii_case("transform")
+                                && scale_fn_re().is_match(&d.value));
+                        if d_scales && (is_state || has_css_transition) {
+                            return true;
+                        }
+                        if d.prop.eq_ignore_ascii_case("animation")
+                            || d.prop.eq_ignore_ascii_case("animation-name")
+                        {
+                            for word in d.value.split(|c: char| c.is_ascii_whitespace() || c == ',')
+                            {
+                                if word.is_empty() {
+                                    continue;
+                                }
+                                let frames = css.keyframes.get(word).or_else(|| {
+                                    global_kf
+                                        .get_or_insert_with(|| {
+                                            self.ctx
+                                                .stylesheets()
+                                                .load_all_global_keyframes(self.ctx.project)
+                                        })
+                                        .get(word)
+                                });
+                                if let Some(frames) = frames {
+                                    if frames.iter().any(|(prop, val)| {
+                                        prop.eq_ignore_ascii_case("scale")
+                                            || (prop.eq_ignore_ascii_case("transform")
+                                                && scale_fn_re().is_match(val))
+                                    }) {
+                                        return true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    for a in &r.applies {
+                        for tok in split_classes(&a.params) {
+                            if zoom_class_re().is_match(tok.utility)
+                                || (scale_class_re().is_match(tok.utility)
+                                    && (!tok.variants.is_empty() || is_state || has_css_transition))
+                            {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
         }
         false
     }
@@ -480,6 +609,19 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
                         return true;
                     }
                 }
+            }
+
+            let css = self.css_matches(opening);
+            if css.rules.iter().any(|r| {
+                r.decls.iter().any(|d| {
+                    d.prop.eq_ignore_ascii_case("transform-origin") && self.accepts_value(&d.value)
+                }) || r.applies.iter().any(|a| {
+                    split_classes(&a.params)
+                        .iter()
+                        .any(|t| t.utility.starts_with("origin-") && self.accepts_value(t.utility))
+                })
+            }) {
+                return true;
             }
         }
         false

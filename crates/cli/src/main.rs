@@ -1,3 +1,4 @@
+mod check_stdin;
 mod migrate;
 
 use std::fs;
@@ -5,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
+use check_stdin::run_check_stdin;
 use clap::{Parser, Subcommand, ValueEnum};
 use migrate::{MigrateArgs, run_migrate};
 use systomic_config::{
@@ -86,6 +88,9 @@ enum Commands {
         #[arg(long)]
         comments: bool,
     },
+    /// Internal batch lint mode reading JSON test cases from stdin.
+    #[command(hide = true)]
+    CheckStdin,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -129,6 +134,7 @@ fn main() -> ExitCode {
             clean_oxlint,
             comments,
         }),
+        Some(Commands::CheckStdin) => run_check_stdin(),
         Some(Commands::Check { paths }) => {
             run_check(&paths, cli.config.as_deref(), cli.fix, cli.format)
         }

@@ -273,6 +273,7 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
         }
 
         let mut literals: Vec<ClassLiteral<'a>> = Vec::new();
+        let mut first_class_attr: Option<&oxc_ast::ast::JSXAttribute<'a>> = None;
         for item in &opening.attributes {
             let JSXAttributeItem::Attribute(attr) = item else {
                 continue;
@@ -281,6 +282,9 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
                 continue;
             };
             if self.class_attrs.iter().any(|a| a == id.name.as_str()) {
+                if first_class_attr.is_none() {
+                    first_class_attr = Some(attr);
+                }
                 collect_from_jsx_attribute(
                     self.ctx.source,
                     attr,
@@ -290,29 +294,76 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
                 );
             }
         }
-        if literals.is_empty() {
-            return None;
-        }
-        // Build flat token list with owning literal index.
-        let mut tokens = Vec::new();
-        let mut lit_indices = Vec::new();
-        for (li, lit) in literals.iter().enumerate() {
-            for tok in split_classes(&lit.value) {
-                tokens.push(tok);
-                lit_indices.push(li);
+        if !literals.is_empty() {
+            // Build flat token list with owning literal index.
+            let mut tokens = Vec::new();
+            let mut lit_indices = Vec::new();
+            for (li, lit) in literals.iter().enumerate() {
+                for tok in split_classes(&lit.value) {
+                    tokens.push(tok);
+                    lit_indices.push(li);
+                }
+            }
+            if let Some((win_idx, px)) = mobile_font_size(&tokens, self.font_sizes, self.breakpoints) {
+                let tok = &tokens[win_idx];
+                let lit = &literals[lit_indices[win_idx]];
+                let (start, end) = lit.token_span(tok);
+                return Some(FontSizeSource {
+                    px,
+                    found: tok.raw.to_string(),
+                    start,
+                    end,
+                    is_plain_class: tok.variants.is_empty(),
+                });
             }
         }
-        let (win_idx, px) = mobile_font_size(&tokens, self.font_sizes, self.breakpoints)?;
-        let tok = &tokens[win_idx];
-        let lit = &literals[lit_indices[win_idx]];
-        let (start, end) = lit.token_span(tok);
-        Some(FontSizeSource {
-            px,
-            found: tok.raw.to_string(),
-            start,
-            end,
-            is_plain_class: tok.variants.is_empty(),
-        })
+
+        // Check imported CSS modules & configured stylesheets (`import styles from "./field.module.css"`)
+        if let Some(attr) = first_class_attr {
+            let sheets = self.ctx.stylesheets();
+            if !sheets.is_empty() {
+                let matches = sheets.lookup_for_class_attr(
+                    self.ctx.source,
+                    attr,
+                    self.class_helpers,
+                    Some(self.consts),
+                    self.ctx.project,
+                );
+                let mut found_css: Option<(f64, String)> = None;
+                for rule in &matches.rules {
+                    if rule.desktop_only
+                        || rule.conditional
+                        || rule.target != crate::helpers::css_lookup::SelectorTarget::Base
+                    {
+                        continue;
+                    }
+                    for decl in &rule.decls {
+                        let prop = decl.prop.to_ascii_lowercase();
+                        let px = if prop == "font-size" {
+                            css_length_to_px(&decl.value)
+                        } else if prop == "font" {
+                            font_shorthand_size(&decl.value)
+                        } else {
+                            None
+                        };
+                        if let Some(px) = px {
+                            found_css = Some((px, format!(".{} {{ {}: {} }}", rule.class_name, decl.prop, decl.value)));
+                        }
+                    }
+                }
+                if let Some((px, found)) = found_css {
+                    let span = attr.span();
+                    return Some(FontSizeSource {
+                        px,
+                        found,
+                        start: span.start as usize,
+                        end: span.end as usize,
+                        is_plain_class: false,
+                    });
+                }
+            }
+        }
+        None
     }
 }
 

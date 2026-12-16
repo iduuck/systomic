@@ -11,10 +11,7 @@ use oxc_span::GetSpan;
 use regex::Regex;
 use serde::Deserialize;
 
-use crate::classes::{
-    ClassLiteral, collect_from_arg, collect_from_jsx_attribute, is_class_helper_call,
-    split_classes,
-};
+use crate::classes::{ClassLiteral, is_class_helper_call, split_classes};
 use crate::diagnostic::Diagnostic;
 use crate::helpers::durations::{
     AnimationCascade, AnimationDeclaration, DeclBranches, DurationCategory, animation_cascade,
@@ -456,14 +453,20 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
             let trigger_step = rev_steps[ti];
             let in_component = trigger_step.kind != StepKind::JsxElement;
             let family = Self::family_of(trigger_step);
-            let has_content_inside = rev_steps[..ti].iter().any(|s| {
-                let Some(cat) = s.category else { return false };
+            let has_content_inside = rev_steps[..ti].iter().enumerate().any(|(idx, s)| {
                 if s.via
                     .as_deref()
                     .is_some_and(|v| OVERLAY_PROPS.contains(&v))
                 {
-                    return true;
+                    let owner_has_cat = rev_steps
+                        .get(idx + 1)
+                        .and_then(|parent| parent.category)
+                        .is_some();
+                    if owner_has_cat || s.category.is_some() {
+                        return true;
+                    }
                 }
+                let Some(cat) = s.category else { return false };
                 let k = kebab_name(&s.name);
                 if overlay_content_re().is_match(&k) {
                     return true;
@@ -495,12 +498,17 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
             if press {
                 return DurationCategory::Press;
             }
-            for step in &rev_steps {
+            for (idx, step) in rev_steps.iter().enumerate() {
                 let Some(cat) = step.category else { continue };
+                let child_via = if idx > 0 {
+                    rev_steps[idx - 1].via.as_deref()
+                } else {
+                    None
+                };
                 let wraps = step.kind == StepKind::JsxElement
                     && cat == DurationCategory::Tooltip
                     && self.part_of(&step.name, Some(cat)) == Some(OverlayPart::Root);
-                if wraps && (step.via.is_none() || step.via.as_deref() == Some("children")) {
+                if wraps && (child_via.is_none() || child_via == Some("children")) {
                     continue;
                 }
                 return cat;
@@ -522,7 +530,9 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
                     && matches!(cat, DurationCategory::Dropdown | DurationCategory::Tooltip))
         };
 
-        for step in &rev_steps[ti + 1..] {
+        for (offset, step) in rev_steps[ti + 1..].iter().enumerate() {
+            let rev_idx = ti + 1 + offset;
+            let child_via = rev_steps[rev_idx - 1].via.as_deref();
             let Some(cat) = step.category else { continue };
             let k = kebab_name(&step.name);
             if menubar_or_group_re().is_match(&k) {
@@ -537,8 +547,8 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
                 }
                 let tooltip_around = cat == DurationCategory::Tooltip
                     && (rooted.contains(&DurationCategory::Tooltip)
-                        || step.via.is_none()
-                        || step.via.as_deref() == Some("children"));
+                        || child_via.is_none()
+                        || child_via == Some("children"));
                 if part == Some(OverlayPart::Root)
                     && !of_kind(&kinds, cat)
                     && (k == "provider" || k.ends_with("-provider") || tooltip_around)
@@ -555,10 +565,8 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
                     && of_family;
                 let is_root = (part == Some(OverlayPart::Root) && of_kind(&kinds, cat))
                     || (own_part && bare_overlay_re().is_match(&k));
-                let via_overlay_prop = step
-                    .via
-                    .as_deref()
-                    .is_some_and(|v| OVERLAY_PROPS.contains(&v));
+                let via_overlay_prop =
+                    child_via.is_some_and(|v| OVERLAY_PROPS.contains(&v));
                 if is_root && !via_overlay_prop {
                     if let Some(pos) = kinds
                         .iter()
@@ -858,6 +866,84 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
             self.report(&found, d.ms, cat, start, end);
         }
     }
+
+    fn check_class_expr_with_steps(&mut self, expr: &Expression<'a>, depth: u8) {
+        if depth > 10 {
+            return;
+        }
+        match unwrap_ts_and_parens(expr) {
+            Expression::ObjectExpression(obj) => {
+                for prop in &obj.properties {
+                    match prop {
+                        ObjectPropertyKind::SpreadProperty(s) => {
+                            self.check_class_expr_with_steps(&s.argument, depth + 1);
+                        }
+                        ObjectPropertyKind::ObjectProperty(p) => {
+                            let key = property_key(p);
+                            let pushed = if let Some(ref k) = key {
+                                let cat = self.named_category(k);
+                                self.steps.push(Step {
+                                    kind: StepKind::Property,
+                                    name: k.clone(),
+                                    category: cat,
+                                    via: None,
+                                });
+                                true
+                            } else {
+                                false
+                            };
+                            if let oxc_ast::ast::PropertyKey::StringLiteral(lit) = &p.key {
+                                self.check_literals(vec![crate::classes::literal_from_string(
+                                    self.ctx.source,
+                                    lit,
+                                )]);
+                            }
+                            self.check_class_expr_with_steps(&p.value, depth + 1);
+                            if pushed {
+                                self.steps.pop();
+                            }
+                        }
+                    }
+                }
+            }
+            Expression::CallExpression(call) if is_class_helper_call(call, self.class_helpers) => {
+                for arg in &call.arguments {
+                    if let Some(e) = arg.as_expression() {
+                        self.check_class_expr_with_steps(e, depth + 1);
+                    }
+                }
+            }
+            Expression::ArrayExpression(arr) => {
+                for el in &arr.elements {
+                    if let Some(e) = el.as_expression() {
+                        self.check_class_expr_with_steps(e, depth + 1);
+                    }
+                }
+            }
+            Expression::ConditionalExpression(c) => {
+                self.check_class_expr_with_steps(&c.consequent, depth + 1);
+                self.check_class_expr_with_steps(&c.alternate, depth + 1);
+            }
+            Expression::LogicalExpression(l) => {
+                self.check_class_expr_with_steps(&l.left, depth + 1);
+                self.check_class_expr_with_steps(&l.right, depth + 1);
+            }
+            other => {
+                let mut lits = Vec::new();
+                let mut seen = HashSet::new();
+                crate::classes::collect_from_expr(
+                    self.ctx.source,
+                    other,
+                    self.class_helpers,
+                    Some(self.consts),
+                    0,
+                    &mut seen,
+                    &mut lits,
+                );
+                self.check_literals(lits);
+            }
+        }
+    }
 }
 
 impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
@@ -946,15 +1032,20 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
         };
         if let Some(name) = attr_name {
             if self.class_attrs.iter().any(|a| a == name) {
-                let mut lits = Vec::new();
-                collect_from_jsx_attribute(
-                    self.ctx.source,
-                    attr,
-                    self.class_helpers,
-                    Some(self.consts),
-                    &mut lits,
-                );
-                self.check_literals(lits);
+                match &attr.value {
+                    Some(JSXAttributeValue::StringLiteral(lit)) => {
+                        self.check_literals(vec![crate::classes::literal_from_string(
+                            self.ctx.source,
+                            lit,
+                        )]);
+                    }
+                    Some(JSXAttributeValue::ExpressionContainer(c)) => {
+                        if let Some(expr) = c.expression.as_expression() {
+                            self.check_class_expr_with_steps(expr, 0);
+                        }
+                    }
+                    _ => {}
+                }
             }
             if MOTION_PROPS.contains(&name) {
                 if let Some(JSXAttributeValue::ExpressionContainer(c)) = &attr.value {
@@ -989,20 +1080,11 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
             return;
         }
         if is_class_helper_call(call, self.class_helpers) {
-            let mut lits = Vec::new();
-            let mut seen = HashSet::new();
             for arg in &call.arguments {
-                collect_from_arg(
-                    self.ctx.source,
-                    arg,
-                    self.class_helpers,
-                    Some(self.consts),
-                    0,
-                    &mut seen,
-                    &mut lits,
-                );
+                if let Some(e) = arg.as_expression() {
+                    self.check_class_expr_with_steps(e, 0);
+                }
             }
-            self.check_literals(lits);
         }
         walk::walk_call_expression(self, call);
     }

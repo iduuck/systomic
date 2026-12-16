@@ -10,7 +10,7 @@ use serde_json::Value;
 use systomic_config::OverlaysConfig;
 
 use crate::helpers::annotations::comment_has_tag;
-use crate::helpers::jsx::jsx_name;
+use crate::helpers::jsx::{JsRegex, jsx_name};
 use crate::helpers::project_index::{ModuleSummary, ProjectIndex};
 
 pub const OVERLAY_TAG: &str = "@systomic-overlay";
@@ -19,7 +19,7 @@ fn default_overlay_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         Regex::new(
-            r"^(Dialog|AlertDialog|Sheet|Drawer|Modal|Popover|DropdownMenu|ContextMenu|Menubar|Tooltip|HoverCard|PreviewCard|Select|Combobox|CommandDialog)(\.?(Root|Portal|Content|Popup|Positioner|Backdrop|Overlay))?$|[a-z0-9](Dialog|Modal|Sheet|Drawer|Popover)$",
+            r"^(Dialog|AlertDialog|Sheet|Drawer|Modal|Popover|DropdownMenu|ContextMenu|Menubar|Tooltip|HoverCard|Hovercard|PreviewCard|Select|Combobox|CommandDialog|Collapsible)(\.?(Root|Portal|Content|Popup|Positioner|Backdrop|Overlay|Panel))?$|[a-z0-9](Dialog|Modal|Sheet|Drawer|Popover|Collapsible)$",
         )
         .unwrap()
     })
@@ -44,7 +44,7 @@ fn library_overlay_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         Regex::new(
-            r"^(Dialog|AlertDialog|Sheet|Drawer|Modal|Popover|DropdownMenu|ContextMenu|Menubar|Menu|Tooltip|HoverCard|PreviewCard|Select|Combobox|Listbox)(\.?(Root|Portal|Content|Popup|Positioner|Backdrop|Overlay|Panel))?$",
+            r"^(Dialog|AlertDialog|Sheet|Drawer|Modal|Popover|DropdownMenu|ContextMenu|Menubar|Menu|Tooltip|HoverCard|Hovercard|PreviewCard|Select|SelectPopover|Combobox|Listbox|Collapsible)(\.?(Root|Portal|Content|Popup|Positioner|Backdrop|Overlay|Panel))?$",
         )
         .unwrap()
     })
@@ -81,14 +81,56 @@ pub fn is_overlay_package(specifier: &str) -> bool {
     })
 }
 
-#[derive(Debug, Default)]
+/// Map a scoped overlay package (e.g. `@radix-ui/react-dialog`, `@radix-ui/react-tooltip`,
+/// `@base-ui-components/react/menu`) to its canonical PascalCase family name (`Dialog`, `Tooltip`, `Menu`).
+fn package_family_name(source: &str) -> Option<&'static str> {
+    let low = source.to_ascii_lowercase();
+    if low.contains("alert-dialog") {
+        Some("AlertDialog")
+    } else if low.contains("dialog") {
+        Some("Dialog")
+    } else if low.contains("popover") {
+        Some("Popover")
+    } else if low.contains("tooltip") {
+        Some("Tooltip")
+    } else if low.contains("hover-card") || low.contains("hovercard") {
+        Some("HoverCard")
+    } else if low.contains("dropdown-menu") {
+        Some("DropdownMenu")
+    } else if low.contains("context-menu") {
+        Some("ContextMenu")
+    } else if low.contains("menubar") {
+        Some("Menubar")
+    } else if low.contains("combobox") {
+        Some("Combobox")
+    } else if low.contains("select") {
+        Some("Select")
+    } else if low.contains("collapsible") {
+        Some("Collapsible")
+    } else if low.contains("drawer") || low == "vaul" {
+        Some("Drawer")
+    } else if low.contains("sheet") {
+        Some("Sheet")
+    } else if low.contains("/menu") {
+        Some("Menu")
+    } else {
+        None
+    }
+}
+
+#[derive(Debug, Clone)]
+struct ImportedSymbol {
+    source: String,
+    imported: String,
+    is_namespace: bool,
+}
+
+#[derive(Default)]
 pub struct OverlayClassifier {
-    /// Local identifier -> import source package (when imported).
-    imports: HashMap<String, String>,
-    /// Extra overlay names from config + rule options.
+    imports: HashMap<String, ImportedSymbol>,
     extra_overlays: HashSet<String>,
-    /// Ignored overlay names from config + rule options.
     ignored_overlays: HashSet<String>,
+    custom_pattern: Option<JsRegex>,
 }
 
 impl OverlayClassifier {
@@ -103,18 +145,51 @@ impl OverlayClassifier {
                 let source = decl.source.value.as_str();
                 if let Some(specifiers) = &decl.specifiers {
                     for spec in specifiers {
-                        let local = match spec {
+                        match spec {
                             oxc_ast::ast::ImportDeclarationSpecifier::ImportSpecifier(s) => {
-                                s.local.name.as_str()
+                                let imported = match &s.imported {
+                                    oxc_ast::ast::ModuleExportName::IdentifierName(i) => {
+                                        i.name.to_string()
+                                    }
+                                    oxc_ast::ast::ModuleExportName::IdentifierReference(i) => {
+                                        i.name.to_string()
+                                    }
+                                    oxc_ast::ast::ModuleExportName::StringLiteral(l) => {
+                                        l.value.to_string()
+                                    }
+                                };
+                                imports.insert(
+                                    s.local.name.to_string(),
+                                    ImportedSymbol {
+                                        source: source.to_string(),
+                                        imported,
+                                        is_namespace: false,
+                                    },
+                                );
                             }
                             oxc_ast::ast::ImportDeclarationSpecifier::ImportDefaultSpecifier(s) => {
-                                s.local.name.as_str()
+                                imports.insert(
+                                    s.local.name.to_string(),
+                                    ImportedSymbol {
+                                        source: source.to_string(),
+                                        imported: "default".to_string(),
+                                        is_namespace: false,
+                                    },
+                                );
                             }
                             oxc_ast::ast::ImportDeclarationSpecifier::ImportNamespaceSpecifier(
                                 s,
-                            ) => s.local.name.as_str(),
-                        };
-                        imports.insert(local.to_string(), source.to_string());
+                            ) => {
+                                imports.insert(
+                                    s.local.name.to_string(),
+                                    ImportedSymbol {
+                                        source: source.to_string(),
+                                        imported: "*".to_string(),
+                                        is_namespace: true,
+                                    },
+                                );
+                            }
+                        }
                     }
                 }
             }
@@ -124,29 +199,70 @@ impl OverlayClassifier {
         let mut ignored_overlays: HashSet<String> =
             config_overlays.exclude.iter().cloned().collect();
 
-        if let Some(arr) = rule_options.get("overlays").and_then(|v| v.as_array()) {
-            for v in arr {
-                if let Some(s) = v.as_str() {
-                    extra_overlays.insert(s.to_string());
+        for key in ["overlays", "components"] {
+            if let Some(arr) = rule_options.get(key).and_then(|v| v.as_array()) {
+                for v in arr {
+                    if let Some(s) = v.as_str() {
+                        extra_overlays.insert(s.to_string());
+                    }
                 }
             }
         }
-        if let Some(arr) = rule_options
-            .get("ignoreOverlays")
-            .and_then(|v| v.as_array())
-        {
-            for v in arr {
-                if let Some(s) = v.as_str() {
-                    ignored_overlays.insert(s.to_string());
+        for key in ["ignoreOverlays", "ignoreComponents"] {
+            if let Some(arr) = rule_options.get(key).and_then(|v| v.as_array()) {
+                for v in arr {
+                    if let Some(s) = v.as_str() {
+                        ignored_overlays.insert(s.to_string());
+                    }
                 }
             }
         }
+
+        let custom_pattern = rule_options
+            .get("overlayPattern")
+            .and_then(|v| v.as_str())
+            .and_then(JsRegex::compile);
 
         Self {
             imports,
             extra_overlays,
             ignored_overlays,
+            custom_pattern,
         }
+    }
+
+    /// Compute canonical library tag (e.g. `import * as T from "@radix-ui/react-tooltip"; <T.Content />` -> `"Tooltip.Content"`,
+    /// `import { Root } from "@radix-ui/react-dialog"; <Root />` -> `"Dialog.Root"`).
+    fn canonical_library_tag(&self, tag: &str) -> Option<String> {
+        let mut parts = tag.splitn(2, '.');
+        let root = parts.next()?;
+        let member = parts.next();
+        let imp = self.imports.get(root)?;
+        if !is_overlay_package(&imp.source) {
+            return None;
+        }
+        if imp.is_namespace {
+            let fam = package_family_name(&imp.source)?;
+            return match member {
+                Some(m) => Some(format!("{fam}.{m}")),
+                None => Some(fam.to_string()),
+            };
+        }
+        if imp.imported != "default" {
+            if matches!(
+                imp.imported.as_str(),
+                "Root" | "Content" | "Popup" | "Portal" | "Overlay" | "Panel" | "Trigger"
+            ) {
+                if let Some(fam) = package_family_name(&imp.source) {
+                    return Some(format!("{fam}.{}", imp.imported));
+                }
+            }
+            return match member {
+                Some(m) => Some(format!("{}.{m}", imp.imported)),
+                None => Some(imp.imported.clone()),
+            };
+        }
+        None
     }
 
     pub fn is_ignored(&self, tag: &str) -> bool {
@@ -156,6 +272,16 @@ impl OverlayClassifier {
         if let Some(root) = tag.split('.').next() {
             if self.ignored_overlays.contains(root) {
                 return true;
+            }
+        }
+        if let Some(canon) = self.canonical_library_tag(tag) {
+            if self.ignored_overlays.contains(&canon) {
+                return true;
+            }
+            if let Some(root) = canon.split('.').next() {
+                if self.ignored_overlays.contains(root) {
+                    return true;
+                }
             }
         }
         false
@@ -178,12 +304,37 @@ impl OverlayClassifier {
         if self.extra_overlays.contains(root) {
             return true;
         }
+
+        let canon = self.canonical_library_tag(tag);
+
+        // When `overlayPattern` is explicitly configured, it replaces built-in overlay name matching
+        // and applies directly to written and canonical library names (even for local components).
+        if let Some(re) = &self.custom_pattern {
+            if re.is_match(tag) || canon.as_deref().is_some_and(|c| re.is_match(c)) {
+                return true;
+            }
+            return false;
+        }
+
         // Check package imports
-        if let Some(src) = self.imports.get(root) {
-            if is_overlay_package(src) {
+        if let Some(imp) = self.imports.get(root) {
+            if is_overlay_package(&imp.source) {
+                // Non-overlay library exports: React Aria `Select`/`Menu`, Headless UI `Listbox`, Ariakit `Select`, Radix Themes `Tooltip`
+                if (imp.source == "react-aria-components"
+                    && matches!(imp.imported.as_str(), "Select" | "Menu"))
+                    || (imp.source == "@headlessui/react" && imp.imported == "Listbox")
+                    || (imp.source == "@ariakit/react" && imp.imported == "Select")
+                    || (imp.source == "@radix-ui/themes" && imp.imported == "Tooltip")
+                {
+                    return false;
+                }
+                if let Some(c) = &canon {
+                    return is_library_overlay_name(c);
+                }
                 return is_library_overlay_name(tag);
             }
         }
+
         // Check `@systomic-overlay` tag or component returning an overlay (local or cross-file)
         if let Some((_, decl)) = project.resolve_declaration(current_summary, root) {
             if decl
@@ -196,10 +347,13 @@ impl OverlayClassifier {
             if decl.renders_overlay_root {
                 return true;
             }
-            // If we resolved a local/imported component that does NOT return an overlay root
-            // (e.g. `<ComboboxEmpty>`, `<PopoverClose>`, `<ContextMenuSeparator>`), trust its source!
-            return false;
+            // If `tag` is a member expression (`Dialog.Root`, `Dialog.Content`) on an opaque object/Object.assign,
+            // or an opaque wrapper (`withModal(...)`, `lazy(...)`), fall back to name matching!
+            if !decl.is_opaque_decl && !tag.contains('.') {
+                return false;
+            }
         }
+
         // Name-based fallback matching DEFAULT_OVERLAY_PATTERN (`Dialog.Root`, `ConfirmDialog`, `EditUserSheet`, etc.)
         if default_overlay_regex().is_match(tag) {
             return true;
@@ -283,7 +437,7 @@ impl OverlayClassifier {
         current_summary: &ModuleSummary,
         project: &ProjectIndex,
     ) -> bool {
-        if Self::has_self_trigger(el) {
+        if Self::has_self_trigger(el, current_summary, project) {
             return true;
         }
         let tag = jsx_name(&el.opening_element.name);
@@ -296,10 +450,14 @@ impl OverlayClassifier {
         false
     }
 
-    /// Whether an overlay element contains its own trigger (e.g. `<Dialog.Trigger>` or `trigger={...}`)
-    /// so conditionally rendering it is NOT an open-state toggle — it's an entire trigger+overlay pair.
-    pub fn has_self_trigger(el: &JSXElement<'_>) -> bool {
-        // Prop like `trigger={...}`
+    /// Whether an overlay element contains its own trigger (e.g. `<Dialog.Trigger>`, `<MenuButton>`,
+    /// `<Combobox.Input>`, `trigger={...}`, or a local/imported trigger wrapper like `<OpenButton />`).
+    /// Never counts triggers inside `<*Content>` / `<*Popup>` / `<*Panel>` (those belong to nested overlays!).
+    pub fn has_self_trigger(
+        el: &JSXElement<'_>,
+        current_summary: &ModuleSummary,
+        project: &ProjectIndex,
+    ) -> bool {
         for attr in &el.opening_element.attributes {
             if let JSXAttributeItem::Attribute(a) = attr {
                 if let JSXAttributeName::Identifier(id) = &a.name {
@@ -309,25 +467,137 @@ impl OverlayClassifier {
                 }
             }
         }
-        // Direct or nested `<*.Trigger>` child
-        fn contains_trigger(children: &[JSXChild<'_>]) -> bool {
-            for child in children {
-                if let JSXChild::Element(inner) = child {
-                    let tag = jsx_name(&inner.opening_element.name);
-                    if tag.ends_with(".Trigger") || tag.ends_with("Trigger") {
-                        return true;
-                    }
-                    if contains_trigger(&inner.children) {
-                        return true;
-                    }
-                } else if let JSXChild::Fragment(frag) = child {
-                    if contains_trigger(&frag.children) {
+
+        let outer_tag = jsx_name(&el.opening_element.name);
+        let outer_kind = overlay_kind_of(&outer_tag);
+
+        fn is_content_part(tag: &str) -> bool {
+            let last = tag.rsplit('.').next().unwrap_or(tag);
+            matches!(last, "Content" | "Popup" | "Panel" | "Viewport")
+                || tag.ends_with("Content")
+                || tag.ends_with("Popup")
+                || tag.ends_with("Panel")
+        }
+
+        fn overlay_kind_of(tag: &str) -> Option<&'static str> {
+            let low = tag.to_ascii_lowercase();
+            if low.contains("alertdialog") {
+                Some("alertdialog")
+            } else if low.contains("dialog") || low.contains("modal") {
+                Some("dialog")
+            } else if low.contains("popover") {
+                Some("popover")
+            } else if low.contains("dropdownmenu") || low.contains("menu") {
+                Some("menu")
+            } else if low.contains("tooltip") {
+                Some("tooltip")
+            } else if low.contains("sheet") {
+                Some("sheet")
+            } else if low.contains("drawer") {
+                Some("drawer")
+            } else if low.contains("combobox") {
+                Some("combobox")
+            } else if low.contains("select") {
+                Some("select")
+            } else {
+                None
+            }
+        }
+
+        fn is_trigger_tag(
+            tag: &str,
+            outer_kind: Option<&str>,
+            inside_nested_overlay: bool,
+            current_summary: &ModuleSummary,
+            project: &ProjectIndex,
+        ) -> bool {
+            let direct = tag.ends_with(".Trigger")
+                || tag.ends_with("Trigger")
+                || tag == "MenuButton"
+                || tag.ends_with(".Button")
+                || tag == "Combobox.Input"
+                || tag == "ComboboxInput";
+            if direct {
+                if inside_nested_overlay {
+                    // Inside a nested `<Tooltip>` or `<DropdownMenu>`, only count a trigger that explicitly
+                    // matches the outer overlay's kind (e.g. `<DialogTrigger>` inside `<Tooltip>` inside `<Dialog>`).
+                    return outer_kind.is_some() && overlay_kind_of(tag) == outer_kind;
+                }
+                return true;
+            }
+            if !inside_nested_overlay {
+                let root = tag.split('.').next().unwrap_or(tag);
+                if let Some((_, decl)) = project.resolve_declaration(current_summary, root) {
+                    if decl.rendered_tags.iter().any(|t| {
+                        t.ends_with(".Trigger")
+                            || t.ends_with("Trigger")
+                            || t == "MenuButton"
+                            || t.ends_with(".Button")
+                    }) {
                         return true;
                     }
                 }
             }
             false
         }
-        contains_trigger(&el.children)
+
+        fn contains_trigger(
+            children: &[JSXChild<'_>],
+            outer_kind: Option<&str>,
+            inside_nested_overlay: bool,
+            current_summary: &ModuleSummary,
+            project: &ProjectIndex,
+        ) -> bool {
+            for child in children {
+                match child {
+                    JSXChild::Element(inner) => {
+                        let tag = jsx_name(&inner.opening_element.name);
+                        if is_trigger_tag(
+                            &tag,
+                            outer_kind,
+                            inside_nested_overlay,
+                            current_summary,
+                            project,
+                        ) {
+                            return true;
+                        }
+                        if is_content_part(&tag) {
+                            // Never look inside `<DialogContent>` for the outer dialog's trigger!
+                            // Only descend inside `<DropdownMenuContent>` if we're ALREADY inside a nested overlay
+                            // looking for `<DialogTrigger asChild>` (valid #50: `<Dialog><DropdownMenu><DropdownMenuContent><DialogTrigger ...>`).
+                            if !inside_nested_overlay {
+                                continue;
+                            }
+                        }
+                        let enters_nested = inside_nested_overlay
+                            || (is_library_overlay_name(&tag) && !is_content_part(&tag));
+                        if contains_trigger(
+                            &inner.children,
+                            outer_kind,
+                            enters_nested,
+                            current_summary,
+                            project,
+                        ) {
+                            return true;
+                        }
+                    }
+                    JSXChild::Fragment(frag) => {
+                        if contains_trigger(
+                            &frag.children,
+                            outer_kind,
+                            inside_nested_overlay,
+                            current_summary,
+                            project,
+                        ) {
+                            return true;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            false
+        }
+
+        contains_trigger(&el.children, outer_kind, false, current_summary, project)
     }
 }

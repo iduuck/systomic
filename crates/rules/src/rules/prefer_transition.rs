@@ -563,21 +563,9 @@ impl<'a, 'b, 'c> JsVisitor<'a, 'b, 'c> {
                 }
             }
             Expression::Identifier(id) => {
-                if let Some(target) = self.consts.get(id.name.as_str()) {
-                    let via = (id.span.start as usize, id.span.end as usize);
-                    let mut lits = Vec::new();
-                    let mut seen = HashSet::new();
-                    crate::classes::collect_from_expr(
-                        self.ctx.source,
-                        target,
-                        self.class_helpers,
-                        Some(self.consts),
-                        depth + 1,
-                        &mut seen,
-                        &mut lits,
-                    );
-                    for cl in &lits {
-                        self.check_literal(cl, active_cond, loop_mods, Some(via));
+                if let Some(targets) = self.consts.get_all(id.name.as_str()) {
+                    for &target in targets {
+                        self.check_class_expr(target, active_cond, loop_mods, depth + 1);
                     }
                 }
             }

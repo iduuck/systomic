@@ -3,9 +3,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 use oxc_ast::ast::{
-    Argument, ArrayExpressionElement, BindingPatternKind, CallExpression, Declaration, Expression,
-    JSXAttribute, JSXAttributeValue, ObjectExpression, ObjectPropertyKind, Program, PropertyKey,
-    Statement, StringLiteral, TemplateElement, VariableDeclarationKind,
+    Argument, ArrayExpressionElement, AssignmentTarget, BindingPatternKind, CallExpression,
+    Declaration, Expression, JSXAttribute, JSXAttributeValue, JSXChild, LogicalOperator,
+    ObjectExpression, ObjectPropertyKind, Program, PropertyKey, Statement, StringLiteral,
+    TemplateElement, VariableDeclarator,
 };
 use regex::Regex;
 
@@ -242,40 +243,210 @@ pub fn arbitrary_value(utility: &str) -> Option<(Option<&str>, Cow<'_, str>)> {
     None
 }
 
-/// Top-level `const x = ...` map in the current file for lightweight same-file class reference resolution.
+/// Variable and destructuring map in the current file for same-file class & `tv()` slot resolution.
 pub struct LocalConsts<'a, 'b> {
-    by_name: HashMap<&'b str, &'b Expression<'a>>,
+    by_name: HashMap<&'b str, Vec<&'b Expression<'a>>>,
+    destructured: HashMap<&'b str, Vec<(&'b Expression<'a>, &'b str)>>,
 }
 
 impl<'a, 'b> LocalConsts<'a, 'b> {
     pub fn collect(program: &'b Program<'a>) -> Self {
-        let mut by_name = HashMap::new();
-        for stmt in &program.body {
-            let decl = match stmt {
-                Statement::VariableDeclaration(v) => Some(v.as_ref()),
-                Statement::ExportNamedDeclaration(exp) => match &exp.declaration {
-                    Some(Declaration::VariableDeclaration(v)) => Some(v.as_ref()),
-                    _ => None,
-                },
-                _ => None,
-            };
-            let Some(var_decl) = decl else { continue };
-            if var_decl.kind != VariableDeclarationKind::Const {
-                continue;
+        let mut this = Self {
+            by_name: HashMap::new(),
+            destructured: HashMap::new(),
+        };
+        this.walk_stmts(&program.body);
+        this
+    }
+
+    fn record_declarator(&mut self, decl: &'b VariableDeclarator<'a>) {
+        let Some(init) = &decl.init else { return };
+        match &decl.id.kind {
+            BindingPatternKind::BindingIdentifier(id) => {
+                self.by_name.entry(id.name.as_str()).or_default().push(init);
             }
-            for declarator in &var_decl.declarations {
-                if let BindingPatternKind::BindingIdentifier(id) = &declarator.id.kind {
-                    if let Some(init) = &declarator.init {
-                        by_name.insert(id.name.as_str(), init);
+            BindingPatternKind::ObjectPattern(obj) => {
+                for prop in &obj.properties {
+                    let prop_key = match &prop.key {
+                        PropertyKey::StaticIdentifier(id) => Some(id.name.as_str()),
+                        PropertyKey::StringLiteral(s) => Some(s.value.as_str()),
+                        _ => None,
+                    };
+                    let local_name = match &prop.value.kind {
+                        BindingPatternKind::BindingIdentifier(id) => Some(id.name.as_str()),
+                        BindingPatternKind::AssignmentPattern(ap) => {
+                            if let BindingPatternKind::BindingIdentifier(id) = &ap.left.kind {
+                                Some(id.name.as_str())
+                            } else {
+                                None
+                            }
+                        }
+                        _ => None,
+                    };
+                    if let (Some(key), Some(local)) = (prop_key, local_name) {
+                        self.destructured
+                            .entry(local)
+                            .or_default()
+                            .push((init, key));
                     }
                 }
             }
+            _ => {}
         }
-        Self { by_name }
+        self.walk_expr(init);
+    }
+
+    fn walk_stmts(&mut self, stmts: &'b [Statement<'a>]) {
+        for stmt in stmts {
+            self.walk_stmt(stmt);
+        }
+    }
+
+    fn walk_stmt(&mut self, stmt: &'b Statement<'a>) {
+        match stmt {
+            Statement::VariableDeclaration(v) => {
+                for d in &v.declarations {
+                    self.record_declarator(d);
+                }
+            }
+            Statement::FunctionDeclaration(f) => {
+                if let Some(body) = &f.body {
+                    self.walk_stmts(&body.statements);
+                }
+            }
+            Statement::ExportNamedDeclaration(exp) => {
+                if let Some(decl) = &exp.declaration {
+                    match decl {
+                        Declaration::VariableDeclaration(v) => {
+                            for d in &v.declarations {
+                                self.record_declarator(d);
+                            }
+                        }
+                        Declaration::FunctionDeclaration(f) => {
+                            if let Some(body) = &f.body {
+                                self.walk_stmts(&body.statements);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Statement::ExportDefaultDeclaration(exp) => {
+                if let oxc_ast::ast::ExportDefaultDeclarationKind::FunctionDeclaration(f) =
+                    &exp.declaration
+                {
+                    if let Some(body) = &f.body {
+                        self.walk_stmts(&body.statements);
+                    }
+                } else if let Some(expr) = exp.declaration.as_expression() {
+                    self.walk_expr(expr);
+                }
+            }
+            Statement::ExpressionStatement(e) => self.walk_expr(&e.expression),
+            Statement::ReturnStatement(r) => {
+                if let Some(arg) = &r.argument {
+                    self.walk_expr(arg);
+                }
+            }
+            Statement::BlockStatement(b) => self.walk_stmts(&b.body),
+            Statement::IfStatement(i) => {
+                self.walk_stmt(&i.consequent);
+                if let Some(alt) = &i.alternate {
+                    self.walk_stmt(alt);
+                }
+            }
+            Statement::SwitchStatement(s) => {
+                for case in &s.cases {
+                    self.walk_stmts(&case.consequent);
+                }
+            }
+            Statement::ForStatement(f) => self.walk_stmt(&f.body),
+            Statement::ForInStatement(f) => self.walk_stmt(&f.body),
+            Statement::ForOfStatement(f) => self.walk_stmt(&f.body),
+            Statement::WhileStatement(w) => self.walk_stmt(&w.body),
+            Statement::DoWhileStatement(w) => self.walk_stmt(&w.body),
+            Statement::TryStatement(t) => {
+                self.walk_stmts(&t.block.body);
+                if let Some(h) = &t.handler {
+                    self.walk_stmts(&h.body.body);
+                }
+                if let Some(f) = &t.finalizer {
+                    self.walk_stmts(&f.body);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn walk_expr(&mut self, expr: &'b Expression<'a>) {
+        match expr {
+            Expression::AssignmentExpression(a) => {
+                if let AssignmentTarget::AssignmentTargetIdentifier(id) = &a.left {
+                    self.by_name
+                        .entry(id.name.as_str())
+                        .or_default()
+                        .push(&a.right);
+                }
+                self.walk_expr(&a.right);
+            }
+            Expression::ArrowFunctionExpression(a) => self.walk_stmts(&a.body.statements),
+            Expression::FunctionExpression(f) => {
+                if let Some(body) = &f.body {
+                    self.walk_stmts(&body.statements);
+                }
+            }
+            Expression::CallExpression(c) => {
+                self.walk_expr(&c.callee);
+                for arg in &c.arguments {
+                    if let Some(e) = arg.as_expression() {
+                        self.walk_expr(e);
+                    }
+                }
+            }
+            Expression::ParenthesizedExpression(p) => self.walk_expr(&p.expression),
+            Expression::TSAsExpression(a) => self.walk_expr(&a.expression),
+            Expression::TSSatisfiesExpression(s) => self.walk_expr(&s.expression),
+            Expression::JSXElement(el) => {
+                for child in &el.children {
+                    if let JSXChild::ExpressionContainer(c) = child {
+                        if let Some(e) = c.expression.as_expression() {
+                            self.walk_expr(e);
+                        }
+                    } else if let JSXChild::Element(sub) = child {
+                        self.walk_jsx_children(&sub.children);
+                    }
+                }
+            }
+            Expression::JSXFragment(f) => self.walk_jsx_children(&f.children),
+            _ => {}
+        }
+    }
+
+    fn walk_jsx_children(&mut self, children: &'b [JSXChild<'a>]) {
+        for child in children {
+            match child {
+                JSXChild::Element(el) => self.walk_jsx_children(&el.children),
+                JSXChild::Fragment(f) => self.walk_jsx_children(&f.children),
+                JSXChild::ExpressionContainer(c) => {
+                    if let Some(e) = c.expression.as_expression() {
+                        self.walk_expr(e);
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 
     pub fn get(&self, name: &str) -> Option<&'b Expression<'a>> {
-        self.by_name.get(name).copied()
+        self.by_name.get(name).and_then(|v| v.first().copied())
+    }
+
+    pub fn get_all(&self, name: &str) -> Option<&[&'b Expression<'a>]> {
+        self.by_name.get(name).map(Vec::as_slice)
+    }
+
+    pub fn get_destructured(&self, name: &str) -> Option<&[(&'b Expression<'a>, &'b str)]> {
+        self.destructured.get(name).map(Vec::as_slice)
     }
 }
 
@@ -332,6 +503,416 @@ pub fn is_class_helper_call(call: &CallExpression<'_>, class_helpers: &[String])
     callee_name.is_some_and(|name| class_helpers.iter().any(|h| h == name))
 }
 
+fn unwrap_ts<'a, 'e>(mut expr: &'e Expression<'a>) -> &'e Expression<'a> {
+    loop {
+        match expr {
+            Expression::ParenthesizedExpression(p) => expr = &p.expression,
+            Expression::TSAsExpression(a) => expr = &a.expression,
+            Expression::TSSatisfiesExpression(s) => expr = &s.expression,
+            Expression::TSTypeAssertion(t) => expr = &t.expression,
+            Expression::TSNonNullExpression(n) => expr = &n.expression,
+            _ => return expr,
+        }
+    }
+}
+
+fn obj_prop_name<'a>(key: &'a PropertyKey<'a>) -> Option<&'a str> {
+    match key {
+        PropertyKey::StaticIdentifier(id) => Some(id.name.as_str()),
+        PropertyKey::StringLiteral(s) => Some(s.value.as_str()),
+        _ => None,
+    }
+}
+
+fn find_obj_prop<'a, 'e>(obj: &'e ObjectExpression<'a>, name: &str) -> Option<&'e Expression<'a>> {
+    for prop in &obj.properties {
+        if let ObjectPropertyKind::ObjectProperty(p) = prop {
+            if obj_prop_name(&p.key) == Some(name) {
+                return Some(&p.value);
+            }
+        }
+    }
+    None
+}
+
+fn is_tv_call(call: &CallExpression<'_>) -> bool {
+    match unwrap_ts(&call.callee) {
+        Expression::Identifier(id) => matches!(id.name.as_str(), "tv" | "cva"),
+        Expression::StaticMemberExpression(m) => matches!(m.property.name.as_str(), "tv" | "cva"),
+        _ => false,
+    }
+}
+
+/// Resolve an expression representing a `tv(...)` definition or invoked `tv(...)()` slot bag
+/// to the underlying `tv(...)` call expression.
+fn resolve_tv_call<'a, 'b>(
+    expr: &'b Expression<'a>,
+    consts: Option<&LocalConsts<'a, 'b>>,
+    depth: u8,
+) -> Option<&'b CallExpression<'a>> {
+    if depth > 6 {
+        return None;
+    }
+    match unwrap_ts(expr) {
+        Expression::CallExpression(call) => {
+            if is_tv_call(call) {
+                return Some(call);
+            }
+            // Invoked tv result: `menu()` or `tv({...})()`
+            resolve_tv_call(&call.callee, consts, depth + 1)
+        }
+        Expression::Identifier(id) => {
+            let c = consts?;
+            let targets = c.get_all(id.name.as_str())?;
+            for target in targets {
+                if let Some(found) = resolve_tv_call(target, consts, depth + 1) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+/// Collect class literals for a single `slot_name` (or `None` for non-slot `tv({ base: ... })`)
+/// from a `tv(config)` call expression. Sets `*unresolved = true` if any dynamic/unresolvable
+/// piece could contribute classes to this slot.
+#[allow(clippy::too_many_arguments)]
+fn collect_from_tv_config<'a, 'b>(
+    source: &'a str,
+    tv_call: &'b CallExpression<'a>,
+    slot_name: Option<&str>,
+    class_helpers: &[String],
+    consts: Option<&LocalConsts<'a, 'b>>,
+    depth: u8,
+    seen: &mut HashSet<usize>,
+    out: &mut Vec<ClassLiteral<'a>>,
+    unresolved: &mut bool,
+) {
+    if depth > 12 {
+        return;
+    }
+    let Some(first_arg) = tv_call.arguments.first().and_then(|a| a.as_expression()) else {
+        *unresolved = true;
+        return;
+    };
+    let first_resolved = match unwrap_ts(first_arg) {
+        Expression::Identifier(id) => match consts.and_then(|c| c.get(id.name.as_str())) {
+            Some(target) => unwrap_ts(target),
+            None => {
+                *unresolved = true;
+                return;
+            }
+        },
+        other => other,
+    };
+    // `cva("base-classes", { variants: ... })` passes base classes as arg 0 and config as arg 1.
+    let config = match first_resolved {
+        Expression::ObjectExpression(obj) => obj,
+        other => {
+            if slot_name.is_none() || slot_name == Some("base") {
+                collect_from_expr_inner(
+                    source,
+                    other,
+                    class_helpers,
+                    consts,
+                    depth + 1,
+                    seen,
+                    out,
+                    unresolved,
+                );
+            }
+            let Some(second_arg) = tv_call.arguments.get(1).and_then(|a| a.as_expression()) else {
+                return;
+            };
+            let Expression::ObjectExpression(obj) = unwrap_ts(second_arg) else {
+                return;
+            };
+            obj
+        }
+    };
+
+    // 1. `extend`: recursively inspect extended `tv(...)`
+    if let Some(extend_expr) = find_obj_prop(config, "extend") {
+        if let Some(ext_tv) = resolve_tv_call(extend_expr, consts, 0) {
+            let ptr = ext_tv as *const CallExpression as usize;
+            if seen.insert(ptr) {
+                collect_from_tv_config(
+                    source,
+                    ext_tv,
+                    slot_name,
+                    class_helpers,
+                    consts,
+                    depth + 1,
+                    seen,
+                    out,
+                    unresolved,
+                );
+            }
+        } else {
+            *unresolved = true;
+        }
+    }
+
+    // 2. `base`: applies when no slot or when slot == "base"
+    if slot_name.is_none() || slot_name == Some("base") {
+        if let Some(base_expr) = find_obj_prop(config, "base") {
+            collect_from_expr_inner(
+                source,
+                base_expr,
+                class_helpers,
+                consts,
+                depth + 1,
+                seen,
+                out,
+                unresolved,
+            );
+        }
+    }
+
+    // 3. `slots`
+    if let Some(slot) = slot_name {
+        if let Some(slots_expr) = find_obj_prop(config, "slots") {
+            match unwrap_ts(slots_expr) {
+                Expression::ObjectExpression(slots_obj) => {
+                    let mut found_slot = false;
+                    let mut has_spread = false;
+                    for prop in &slots_obj.properties {
+                        match prop {
+                            ObjectPropertyKind::SpreadProperty(_) => has_spread = true,
+                            ObjectPropertyKind::ObjectProperty(p) => {
+                                if obj_prop_name(&p.key) == Some(slot) {
+                                    found_slot = true;
+                                    collect_from_expr_inner(
+                                        source,
+                                        &p.value,
+                                        class_helpers,
+                                        consts,
+                                        depth + 1,
+                                        seen,
+                                        out,
+                                        unresolved,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    if has_spread && !found_slot {
+                        *unresolved = true;
+                    }
+                }
+                _ => *unresolved = true,
+            }
+        }
+    }
+
+    // 4. `variants`
+    if let Some(variants_expr) = find_obj_prop(config, "variants") {
+        if let Expression::ObjectExpression(variants_obj) = unwrap_ts(variants_expr) {
+            for vprop in &variants_obj.properties {
+                let ObjectPropertyKind::ObjectProperty(vp) = vprop else {
+                    *unresolved = true;
+                    continue;
+                };
+                if let Expression::ObjectExpression(group_obj) = unwrap_ts(&vp.value) {
+                    for gprop in &group_obj.properties {
+                        let ObjectPropertyKind::ObjectProperty(gp) = gprop else {
+                            *unresolved = true;
+                            continue;
+                        };
+                        match (slot_name, unwrap_ts(&gp.value)) {
+                            (Some(slot), Expression::ObjectExpression(slot_map)) => {
+                                if let Some(sv) = find_obj_prop(slot_map, slot) {
+                                    collect_from_expr_inner(
+                                        source,
+                                        sv,
+                                        class_helpers,
+                                        consts,
+                                        depth + 1,
+                                        seen,
+                                        out,
+                                        unresolved,
+                                    );
+                                }
+                            }
+                            (None, val) => {
+                                collect_from_expr_inner(
+                                    source,
+                                    val,
+                                    class_helpers,
+                                    consts,
+                                    depth + 1,
+                                    seen,
+                                    out,
+                                    unresolved,
+                                );
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        } else {
+            *unresolved = true;
+        }
+    }
+
+    // 5. `compoundVariants`
+    if let Some(cv_expr) = find_obj_prop(config, "compoundVariants") {
+        if let Expression::ArrayExpression(arr) = unwrap_ts(cv_expr) {
+            for el in &arr.elements {
+                let Some(Expression::ObjectExpression(item)) = el.as_expression().map(unwrap_ts)
+                else {
+                    *unresolved = true;
+                    continue;
+                };
+                for key in ["class", "className"] {
+                    if let Some(cls_val) = find_obj_prop(item, key) {
+                        match (slot_name, unwrap_ts(cls_val)) {
+                            (Some(slot), Expression::ObjectExpression(slot_map)) => {
+                                if let Some(sv) = find_obj_prop(slot_map, slot) {
+                                    collect_from_expr_inner(
+                                        source,
+                                        sv,
+                                        class_helpers,
+                                        consts,
+                                        depth + 1,
+                                        seen,
+                                        out,
+                                        unresolved,
+                                    );
+                                }
+                            }
+                            (None, val) => {
+                                collect_from_expr_inner(
+                                    source,
+                                    val,
+                                    class_helpers,
+                                    consts,
+                                    depth + 1,
+                                    seen,
+                                    out,
+                                    unresolved,
+                                );
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        } else {
+            *unresolved = true;
+        }
+    }
+
+    // 6. `compoundSlots`
+    if let Some(slot) = slot_name {
+        if let Some(cs_expr) = find_obj_prop(config, "compoundSlots") {
+            let cs_resolved = match unwrap_ts(cs_expr) {
+                Expression::Identifier(id) => consts
+                    .and_then(|c| c.get(id.name.as_str()))
+                    .map(unwrap_ts),
+                other => Some(other),
+            };
+            if let Some(Expression::ArrayExpression(arr)) = cs_resolved {
+                for el in &arr.elements {
+                    let Some(Expression::ObjectExpression(item)) =
+                        el.as_expression().map(unwrap_ts)
+                    else {
+                        *unresolved = true;
+                        continue;
+                    };
+                    let matches_slot = match find_obj_prop(item, "slots").map(unwrap_ts) {
+                        Some(Expression::ArrayExpression(slots_arr)) => {
+                            slots_arr.elements.iter().any(|s| {
+                                matches!(
+                                    s.as_expression().map(unwrap_ts),
+                                    Some(Expression::StringLiteral(lit)) if lit.value.as_str() == slot
+                                )
+                            })
+                        }
+                        _ => true,
+                    };
+                    if matches_slot {
+                        for key in ["class", "className"] {
+                            if let Some(cls_val) = find_obj_prop(item, key) {
+                                collect_from_expr_inner(
+                                    source,
+                                    cls_val,
+                                    class_helpers,
+                                    consts,
+                                    depth + 1,
+                                    seen,
+                                    out,
+                                    unresolved,
+                                );
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Imported or dynamic `compoundSlots`
+                *unresolved = true;
+            }
+        }
+    }
+}
+
+/// Inspect arguments passed to a `tv` slot call like `styles.count({ class: "tabular-nums" })`
+/// or `styles.count(extra)` / `styles.count(options)`.
+#[allow(clippy::too_many_arguments)]
+fn collect_tv_call_args<'a, 'b>(
+    source: &'a str,
+    call: &CallExpression<'a>,
+    class_helpers: &[String],
+    consts: Option<&LocalConsts<'a, 'b>>,
+    depth: u8,
+    seen: &mut HashSet<usize>,
+    out: &mut Vec<ClassLiteral<'a>>,
+    unresolved: &mut bool,
+) {
+    for arg in &call.arguments {
+        let Some(expr) = arg.as_expression() else {
+            *unresolved = true;
+            continue;
+        };
+        let resolved = match unwrap_ts(expr) {
+            Expression::Identifier(id) => match consts.and_then(|c| c.get(id.name.as_str())) {
+                Some(target) => unwrap_ts(target),
+                None => {
+                    *unresolved = true;
+                    continue;
+                }
+            },
+            other => other,
+        };
+        if let Expression::ObjectExpression(obj) = resolved {
+            for prop in &obj.properties {
+                match prop {
+                    ObjectPropertyKind::SpreadProperty(_) => *unresolved = true,
+                    ObjectPropertyKind::ObjectProperty(p) => {
+                        if matches!(obj_prop_name(&p.key), Some("class" | "className")) {
+                            collect_from_expr_inner(
+                                source,
+                                &p.value,
+                                class_helpers,
+                                consts,
+                                depth + 1,
+                                seen,
+                                out,
+                                unresolved,
+                            );
+                        }
+                    }
+                }
+            }
+        } else {
+            *unresolved = true;
+        }
+    }
+}
+
 pub fn collect_from_jsx_attribute<'a, 'b>(
     source: &'a str,
     attr: &JSXAttribute<'a>,
@@ -339,13 +920,137 @@ pub fn collect_from_jsx_attribute<'a, 'b>(
     consts: Option<&LocalConsts<'a, 'b>>,
     out: &mut Vec<ClassLiteral<'a>>,
 ) {
-    let Some(val) = &attr.value else { return };
+    let _ = collect_from_jsx_attribute_checked(source, attr, class_helpers, consts, out);
+}
+
+/// Like `collect_from_jsx_attribute`, returning `true` if any part of the class expression
+/// could not be statically resolved (e.g. unknown prop/function call/dynamic `tv` slot).
+pub fn collect_from_jsx_attribute_checked<'a, 'b>(
+    source: &'a str,
+    attr: &JSXAttribute<'a>,
+    class_helpers: &[String],
+    consts: Option<&LocalConsts<'a, 'b>>,
+    out: &mut Vec<ClassLiteral<'a>>,
+) -> bool {
+    let Some(val) = &attr.value else {
+        return false;
+    };
     match val {
-        JSXAttributeValue::StringLiteral(lit) => out.push(literal_from_string(source, lit)),
+        JSXAttributeValue::StringLiteral(lit) => {
+            out.push(literal_from_string(source, lit));
+            false
+        }
         JSXAttributeValue::ExpressionContainer(container) => {
             if let Some(expr) = container.expression.as_expression() {
                 let mut seen = HashSet::new();
-                collect_from_expr(source, expr, class_helpers, consts, 0, &mut seen, out);
+                let mut unresolved = false;
+                collect_from_expr_inner(
+                    source,
+                    expr,
+                    class_helpers,
+                    consts,
+                    0,
+                    &mut seen,
+                    out,
+                    &mut unresolved,
+                );
+                unresolved
+            } else {
+                false
+            }
+        }
+        _ => false,
+    }
+}
+
+/// Collect imported class strings (`import { menuContent, tabular, badgeClasses } from ...`)
+/// referenced inside a JSX class attribute. Returns `true` if an imported class ref was resolved
+/// (and fills `out` with `(span_start, span_end, class_string)`).
+pub fn collect_imported_class_strings(
+    attr: &JSXAttribute<'_>,
+    class_helpers: &[String],
+    summary: &crate::helpers::project_index::ModuleSummary,
+    project: &crate::helpers::project_index::ProjectIndex,
+    out: &mut Vec<(usize, usize, String)>,
+) -> bool {
+    let Some(JSXAttributeValue::ExpressionContainer(c)) = &attr.value else {
+        return false;
+    };
+    let Some(expr) = c.expression.as_expression() else {
+        return false;
+    };
+    let mut found_any = false;
+    collect_imported_in_expr(expr, class_helpers, summary, project, out, &mut found_any, 0);
+    found_any
+}
+
+fn collect_imported_in_expr(
+    expr: &Expression<'_>,
+    class_helpers: &[String],
+    summary: &crate::helpers::project_index::ModuleSummary,
+    project: &crate::helpers::project_index::ProjectIndex,
+    out: &mut Vec<(usize, usize, String)>,
+    found_any: &mut bool,
+    depth: u8,
+) {
+    use oxc_span::GetSpan;
+    if depth > 8 {
+        return;
+    }
+    match unwrap_ts(expr) {
+        Expression::Identifier(id) => {
+            if summary.imports.contains_key(id.name.as_str()) {
+                if let Some(strings) = project.resolve_class_strings(summary, id.name.as_str()) {
+                    *found_any = true;
+                    let span = id.span();
+                    for s in strings {
+                        out.push((span.start as usize, span.end as usize, s));
+                    }
+                }
+            }
+        }
+        Expression::CallExpression(call) => {
+            if is_class_helper_call(call, class_helpers) {
+                for arg in &call.arguments {
+                    if let Some(e) = arg.as_expression() {
+                        collect_imported_in_expr(
+                            e,
+                            class_helpers,
+                            summary,
+                            project,
+                            out,
+                            found_any,
+                            depth + 1,
+                        );
+                    }
+                }
+            } else if let Expression::Identifier(id) = unwrap_ts(&call.callee) {
+                if summary.imports.contains_key(id.name.as_str()) {
+                    if let Some(strings) = project.resolve_class_strings(summary, id.name.as_str()) {
+                        *found_any = true;
+                        let span = call.span();
+                        for s in strings {
+                            out.push((span.start as usize, span.end as usize, s));
+                        }
+                    }
+                }
+            }
+        }
+        Expression::ConditionalExpression(c) => {
+            collect_imported_in_expr(&c.consequent, class_helpers, summary, project, out, found_any, depth + 1);
+            collect_imported_in_expr(&c.alternate, class_helpers, summary, project, out, found_any, depth + 1);
+        }
+        Expression::LogicalExpression(l) => {
+            if l.operator != LogicalOperator::And {
+                collect_imported_in_expr(&l.left, class_helpers, summary, project, out, found_any, depth + 1);
+            }
+            collect_imported_in_expr(&l.right, class_helpers, summary, project, out, found_any, depth + 1);
+        }
+        Expression::ArrayExpression(arr) => {
+            for el in &arr.elements {
+                if let Some(e) = el.as_expression() {
+                    collect_imported_in_expr(e, class_helpers, summary, project, out, found_any, depth + 1);
+                }
             }
         }
         _ => {}
@@ -361,80 +1066,412 @@ pub fn collect_from_expr<'a, 'b>(
     seen: &mut HashSet<usize>,
     out: &mut Vec<ClassLiteral<'a>>,
 ) {
-    if depth > 6 {
+    let mut unresolved = false;
+    collect_from_expr_inner(
+        source,
+        expr,
+        class_helpers,
+        consts,
+        depth,
+        seen,
+        out,
+        &mut unresolved,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_from_expr_inner<'a, 'b>(
+    source: &'a str,
+    expr: &Expression<'a>,
+    class_helpers: &[String],
+    consts: Option<&LocalConsts<'a, 'b>>,
+    depth: u8,
+    seen: &mut HashSet<usize>,
+    out: &mut Vec<ClassLiteral<'a>>,
+    unresolved: &mut bool,
+) {
+    if depth > 12 {
         return;
     }
     match expr {
         Expression::StringLiteral(lit) => out.push(literal_from_string(source, lit)),
+        Expression::BooleanLiteral(_)
+        | Expression::NullLiteral(_)
+        | Expression::NumericLiteral(_)
+        | Expression::BigIntLiteral(_) => {}
         Expression::TemplateLiteral(tpl) => {
             for q in &tpl.quasis {
                 out.push(literal_from_template(source, q));
             }
             for e in &tpl.expressions {
-                collect_from_expr(source, e, class_helpers, consts, depth + 1, seen, out);
+                collect_from_expr_inner(
+                    source,
+                    e,
+                    class_helpers,
+                    consts,
+                    depth + 1,
+                    seen,
+                    out,
+                    unresolved,
+                );
             }
         }
         Expression::ConditionalExpression(cond) => {
-            collect_from_expr(source, &cond.consequent, class_helpers, consts, depth + 1, seen, out);
-            collect_from_expr(source, &cond.alternate, class_helpers, consts, depth + 1, seen, out);
+            collect_from_expr_inner(
+                source,
+                &cond.consequent,
+                class_helpers,
+                consts,
+                depth + 1,
+                seen,
+                out,
+                unresolved,
+            );
+            collect_from_expr_inner(
+                source,
+                &cond.alternate,
+                class_helpers,
+                consts,
+                depth + 1,
+                seen,
+                out,
+                unresolved,
+            );
         }
         Expression::LogicalExpression(logic) => {
-            collect_from_expr(source, &logic.left, class_helpers, consts, depth + 1, seen, out);
-            collect_from_expr(source, &logic.right, class_helpers, consts, depth + 1, seen, out);
+            if logic.operator != LogicalOperator::And {
+                collect_from_expr_inner(
+                    source,
+                    &logic.left,
+                    class_helpers,
+                    consts,
+                    depth + 1,
+                    seen,
+                    out,
+                    unresolved,
+                );
+            }
+            collect_from_expr_inner(
+                source,
+                &logic.right,
+                class_helpers,
+                consts,
+                depth + 1,
+                seen,
+                out,
+                unresolved,
+            );
         }
         Expression::ArrayExpression(arr) => {
             for el in &arr.elements {
                 match el {
                     ArrayExpressionElement::SpreadElement(s) => {
-                        collect_from_expr(source, &s.argument, class_helpers, consts, depth + 1, seen, out);
+                        collect_from_expr_inner(
+                            source,
+                            &s.argument,
+                            class_helpers,
+                            consts,
+                            depth + 1,
+                            seen,
+                            out,
+                            unresolved,
+                        );
                     }
                     ArrayExpressionElement::Elision(_) => {}
                     _ => {
                         if let Some(inner) = el.as_expression() {
-                            collect_from_expr(source, inner, class_helpers, consts, depth + 1, seen, out);
+                            collect_from_expr_inner(
+                                source,
+                                inner,
+                                class_helpers,
+                                consts,
+                                depth + 1,
+                                seen,
+                                out,
+                                unresolved,
+                            );
                         }
                     }
                 }
             }
         }
         Expression::ObjectExpression(obj) => {
-            collect_from_object(source, obj, class_helpers, consts, depth + 1, seen, out);
+            collect_from_object_inner(
+                source,
+                obj,
+                class_helpers,
+                consts,
+                depth,
+                seen,
+                out,
+                unresolved,
+            );
         }
         Expression::CallExpression(call) => {
             if is_class_helper_call(call, class_helpers) {
                 for arg in &call.arguments {
-                    collect_from_arg(source, arg, class_helpers, consts, depth + 1, seen, out);
+                    collect_from_arg_inner(
+                        source,
+                        arg,
+                        class_helpers,
+                        consts,
+                        depth + 1,
+                        seen,
+                        out,
+                        unresolved,
+                    );
                 }
-            } else if let (Some(c), Expression::Identifier(id)) = (consts, &call.callee) {
-                if let Some(target) = c.get(id.name.as_str()) {
-                    let ptr = target as *const Expression as usize;
-                    if seen.insert(ptr) {
-                        collect_from_expr(source, target, class_helpers, consts, depth + 1, seen, out);
+            } else if let Expression::StaticMemberExpression(member) = unwrap_ts(&call.callee) {
+                let slot_name = member.property.name.as_str();
+                if let Some(tv_call) = resolve_tv_call(&member.object, consts, 0) {
+                    collect_from_tv_config(
+                        source,
+                        tv_call,
+                        Some(slot_name),
+                        class_helpers,
+                        consts,
+                        depth + 1,
+                        seen,
+                        out,
+                        unresolved,
+                    );
+                    collect_tv_call_args(
+                        source,
+                        call,
+                        class_helpers,
+                        consts,
+                        depth + 1,
+                        seen,
+                        out,
+                        unresolved,
+                    );
+                } else {
+                    *unresolved = true;
+                }
+            } else if let Expression::Identifier(id) = unwrap_ts(&call.callee) {
+                let name = id.name.as_str();
+                let mut handled = false;
+                if let Some(c) = consts {
+                    if let Some(destr_list) = c.get_destructured(name) {
+                        for &(src_expr, prop_name) in destr_list {
+                            if let Some(tv_call) = resolve_tv_call(src_expr, consts, 0) {
+                                handled = true;
+                                collect_from_tv_config(
+                                    source,
+                                    tv_call,
+                                    Some(prop_name),
+                                    class_helpers,
+                                    consts,
+                                    depth + 1,
+                                    seen,
+                                    out,
+                                    unresolved,
+                                );
+                                collect_tv_call_args(
+                                    source,
+                                    call,
+                                    class_helpers,
+                                    consts,
+                                    depth + 1,
+                                    seen,
+                                    out,
+                                    unresolved,
+                                );
+                            }
+                        }
+                    }
+                    if !handled {
+                        if let Some(targets) = c.get_all(name) {
+                            for &target in targets {
+                                if let Some(tv_call) = resolve_tv_call(target, consts, 0) {
+                                    handled = true;
+                                    collect_from_tv_config(
+                                        source,
+                                        tv_call,
+                                        None,
+                                        class_helpers,
+                                        consts,
+                                        depth + 1,
+                                        seen,
+                                        out,
+                                        unresolved,
+                                    );
+                                    collect_tv_call_args(
+                                        source,
+                                        call,
+                                        class_helpers,
+                                        consts,
+                                        depth + 1,
+                                        seen,
+                                        out,
+                                        unresolved,
+                                    );
+                                } else {
+                                    handled = true;
+                                    let ptr = target as *const Expression as usize;
+                                    if seen.insert(ptr) {
+                                        collect_from_expr_inner(
+                                            source,
+                                            target,
+                                            class_helpers,
+                                            consts,
+                                            depth + 1,
+                                            seen,
+                                            out,
+                                            unresolved,
+                                        );
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
+                if !handled {
+                    *unresolved = true;
+                }
+            } else {
+                *unresolved = true;
             }
         }
         Expression::Identifier(id) => {
+            let name = id.name.as_str();
+            if name == "undefined" {
+                return;
+            }
             if let Some(c) = consts {
-                if let Some(target) = c.get(id.name.as_str()) {
-                    let ptr = target as *const Expression as usize;
-                    if seen.insert(ptr) {
-                        collect_from_expr(source, target, class_helpers, consts, depth + 1, seen, out);
+                if let Some(targets) = c.get_all(name) {
+                    for &target in targets {
+                        let ptr = target as *const Expression as usize;
+                        if seen.insert(ptr) {
+                            collect_from_expr_inner(
+                                source,
+                                target,
+                                class_helpers,
+                                consts,
+                                depth + 1,
+                                seen,
+                                out,
+                                unresolved,
+                            );
+                        }
+                    }
+                    return;
+                }
+            }
+            *unresolved = true;
+        }
+        Expression::StaticMemberExpression(member) => {
+            if let (Some(c), Expression::Identifier(obj_id)) = (consts, unwrap_ts(&member.object)) {
+                if let Some(targets) = c.get_all(obj_id.name.as_str()) {
+                    let mut found = false;
+                    for &target in targets {
+                        if let Expression::ObjectExpression(obj) = unwrap_ts(target) {
+                            if let Some(val) = find_obj_prop(obj, member.property.name.as_str()) {
+                                found = true;
+                                let ptr = val as *const Expression as usize;
+                                if seen.insert(ptr) {
+                                    collect_from_expr_inner(
+                                        source,
+                                        val,
+                                        class_helpers,
+                                        consts,
+                                        depth + 1,
+                                        seen,
+                                        out,
+                                        unresolved,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    if found {
+                        return;
                     }
                 }
             }
+            *unresolved = true;
+        }
+        Expression::ComputedMemberExpression(member) => {
+            if let (Some(c), Expression::Identifier(obj_id)) = (consts, unwrap_ts(&member.object)) {
+                if let Some(targets) = c.get_all(obj_id.name.as_str()) {
+                    let mut found = false;
+                    for &target in targets {
+                        if let Expression::ObjectExpression(obj) = unwrap_ts(target) {
+                            // Dynamic key lookup into a known local map (`sizes[size]`): collect all values
+                            found = true;
+                            for prop in &obj.properties {
+                                if let ObjectPropertyKind::ObjectProperty(p) = prop {
+                                    let ptr = &p.value as *const Expression as usize;
+                                    if seen.insert(ptr) {
+                                        collect_from_expr_inner(
+                                            source,
+                                            &p.value,
+                                            class_helpers,
+                                            consts,
+                                            depth + 1,
+                                            seen,
+                                            out,
+                                            unresolved,
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if found {
+                        return;
+                    }
+                }
+            }
+            *unresolved = true;
         }
         Expression::ParenthesizedExpression(p) => {
-            collect_from_expr(source, &p.expression, class_helpers, consts, depth, seen, out);
+            collect_from_expr_inner(
+                source,
+                &p.expression,
+                class_helpers,
+                consts,
+                depth,
+                seen,
+                out,
+                unresolved,
+            );
         }
         Expression::TSAsExpression(a) => {
-            collect_from_expr(source, &a.expression, class_helpers, consts, depth, seen, out);
+            collect_from_expr_inner(
+                source,
+                &a.expression,
+                class_helpers,
+                consts,
+                depth,
+                seen,
+                out,
+                unresolved,
+            );
         }
         Expression::TSSatisfiesExpression(s) => {
-            collect_from_expr(source, &s.expression, class_helpers, consts, depth, seen, out);
+            collect_from_expr_inner(
+                source,
+                &s.expression,
+                class_helpers,
+                consts,
+                depth,
+                seen,
+                out,
+                unresolved,
+            );
         }
         Expression::TSNonNullExpression(n) => {
-            collect_from_expr(source, &n.expression, class_helpers, consts, depth, seen, out);
+            collect_from_expr_inner(
+                source,
+                &n.expression,
+                class_helpers,
+                consts,
+                depth,
+                seen,
+                out,
+                unresolved,
+            );
         }
         _ => {}
     }
@@ -449,16 +1486,76 @@ pub fn collect_from_object<'a, 'b>(
     seen: &mut HashSet<usize>,
     out: &mut Vec<ClassLiteral<'a>>,
 ) {
+    let mut unresolved = false;
+    collect_from_object_inner(
+        source,
+        obj,
+        class_helpers,
+        consts,
+        depth,
+        seen,
+        out,
+        &mut unresolved,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_from_object_inner<'a, 'b>(
+    source: &'a str,
+    obj: &ObjectExpression<'a>,
+    class_helpers: &[String],
+    consts: Option<&LocalConsts<'a, 'b>>,
+    depth: u8,
+    seen: &mut HashSet<usize>,
+    out: &mut Vec<ClassLiteral<'a>>,
+    unresolved: &mut bool,
+) {
     for prop in &obj.properties {
         match prop {
             ObjectPropertyKind::SpreadProperty(spread) => {
-                collect_from_expr(source, &spread.argument, class_helpers, consts, depth + 1, seen, out);
+                collect_from_expr_inner(
+                    source,
+                    &spread.argument,
+                    class_helpers,
+                    consts,
+                    depth + 1,
+                    seen,
+                    out,
+                    unresolved,
+                );
             }
             ObjectPropertyKind::ObjectProperty(p) => {
+                let key_is_string = matches!(&p.key, PropertyKey::StringLiteral(_));
                 if let PropertyKey::StringLiteral(lit) = &p.key {
                     out.push(literal_from_string(source, lit));
                 }
-                collect_from_expr(source, &p.value, class_helpers, consts, depth + 1, seen, out);
+                if key_is_string {
+                    // In `clsx({ "flex": isActive })`, the value is a boolean condition, not a class.
+                    // Still collect string/object/array values (e.g. cva variants with string keys),
+                    // without letting boolean identifiers mark the expression unresolved.
+                    let mut ignored_unresolved = false;
+                    collect_from_expr_inner(
+                        source,
+                        &p.value,
+                        class_helpers,
+                        consts,
+                        depth + 1,
+                        seen,
+                        out,
+                        &mut ignored_unresolved,
+                    );
+                } else {
+                    collect_from_expr_inner(
+                        source,
+                        &p.value,
+                        class_helpers,
+                        consts,
+                        depth + 1,
+                        seen,
+                        out,
+                        unresolved,
+                    );
+                }
             }
         }
     }
@@ -473,13 +1570,55 @@ pub fn collect_from_arg<'a, 'b>(
     seen: &mut HashSet<usize>,
     out: &mut Vec<ClassLiteral<'a>>,
 ) {
+    let mut unresolved = false;
+    collect_from_arg_inner(
+        source,
+        arg,
+        class_helpers,
+        consts,
+        depth,
+        seen,
+        out,
+        &mut unresolved,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_from_arg_inner<'a, 'b>(
+    source: &'a str,
+    arg: &Argument<'a>,
+    class_helpers: &[String],
+    consts: Option<&LocalConsts<'a, 'b>>,
+    depth: u8,
+    seen: &mut HashSet<usize>,
+    out: &mut Vec<ClassLiteral<'a>>,
+    unresolved: &mut bool,
+) {
     match arg {
         Argument::SpreadElement(s) => {
-            collect_from_expr(source, &s.argument, class_helpers, consts, depth + 1, seen, out);
+            collect_from_expr_inner(
+                source,
+                &s.argument,
+                class_helpers,
+                consts,
+                depth + 1,
+                seen,
+                out,
+                unresolved,
+            );
         }
         _ => {
             if let Some(expr) = arg.as_expression() {
-                collect_from_expr(source, expr, class_helpers, consts, depth + 1, seen, out);
+                collect_from_expr_inner(
+                    source,
+                    expr,
+                    class_helpers,
+                    consts,
+                    depth + 1,
+                    seen,
+                    out,
+                    unresolved,
+                );
             }
         }
     }

@@ -24,6 +24,7 @@ use systomic_project::{
 };
 
 use crate::classes::LocalConsts;
+use crate::helpers::css_lookup::FileStylesheets;
 use crate::helpers::css_walk::{CssKeyframeDecl, CssRuleInfo, collect_css_sheet};
 use crate::helpers::project_index::{ModuleSummary, ProjectIndex};
 use crate::helpers::styles::StyleResolver;
@@ -40,6 +41,7 @@ pub struct JsFileCache<'a> {
     styles: OnceCell<StyleResolver<'a, 'a>>,
     consts: OnceCell<LocalConsts<'a, 'a>>,
     module_summary: OnceCell<Arc<ModuleSummary>>,
+    stylesheets: OnceCell<FileStylesheets>,
 }
 
 impl<'a> JsFileCache<'a> {
@@ -50,6 +52,7 @@ impl<'a> JsFileCache<'a> {
             styles: OnceCell::new(),
             consts: OnceCell::new(),
             module_summary: OnceCell::new(),
+            stylesheets: OnceCell::new(),
         }
     }
 }
@@ -110,6 +113,18 @@ impl<'a, 'b> JsRuleContext<'a, 'b> {
                 self.source,
                 self.program,
             ))
+        })
+    }
+
+    #[inline]
+    pub fn stylesheets(&self) -> &'a FileStylesheets {
+        self.cache.stylesheets.get_or_init(|| {
+            FileStylesheets::collect(
+                self.file,
+                self.program,
+                &self.styling.stylesheets,
+                self.project,
+            )
         })
     }
 }

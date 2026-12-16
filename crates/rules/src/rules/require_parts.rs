@@ -2,13 +2,15 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use oxc_ast::ast::{
-    Expression, JSXAttributeItem, JSXAttributeValue, JSXChild, JSXElement,
+    Expression, JSXAttribute, JSXAttributeItem, JSXAttributeValue, JSXChild, JSXElement,
+    UnaryOperator,
 };
 use oxc_ast_visit::{Visit, walk};
 use oxc_span::GetSpan;
 use serde::Deserialize;
 
 use crate::JsRuleContext;
+use crate::classes::LocalConsts;
 use crate::diagnostic::Diagnostic;
 use crate::helpers::annotations::comment_tag_values;
 use crate::helpers::jsx::{attribute, jsx_name, unwrap_parens};
@@ -18,10 +20,26 @@ pub const RULE_NAME: &str = "require-parts";
 const PARTS_TAG: &str = "@systomic-parts";
 const MAX_COMPONENT_DEPTH: usize = 4;
 
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum StringOrVec {
+    One(String),
+    Many(Vec<String>),
+}
+
+impl StringOrVec {
+    fn into_group(self) -> String {
+        match self {
+            Self::One(s) => s,
+            Self::Many(v) => v.join("|"),
+        }
+    }
+}
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct Options {
-    parts: HashMap<String, Vec<String>>,
+    parts: HashMap<String, Vec<StringOrVec>>,
 }
 
 pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
@@ -35,10 +53,16 @@ pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
         Options::default()
     };
 
+    let option_parts: HashMap<String, Vec<String>> = opts
+        .parts
+        .into_iter()
+        .map(|(k, v)| (k, v.into_iter().map(StringOrVec::into_group).collect()))
+        .collect();
+
     let program = ctx.program;
     let mut visitor = Visitor {
         ctx,
-        option_parts: opts.parts,
+        option_parts,
         cache: HashMap::new(),
     };
     visitor.visit_program(program);
@@ -110,7 +134,52 @@ impl<'a, 'b, 'c> Visitor<'a, 'b, 'c> {
     }
 }
 
-fn collect_descendant_info(el: &JSXElement<'_>, tags: &mut HashSet<String>, has_opaque: &mut bool) {
+fn is_nullish_attr(attr: &JSXAttribute<'_>) -> bool {
+    let Some(JSXAttributeValue::ExpressionContainer(c)) = &attr.value else {
+        return false;
+    };
+    let Some(expr) = c.expression.as_expression() else {
+        return false;
+    };
+    match unwrap_parens(expr) {
+        Expression::NullLiteral(_) => true,
+        Expression::Identifier(id) => id.name.as_str() == "undefined",
+        Expression::UnaryExpression(u) => u.operator == UnaryOperator::Void,
+        _ => false,
+    }
+}
+
+fn is_primitive_expr(expr: &Expression<'_>) -> bool {
+    matches!(
+        unwrap_parens(expr),
+        Expression::StringLiteral(_)
+            | Expression::NumericLiteral(_)
+            | Expression::BooleanLiteral(_)
+            | Expression::TemplateLiteral(_)
+            | Expression::NullLiteral(_)
+    )
+}
+
+fn collect_non_nullish_props(el: &JSXElement<'_>, props: &mut HashSet<String>) {
+    for attr_item in &el.opening_element.attributes {
+        if let JSXAttributeItem::Attribute(attr) = attr_item {
+            if !is_nullish_attr(attr) {
+                if let oxc_ast::ast::JSXAttributeName::Identifier(id) = &attr.name {
+                    props.insert(id.name.to_string());
+                }
+            }
+        }
+    }
+}
+
+fn collect_descendant_info<'a>(
+    el: &JSXElement<'a>,
+    consts: &LocalConsts<'a, 'a>,
+    tags: &mut HashSet<String>,
+    props: &mut HashSet<String>,
+    has_opaque: &mut bool,
+) {
+    collect_non_nullish_props(el, props);
     // Check JSX props on the element itself (e.g. `<Dialog trigger={<DialogTrigger />} />`)
     for attr in &el.opening_element.attributes {
         match attr {
@@ -122,64 +191,82 @@ fn collect_descendant_info(el: &JSXElement<'_>, tags: &mut HashSet<String>, has_
             JSXAttributeItem::Attribute(a) => {
                 if let Some(JSXAttributeValue::ExpressionContainer(c)) = &a.value {
                     if let Some(expr) = c.expression.as_expression() {
-                        collect_expr_tags(expr, tags, has_opaque);
+                        let mut dummy_opaque = false;
+                        collect_expr_tags(expr, consts, tags, props, &mut dummy_opaque);
                     }
                 }
             }
         }
     }
     for child in &el.children {
-        collect_child_info(child, tags, has_opaque);
+        collect_child_info(child, consts, tags, props, has_opaque);
     }
 }
 
-fn collect_child_info(child: &JSXChild<'_>, tags: &mut HashSet<String>, has_opaque: &mut bool) {
+fn collect_child_info<'a>(
+    child: &JSXChild<'a>,
+    consts: &LocalConsts<'a, 'a>,
+    tags: &mut HashSet<String>,
+    props: &mut HashSet<String>,
+    has_opaque: &mut bool,
+) {
     match child {
         JSXChild::Element(el) => {
             tags.insert(jsx_name(&el.opening_element.name));
-            collect_descendant_info(el, tags, has_opaque);
+            collect_descendant_info(el, consts, tags, props, has_opaque);
         }
         JSXChild::Fragment(frag) => {
             for c in &frag.children {
-                collect_child_info(c, tags, has_opaque);
+                collect_child_info(c, consts, tags, props, has_opaque);
             }
         }
         JSXChild::ExpressionContainer(c) => {
             if let Some(expr) = c.expression.as_expression() {
-                collect_expr_tags(expr, tags, has_opaque);
+                collect_expr_tags(expr, consts, tags, props, has_opaque);
             }
         }
         _ => {}
     }
 }
 
-fn collect_expr_tags(expr: &Expression<'_>, tags: &mut HashSet<String>, has_opaque: &mut bool) {
+fn collect_expr_tags<'a>(
+    expr: &Expression<'a>,
+    consts: &LocalConsts<'a, 'a>,
+    tags: &mut HashSet<String>,
+    props: &mut HashSet<String>,
+    has_opaque: &mut bool,
+) {
     match unwrap_parens(expr) {
         Expression::JSXElement(el) => {
             tags.insert(jsx_name(&el.opening_element.name));
-            collect_descendant_info(el, tags, has_opaque);
+            collect_descendant_info(el, consts, tags, props, has_opaque);
         }
         Expression::JSXFragment(frag) => {
             for c in &frag.children {
-                collect_child_info(c, tags, has_opaque);
+                collect_child_info(c, consts, tags, props, has_opaque);
             }
         }
         Expression::ConditionalExpression(c) => {
-            collect_expr_tags(&c.consequent, tags, has_opaque);
-            collect_expr_tags(&c.alternate, tags, has_opaque);
+            collect_expr_tags(&c.consequent, consts, tags, props, has_opaque);
+            collect_expr_tags(&c.alternate, consts, tags, props, has_opaque);
         }
         Expression::LogicalExpression(l) => {
-            collect_expr_tags(&l.left, tags, has_opaque);
-            collect_expr_tags(&l.right, tags, has_opaque);
+            collect_expr_tags(&l.left, consts, tags, props, has_opaque);
+            collect_expr_tags(&l.right, consts, tags, props, has_opaque);
         }
         Expression::ArrayExpression(arr) => {
             for elem in &arr.elements {
                 if let Some(e) = elem.as_expression() {
-                    collect_expr_tags(e, tags, has_opaque);
+                    collect_expr_tags(e, consts, tags, props, has_opaque);
                 }
             }
         }
         Expression::CallExpression(call) => {
+            // Also inspect callee (e.g. `[<DialogContent />].map((p) => p)`)
+            if let Expression::StaticMemberExpression(m) = unwrap_parens(&call.callee) {
+                let mut dummy = false;
+                collect_expr_tags(&m.object, consts, tags, props, &mut dummy);
+            }
             // Look into `.map((x) => <...>)` callbacks; other opaque calls like `renderItems()` mark opaque
             let mut walked_callback = false;
             for arg in &call.arguments {
@@ -191,11 +278,17 @@ fn collect_expr_tags(expr: &Expression<'_>, tags: &mut HashSet<String>, has_opaq
                                 match stmt {
                                     oxc_ast::ast::Statement::ReturnStatement(r) => {
                                         if let Some(arg) = &r.argument {
-                                            collect_expr_tags(arg, tags, has_opaque);
+                                            collect_expr_tags(arg, consts, tags, props, has_opaque);
                                         }
                                     }
                                     oxc_ast::ast::Statement::ExpressionStatement(es) => {
-                                        collect_expr_tags(&es.expression, tags, has_opaque);
+                                        collect_expr_tags(
+                                            &es.expression,
+                                            consts,
+                                            tags,
+                                            props,
+                                            has_opaque,
+                                        );
                                     }
                                     _ => {}
                                 }
@@ -207,7 +300,7 @@ fn collect_expr_tags(expr: &Expression<'_>, tags: &mut HashSet<String>, has_opaq
                                 for stmt in &body.statements {
                                     if let oxc_ast::ast::Statement::ReturnStatement(r) = stmt {
                                         if let Some(arg) = &r.argument {
-                                            collect_expr_tags(arg, tags, has_opaque);
+                                            collect_expr_tags(arg, consts, tags, props, has_opaque);
                                         }
                                     }
                                 }
@@ -222,11 +315,16 @@ fn collect_expr_tags(expr: &Expression<'_>, tags: &mut HashSet<String>, has_opaq
             }
         }
         Expression::Identifier(id) => {
-            // `{children}` or arbitrary JSX variable passed as child -> opaque
             let name = id.name.as_str();
-            if name == "children" || !matches!(name, "undefined" | "null") {
-                *has_opaque = true;
+            if matches!(name, "undefined" | "null") {
+                return;
             }
+            if let Some(init) = consts.get(name) {
+                if is_primitive_expr(init) {
+                    return;
+                }
+            }
+            *has_opaque = true;
         }
         Expression::StaticMemberExpression(m) => {
             if m.property.name.as_str() == "children" {
@@ -247,12 +345,40 @@ impl<'a, 'b, 'c> Visit<'a> for Visitor<'a, 'b, 'c> {
 
         if tag.starts_with(|c: char| c.is_ascii_uppercase()) {
             if let Some(required) = self.required_parts_for(&tag) {
+                let consts = self.ctx.consts();
                 let mut direct_tags = HashSet::new();
+                let mut present_props = HashSet::new();
                 let mut has_opaque = false;
-                collect_descendant_info(el, &mut direct_tags, &mut has_opaque);
+                collect_descendant_info(
+                    el,
+                    consts,
+                    &mut direct_tags,
+                    &mut present_props,
+                    &mut has_opaque,
+                );
 
                 if !has_opaque {
-                    let all_tags = self.expand_rendered_tags(&direct_tags);
+                    let mut all_tags = self.expand_rendered_tags(&direct_tags);
+                    let summary = self.ctx.module_summary();
+                    let extra_unaliased: Vec<String> = all_tags
+                        .iter()
+                        .filter_map(|t| {
+                            let mut parts = t.splitn(2, '.');
+                            let root = parts.next()?;
+                            let rest = parts.next();
+                            let imp = summary.imports.get(root)?;
+                            if imp.imported != "*" && imp.imported != "default" {
+                                Some(match rest {
+                                    Some(r) => format!("{}.{r}", imp.imported),
+                                    None => imp.imported.clone(),
+                                })
+                            } else {
+                                None
+                            }
+                        })
+                        .collect();
+                    all_tags.extend(extra_unaliased);
+
                     let mut missing: Vec<String> = Vec::new();
                     for group in &required {
                         let alts: Vec<&str> = group
@@ -263,9 +389,17 @@ impl<'a, 'b, 'c> Visit<'a> for Visitor<'a, 'b, 'c> {
                         if alts.is_empty() {
                             continue;
                         }
+                        let has_component_alt = alts
+                            .iter()
+                            .any(|a| a.starts_with(|c: char| c.is_ascii_uppercase()));
+                        let is_prop_alt = |alt: &str| -> bool {
+                            has_component_alt && alt.starts_with(|c: char| c.is_ascii_lowercase())
+                        };
                         let satisfied = alts.iter().any(|alt| {
-                            if alt.starts_with(|c: char| c.is_ascii_lowercase()) {
-                                attribute(&el.opening_element, alt).is_some()
+                            if is_prop_alt(alt) {
+                                attribute(&el.opening_element, alt)
+                                    .is_some_and(|a| !is_nullish_attr(a))
+                                    || present_props.contains(*alt)
                             } else {
                                 all_tags.iter().any(|t| tag_matches(t, alt))
                             }
@@ -274,7 +408,7 @@ impl<'a, 'b, 'c> Visit<'a> for Visitor<'a, 'b, 'c> {
                             missing.push(
                                 alts.iter()
                                     .map(|a| {
-                                        if a.starts_with(|c: char| c.is_ascii_lowercase()) {
+                                        if is_prop_alt(a) {
                                             format!("`{a}`")
                                         } else {
                                             format!("`<{a}>`")

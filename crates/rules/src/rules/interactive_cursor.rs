@@ -9,7 +9,7 @@ use oxc_span::GetSpan;
 use regex::Regex;
 use serde::Deserialize;
 
-use crate::classes::{collect_from_jsx_attribute, parse_class, split_classes};
+use crate::classes::{collect_from_jsx_attribute_checked, parse_class, split_classes};
 use crate::diagnostic::{Diagnostic, TextEdit};
 use crate::helpers::jsx::{
     append_class_fix, attribute, class_attribute_of, file_matches_ignore, has_click_handler,
@@ -164,15 +164,17 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
 
             let class_attr = class_attribute_of(elem, self.class_attrs);
             let mut literals = Vec::new();
-            if let Some(attr) = class_attr {
-                collect_from_jsx_attribute(
+            let has_unresolved = if let Some(attr) = class_attr {
+                collect_from_jsx_attribute_checked(
                     self.ctx.source,
                     attr,
                     self.class_helpers,
                     Some(consts),
                     &mut literals,
-                );
-            }
+                )
+            } else {
+                false
+            };
 
             let mut cursors = Vec::new();
             for obj in styles.objects_of_element(elem, self.style_attrs) {
@@ -232,6 +234,7 @@ impl<'a, 'b, 'c> Visit<'a> for JsVisitor<'a, 'b, 'c> {
                             .any(|t| t.utility.starts_with("cursor-"))
                     });
                     if !has_cursor_class
+                        && !has_unresolved
                         && cursors.is_empty()
                         && !may_carry_classes(elem, class_attr, styles)
                     {

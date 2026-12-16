@@ -28,7 +28,7 @@ const DEFAULT_QUERY_HOOKS: &[&str] = &[
 ];
 
 const LOADING_FIELDS: &[&str] = &["isLoading", "isPending", "isFetching", "loading", "pending"];
-const DATA_FIELDS: &[&str] = &["data", "result", "items"];
+const DATA_FIELDS: &[&str] = &["data", "result", "items", "isSuccess", "isFetched"];
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -60,7 +60,7 @@ fn is_overlay_jsx(expr: &Expression<'_>) -> bool {
     .any(|suffix| root.ends_with(suffix))
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 struct QueryBindings {
     /// Local identifier bound to a loading boolean (`isPending`, `isLoading`, ...).
     loading_vars: HashSet<String>,
@@ -79,6 +79,13 @@ impl QueryBindings {
             && self.status_vars.is_empty()
             && self.result_vars.is_empty()
     }
+
+    fn merge(&mut self, other: &QueryBindings) {
+        self.loading_vars.extend(other.loading_vars.iter().cloned());
+        self.data_vars.extend(other.data_vars.iter().cloned());
+        self.status_vars.extend(other.status_vars.iter().cloned());
+        self.result_vars.extend(other.result_vars.iter().cloned());
+    }
 }
 
 /// 3-valued evaluation of a condition while the query is loading:
@@ -88,29 +95,31 @@ impl QueryBindings {
 fn eval_while_loading(expr: &Expression<'_>, bindings: &QueryBindings) -> Option<bool> {
     let expr = unwrap_parens(expr);
     match expr {
+        Expression::ChainExpression(chain) => match &chain.expression {
+            oxc_ast::ast::ChainElement::StaticMemberExpression(m) => {
+                eval_member_while_loading(&m.object, m.property.name.as_str(), bindings)
+            }
+            oxc_ast::ast::ChainElement::ComputedMemberExpression(m) => {
+                if eval_while_loading(&m.object, bindings) == Some(false) {
+                    Some(false)
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        },
         Expression::Identifier(id) => {
             let name = id.name.as_str();
             if bindings.loading_vars.contains(name) {
                 return Some(true);
             }
-            if bindings.data_vars.contains(name) {
+            if bindings.data_vars.contains(name) || bindings.result_vars.contains(name) {
                 return Some(false);
             }
             None
         }
         Expression::StaticMemberExpression(m) => {
-            if let Expression::Identifier(obj) = unwrap_parens(&m.object) {
-                if bindings.result_vars.contains(obj.name.as_str()) {
-                    let prop = m.property.name.as_str();
-                    if LOADING_FIELDS.contains(&prop) {
-                        return Some(true);
-                    }
-                    if DATA_FIELDS.contains(&prop) {
-                        return Some(false);
-                    }
-                }
-            }
-            None
+            eval_member_while_loading(&m.object, m.property.name.as_str(), bindings)
         }
         Expression::UnaryExpression(u) if u.operator == UnaryOperator::LogicalNot => {
             eval_while_loading(&u.argument, bindings).map(|v| !v)
@@ -193,6 +202,80 @@ fn eval_while_loading(expr: &Expression<'_>, bindings: &QueryBindings) -> Option
             }
         }
         _ => None,
+    }
+}
+
+fn eval_member_while_loading(
+    object: &Expression<'_>,
+    prop: &str,
+    bindings: &QueryBindings,
+) -> Option<bool> {
+    if let Expression::Identifier(obj) = unwrap_parens(object) {
+        let obj_name = obj.name.as_str();
+        if bindings.result_vars.contains(obj_name) {
+            if LOADING_FIELDS.contains(&prop) {
+                return Some(true);
+            }
+            if DATA_FIELDS.contains(&prop) {
+                return Some(false);
+            }
+            // Error/meta fields like `isError`, `error`, `status`, `failureReason`, `isLoadingError`
+            return None;
+        }
+        if bindings.data_vars.contains(obj_name) {
+            return Some(false);
+        }
+    }
+    if eval_while_loading(object, bindings) == Some(false) {
+        return Some(false);
+    }
+    None
+}
+
+fn stmts_return_jsx(stmts: &[Statement<'_>]) -> bool {
+    for stmt in stmts {
+        match stmt {
+            Statement::ReturnStatement(r) => {
+                if r.argument.as_ref().is_some_and(contains_jsx) {
+                    return true;
+                }
+            }
+            Statement::ExpressionStatement(e) => {
+                if contains_jsx(&e.expression) {
+                    return true;
+                }
+            }
+            Statement::IfStatement(i) => {
+                if stmt_contains_jsx_return(&i.consequent)
+                    || i.alternate
+                        .as_ref()
+                        .is_some_and(|a| stmt_contains_jsx_return(a))
+                {
+                    return true;
+                }
+            }
+            Statement::BlockStatement(b) => {
+                if stmts_return_jsx(&b.body) {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+fn stmt_contains_jsx_return(stmt: &Statement<'_>) -> bool {
+    match stmt {
+        Statement::ReturnStatement(r) => r.argument.as_ref().is_some_and(contains_jsx),
+        Statement::BlockStatement(b) => stmts_return_jsx(&b.body),
+        Statement::IfStatement(i) => {
+            stmt_contains_jsx_return(&i.consequent)
+                || i.alternate
+                    .as_ref()
+                    .is_some_and(|a| stmt_contains_jsx_return(a))
+        }
+        _ => false,
     }
 }
 
@@ -334,11 +417,13 @@ pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
     }
 
     let program = ctx.program;
+    let top_bindings = collect_query_bindings(&program.body, &extra_hooks);
     let mut visitor = Visitor {
         ctx,
         extra_hooks,
         ignore_suspense: opts.ignore_suspense,
-        stack: Vec::new(),
+        stack: vec![top_bindings],
+        fn_returns_jsx: Vec::new(),
     };
     visitor.visit_program(program);
 }
@@ -348,6 +433,7 @@ struct Visitor<'a, 'b, 'c> {
     extra_hooks: HashSet<String>,
     ignore_suspense: bool,
     stack: Vec<QueryBindings>,
+    fn_returns_jsx: Vec<bool>,
 }
 
 impl<'a, 'b, 'c> Visitor<'a, 'b, 'c> {
@@ -371,6 +457,9 @@ impl<'a, 'b, 'c> Visitor<'a, 'b, 'c> {
     }
 
     fn check_early_return_if(&mut self, if_stmt: &IfStatement<'a>) {
+        if !self.fn_returns_jsx.last().copied().unwrap_or(false) {
+            return;
+        }
         let Some(bindings) = self.current_bindings() else {
             return;
         };
@@ -400,20 +489,31 @@ impl<'a, 'b, 'c> Visitor<'a, 'b, 'c> {
 
 impl<'a, 'b, 'c> Visit<'a> for Visitor<'a, 'b, 'c> {
     fn visit_function(&mut self, func: &Function<'a>, flags: oxc_semantic::ScopeFlags) {
-        let bindings = func
-            .body
-            .as_ref()
-            .map(|b| collect_query_bindings(&b.statements, &self.extra_hooks))
-            .unwrap_or_default();
+        let mut bindings = self.stack.last().cloned().unwrap_or_default();
+        let returns_jsx = if let Some(b) = &func.body {
+            bindings.merge(&collect_query_bindings(&b.statements, &self.extra_hooks));
+            stmts_return_jsx(&b.statements)
+        } else {
+            false
+        };
         self.stack.push(bindings);
+        self.fn_returns_jsx.push(returns_jsx);
         walk::walk_function(self, func, flags);
+        self.fn_returns_jsx.pop();
         self.stack.pop();
     }
 
     fn visit_arrow_function_expression(&mut self, arrow: &ArrowFunctionExpression<'a>) {
-        let bindings = collect_query_bindings(&arrow.body.statements, &self.extra_hooks);
+        let mut bindings = self.stack.last().cloned().unwrap_or_default();
+        bindings.merge(&collect_query_bindings(
+            &arrow.body.statements,
+            &self.extra_hooks,
+        ));
+        let returns_jsx = stmts_return_jsx(&arrow.body.statements);
         self.stack.push(bindings);
+        self.fn_returns_jsx.push(returns_jsx);
         walk::walk_arrow_function_expression(self, arrow);
+        self.fn_returns_jsx.pop();
         self.stack.pop();
     }
 
