@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use systomic_config::{Reporter, Severity};
 use systomic_project::{LineIndex, relative_to_root};
 use systomic_rules::{Diagnostic, LintReport};
+use unicode_width::UnicodeWidthChar;
 
 const TAB_WIDTH: usize = 4;
 const MAX_MULTILINE_SPAN_LINES: usize = 5;
@@ -251,7 +252,7 @@ fn render_pretty_diagnostic(
     // Context line before
     if context_before >= 1 && context_before < start_line {
         let raw = file.index.line_text(&file.source, context_before);
-        let expanded = expand_tabs(raw);
+        let expanded = format_source_line(raw);
         let num = format!("{context_before:>gutter_width$}");
         let _ = writeln!(out, " {} {} {expanded}", p.dim(&num), p.dim("│"));
     }
@@ -259,7 +260,7 @@ fn render_pretty_diagnostic(
     if end_line <= start_line {
         // Single-line diagnostic
         let raw = file.index.line_text(&file.source, start_line);
-        let expanded = expand_tabs(raw);
+        let expanded = format_source_line(raw);
         let num = format!("{start_line:>gutter_width$}");
         let _ = writeln!(out, " {} {} {expanded}", p.dim(&num), p.dim("│"));
 
@@ -278,7 +279,7 @@ fn render_pretty_diagnostic(
         if span_lines <= MAX_MULTILINE_SPAN_LINES {
             for line_no in start_line..=end_line {
                 let raw = file.index.line_text(&file.source, line_no);
-                let expanded = expand_tabs(raw);
+                let expanded = format_source_line(raw);
                 let num = format!("{line_no:>gutter_width$}");
                 let marker = if line_no == start_line {
                     p.magenta("╭")
@@ -293,7 +294,7 @@ fn render_pretty_diagnostic(
             // Show first 2 lines, ellipsis, last 2 lines.
             for line_no in [start_line, start_line + 1] {
                 let raw = file.index.line_text(&file.source, line_no);
-                let expanded = expand_tabs(raw);
+                let expanded = format_source_line(raw);
                 let num = format!("{line_no:>gutter_width$}");
                 let marker = if line_no == start_line {
                     p.magenta("╭")
@@ -310,7 +311,7 @@ fn render_pretty_diagnostic(
             );
             for line_no in [end_line - 1, end_line] {
                 let raw = file.index.line_text(&file.source, line_no);
-                let expanded = expand_tabs(raw);
+                let expanded = format_source_line(raw);
                 let num = format!("{line_no:>gutter_width$}");
                 let marker = if line_no == end_line {
                     p.magenta("╰")
@@ -325,7 +326,7 @@ fn render_pretty_diagnostic(
     // Context line after
     if context_after > end_line {
         let raw = file.index.line_text(&file.source, context_after);
-        let expanded = expand_tabs(raw);
+        let expanded = format_source_line(raw);
         let num = format!("{context_after:>gutter_width$}");
         let _ = writeln!(out, " {} {} {expanded}", p.dim(&num), p.dim("│"));
     }
@@ -342,10 +343,20 @@ fn compute_end_line(diag: &Diagnostic, file: &CachedFile, start_line: usize) -> 
     if diag.end <= diag.start || diag.end > file.source.len() {
         return start_line;
     }
-    // Use `end - 1` so a span ending right before a newline stays on the current line.
-    let probe = diag.end.saturating_sub(1).max(diag.start);
+    // Step back to a valid UTF-8 character boundary so `line_col` never slices inside a
+    // multi-byte character (e.g. a Unicode class name like `focus:自定义`).
+    let start_bound = floor_char_boundary(&file.source, diag.start);
+    let probe = floor_char_boundary(&file.source, diag.end.saturating_sub(1)).max(start_bound);
     let end_lc = file.index.line_col(&file.source, probe);
     end_lc.line.clamp(start_line, file.line_count)
+}
+
+fn floor_char_boundary(s: &str, idx: usize) -> usize {
+    let mut i = idx.min(s.len());
+    while i > 0 && !s.is_char_boundary(i) {
+        i -= 1;
+    }
+    i
 }
 
 fn compute_single_line_underline(
@@ -356,7 +367,8 @@ fn compute_single_line_underline(
 ) -> (usize, usize) {
     let start_col_chars = diag.column.saturating_sub(1);
     let end_col_chars = if diag.end > diag.start && diag.end <= file.source.len() {
-        let end_lc = file.index.line_col(&file.source, diag.end);
+        let end_bound = floor_char_boundary(&file.source, diag.end);
+        let end_lc = file.index.line_col(&file.source, end_bound);
         if end_lc.line == start_line {
             end_lc.column.saturating_sub(1)
         } else {
@@ -372,10 +384,9 @@ fn compute_single_line_underline(
     (offset_cols, span_cols)
 }
 
-fn expand_tabs(line: &str) -> String {
-    if !line.contains('\t') {
-        return line.to_string();
-    }
+/// Sanitize a source line for terminal display: expand tabs to tab stops and escape
+/// control characters so untrusted source text cannot inject terminal escape sequences.
+fn format_source_line(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
     let mut col = 0usize;
     for ch in line.chars() {
@@ -385,21 +396,30 @@ fn expand_tabs(line: &str) -> String {
                 out.push(' ');
             }
             col += spaces;
+        } else if ch.is_control() {
+            for esc in ch.escape_default() {
+                out.push(esc);
+                col += 1;
+            }
         } else {
             out.push(ch);
-            col += 1;
+            col += ch.width().unwrap_or(0);
         }
     }
     out
 }
 
+/// Compute the terminal display column reached after `char_count` characters of `line`,
+/// matching `format_source_line` for tabs, escaped control characters, and Unicode widths.
 fn expanded_width_of_prefix(line: &str, char_count: usize) -> usize {
     let mut col = 0usize;
     for ch in line.chars().take(char_count) {
         if ch == '\t' {
             col += TAB_WIDTH - (col % TAB_WIDTH);
+        } else if ch.is_control() {
+            col += ch.escape_default().count();
         } else {
-            col += 1;
+            col += ch.width().unwrap_or(0);
         }
     }
     col
@@ -616,5 +636,78 @@ mod tests {
         assert!(output.contains("3 │ ╰     const c = 3;"), "{output}");
         assert!(output.contains("Found 0 warnings and 1 error."), "{output}");
         assert!(output.contains("Finished in 1.50s on 1 file (fixed 1 file)."), "{output}");
+    }
+
+    #[test]
+    fn pretty_reporter_handles_multibyte_unicode_span_end() {
+        let tmp = TempDir::new().unwrap();
+        let src = "<button className=\"focus:自定义\" />\n";
+        let file = tmp.path().join("unicode.tsx");
+        fs::write(&file, src).unwrap();
+
+        let token = "focus:自定义";
+        let start = src.find(token).unwrap();
+        let end = start + token.len();
+        let idx = LineIndex::new(src);
+        let lc = idx.line_col(src, start);
+
+        let report = LintReport {
+            files_checked: 1,
+            files_fixed: 0,
+            diagnostics: vec![Diagnostic {
+                rule: "prefer-focus-visible".to_string(),
+                severity: Severity::Error,
+                message: "Use `focus-visible:`.".to_string(),
+                file,
+                start,
+                end,
+                line: lc.line,
+                column: lc.column,
+                fix: None,
+            }],
+        };
+
+        let output = format_report(Reporter::Pretty, &report, tmp.path(), 1.0, false);
+        // `focus:` = 6 cols, `自定义` = 3 * 2 = 6 cols -> 12 underline cols.
+        assert!(
+            output.contains(&format!("· {}{}", " ".repeat(19), "─".repeat(12))),
+            "{output}"
+        );
+    }
+
+    #[test]
+    fn pretty_reporter_escapes_terminal_control_characters() {
+        let tmp = TempDir::new().unwrap();
+        let src = "// \x1b[2J\x1b[H\n<button data-x=\"\x1b\" className=\"focus:ring-2\" />\n";
+        let file = tmp.path().join("escape.tsx");
+        fs::write(&file, src).unwrap();
+
+        let report = sample_report(file, src);
+        let output = format_report(Reporter::Pretty, &report, tmp.path(), 1.0, false);
+
+        assert!(!output.contains('\x1b'), "raw ESC leaked into output:\n{output}");
+        assert!(output.contains("\\u{1b}[2J\\u{1b}[H"), "{output}");
+        // Prefix `<button data-x="\u{1b}" className="` is 16 + 6 + 13 = 35 display columns.
+        assert!(
+            output.contains(&format!("· {}{}", " ".repeat(35), "─".repeat(12))),
+            "{output}"
+        );
+    }
+
+    #[test]
+    fn pretty_reporter_aligns_underline_after_wide_cjk_characters() {
+        let tmp = TempDir::new().unwrap();
+        let src = "<button title=\"保存\" className=\"focus:ring-2\" />\n";
+        let file = tmp.path().join("cjk.tsx");
+        fs::write(&file, src).unwrap();
+
+        let report = sample_report(file, src);
+        let output = format_report(Reporter::Pretty, &report, tmp.path(), 1.0, false);
+
+        // `<button title="` (15) + `保存` (4) + `" className="` (13) = 32 display columns.
+        assert!(
+            output.contains(&format!("· {}{}", " ".repeat(32), "─".repeat(12))),
+            "{output}"
+        );
     }
 }
