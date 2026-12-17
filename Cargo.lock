@@ -1355,7 +1355,7 @@ dependencies = [
 
 [[package]]
 name = "systomic-cli"
-version = "1.0.0-alpha.0"
+version = "1.0.0-alpha.1"
 dependencies = [
  "clap",
  "cliclack",
@@ -1374,7 +1374,7 @@ dependencies = [
 
 [[package]]
 name = "systomic-config"
-version = "1.0.0-alpha.0"
+version = "1.0.0-alpha.1"
 dependencies = [
  "globset",
  "jsonc-parser",
@@ -1387,7 +1387,7 @@ dependencies = [
 
 [[package]]
 name = "systomic-project"
-version = "1.0.0-alpha.0"
+version = "1.0.0-alpha.1"
 dependencies = [
  "ignore",
  "oxc_allocator",
@@ -1404,7 +1404,7 @@ dependencies = [
 
 [[package]]
 name = "systomic-rules"
-version = "1.0.0-alpha.0"
+version = "1.0.0-alpha.1"
 dependencies = [
  "globset",
  "oxc_allocator",
