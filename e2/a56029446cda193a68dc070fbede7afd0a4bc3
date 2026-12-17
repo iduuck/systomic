@@ -1,0 +1,22 @@
+.changeset/optimize-rust-project-index-and-css-lookup.md
+  h_883fa674975148 1-5
+crates/rules/src/helpers/css_lookup.rs
+  h_883fa674975148 41-47,52-55,90,133-205,239-248,339,345-365,367-369,376,381-385,390-391,400-404,416-417,423-425,607,609,614-617,624-641,643,645-650
+crates/rules/src/helpers/project_index.rs
+  h_883fa674975148 163-165,178-180,190-205,210,212,216-228,231-234,256-268,270,272-275,308-313,315-319,332-333,388-393,395-399,412-413
+package.json
+  h_883fa674975148 37
+scripts/bench.ts
+  h_883fa674975148 2,14-17,25-42,49,51-53,280-281,307-308,446-450,469-503,646-655,661-698,769
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e2a56029446cda193a68dc070fbede7afd0a4bc3",
+  "prompts": {},
+  "humans": {
+    "h_883fa674975148": {
+      "author": "nick <n@nick.qa>"
+    }
+  }
+}
