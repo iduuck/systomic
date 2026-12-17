@@ -1,0 +1,20 @@
+Cargo.lock
+  h_aef26163127bf7 1372
+Cargo.toml
+  h_aef26163127bf7 38
+crates/cli/Cargo.toml
+  h_aef26163127bf7 26
+crates/cli/src/reporter.rs
+  h_aef26163127bf7 10,255,263,282,297,314,329,346-349,354-361,370-371,387-389,399-403,406,412-413,419-420,422,640-712
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aacb151b111a60bd52ebb07ac3697c64b8311b46",
+  "prompts": {},
+  "humans": {
+    "h_aef26163127bf7": {
+      "author": "Nick <nick@Nicks-Mac-Mini.local>"
+    }
+  }
+}
