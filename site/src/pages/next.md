@@ -24,7 +24,7 @@ The Rust workspace lives under `crates/`:
 | `systomic-config` | `crates/config` | JSONC config loader (`systomic.json` / `systomic.jsonc`), `extends` resolution (presets, relative paths, npm packages via `oxc_resolver`), `...defaults` expansion, `overrides`, rule registry, and JSON Schema generator. |
 | `systomic-project` | `crates/project` | `.gitignore`-aware file discovery (`ignore`), `oxc_parser`, `oxc_resolver` with automatic `tsconfig.json` discovery, `raffia` CSS/SCSS parsing, and `<style>` extraction for `.astro` / `.vue` / `.svelte`. |
 | `systomic-rules` | `crates/rules` | Rule execution engine, Tailwind class parser, inline suppression directives (`systomic-disable-next-line`), multi-pass conflict-free autofixer, and parallel project runner. |
-| `systomic-cli` | `crates/cli` | `systomic` CLI (`check`, `--fix`, `--format pretty\|json\|github`, `rules`, `schema`, `init`, `migrate`, `hook`). |
+| `systomic-cli` | `crates/cli` | `systomic` CLI (`check`, `--fix`, `--reporter pretty\|plain\|json\|github`, `rules`, `schema`, `init`, `migrate`, `hook`). |
 
 ## Consistent v1 rule naming
 

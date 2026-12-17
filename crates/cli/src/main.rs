@@ -1,6 +1,7 @@
 mod check_stdin;
 mod hook;
 mod migrate;
+mod reporter;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -11,11 +12,11 @@ use check_stdin::run_check_stdin;
 use clap::{Parser, Subcommand, ValueEnum};
 use hook::{HookArgs, run_hook};
 use migrate::{MigrateArgs, run_migrate};
+use reporter::{format_report, should_use_color};
 use systomic_config::{
-    RuleStatus, Severity, all_rules, generate_schema, load_config,
+    Reporter, RuleStatus, all_rules, generate_schema, load_config,
 };
-use systomic_project::relative_to_root;
-use systomic_rules::{LintReport, lint_project};
+use systomic_rules::lint_project;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -39,9 +40,16 @@ struct Cli {
     #[arg(long, global = true)]
     fix: bool,
 
-    /// Output format.
-    #[arg(short, long, value_enum, default_value_t = OutputFormat::Pretty, global = true)]
-    format: OutputFormat,
+    /// Output reporter (overrides `reporter` in systomic.json; defaults to `pretty`).
+    #[arg(
+        short = 'r',
+        short_alias = 'f',
+        long = "reporter",
+        visible_alias = "format",
+        value_enum,
+        global = true
+    )]
+    reporter: Option<CliReporter>,
 }
 
 #[derive(Debug, Subcommand)]
@@ -98,10 +106,22 @@ enum Commands {
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
-enum OutputFormat {
+enum CliReporter {
     Pretty,
+    Plain,
     Json,
     Github,
+}
+
+impl From<CliReporter> for Reporter {
+    fn from(value: CliReporter) -> Self {
+        match value {
+            CliReporter::Pretty => Self::Pretty,
+            CliReporter::Plain => Self::Plain,
+            CliReporter::Json => Self::Json,
+            CliReporter::Github => Self::Github,
+        }
+    }
 }
 
 fn main() -> ExitCode {
@@ -141,9 +161,9 @@ fn main() -> ExitCode {
         Some(Commands::Hook(hook_args)) => run_hook(hook_args, cli.config.as_deref()),
         Some(Commands::CheckStdin) => run_check_stdin(),
         Some(Commands::Check { paths }) => {
-            run_check(&paths, cli.config.as_deref(), cli.fix, cli.format)
+            run_check(&paths, cli.config.as_deref(), cli.fix, cli.reporter)
         }
-        None => run_check(&cli.paths, cli.config.as_deref(), cli.fix, cli.format),
+        None => run_check(&cli.paths, cli.config.as_deref(), cli.fix, cli.reporter),
     }
 }
 
@@ -151,7 +171,7 @@ fn run_check(
     paths: &[PathBuf],
     config_path: Option<&Path>,
     fix: bool,
-    format: OutputFormat,
+    reporter: Option<CliReporter>,
 ) -> ExitCode {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let start_dir = paths.first().map(|p| cwd.join(p)).unwrap_or_else(|| cwd.clone());
@@ -173,72 +193,22 @@ fn run_check(
     let report = lint_project(&config, &targets, fix);
     let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
 
-    match format {
-        OutputFormat::Pretty => print_pretty(&report, &config.root_dir, elapsed_ms),
-        OutputFormat::Json => {
-            println!(
-                "{}",
-                serde_json::to_string_pretty(&report).expect("report serialization")
-            );
-        }
-        OutputFormat::Github => print_github(&report, &config.root_dir),
+    let effective_reporter = reporter.map(Into::into).unwrap_or(config.reporter);
+    let rendered = format_report(
+        effective_reporter,
+        &report,
+        &config.root_dir,
+        elapsed_ms,
+        should_use_color(),
+    );
+    if !rendered.is_empty() {
+        println!("{rendered}");
     }
 
     if report.error_count() > 0 {
         ExitCode::from(1)
     } else {
         ExitCode::SUCCESS
-    }
-}
-
-fn print_pretty(report: &LintReport, root_dir: &Path, elapsed_ms: f64) {
-    for diag in &report.diagnostics {
-        let rel = relative_to_root(root_dir, &diag.file);
-        let level = match diag.severity {
-            Severity::Error => "error",
-            Severity::Warn => "warn",
-            Severity::Off => "off",
-        };
-        println!(
-            "{}:{}:{} [{}] {}  ({})",
-            rel.display(),
-            diag.line,
-            diag.column,
-            level,
-            diag.message,
-            diag.rule
-        );
-    }
-
-    let errors = report.error_count();
-    let warnings = report.warning_count();
-    let fixed_suffix = if report.files_fixed > 0 {
-        format!(", fixed {} file(s)", report.files_fixed)
-    } else {
-        String::new()
-    };
-    println!(
-        "\nChecked {} file(s) in {:.1}ms: {} error(s), {} warning(s){}",
-        report.files_checked, elapsed_ms, errors, warnings, fixed_suffix
-    );
-}
-
-fn print_github(report: &LintReport, root_dir: &Path) {
-    for diag in &report.diagnostics {
-        let rel = relative_to_root(root_dir, &diag.file);
-        let level = match diag.severity {
-            Severity::Error => "error",
-            Severity::Warn => "warning",
-            Severity::Off => continue,
-        };
-        println!(
-            "::{level} file={},line={},col={},title={}::{}",
-            rel.display(),
-            diag.line,
-            diag.column,
-            diag.rule,
-            diag.message
-        );
     }
 }
 
@@ -313,4 +283,27 @@ fn run_init(force: bool) -> ExitCode {
     }
     println!("Created systomic.json");
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_reporter_flag_and_format_alias() {
+        let cli_default = Cli::try_parse_from(["systomic", "check"]).unwrap();
+        assert!(cli_default.reporter.is_none());
+
+        let cli_reporter = Cli::try_parse_from(["systomic", "check", "--reporter", "json"]).unwrap();
+        assert!(matches!(cli_reporter.reporter, Some(CliReporter::Json)));
+
+        let cli_short = Cli::try_parse_from(["systomic", "-r", "plain", "check"]).unwrap();
+        assert!(matches!(cli_short.reporter, Some(CliReporter::Plain)));
+
+        let cli_alias = Cli::try_parse_from(["systomic", "--format", "pretty", "check"]).unwrap();
+        assert!(matches!(cli_alias.reporter, Some(CliReporter::Pretty)));
+
+        let cli_short_alias = Cli::try_parse_from(["systomic", "-f", "github", "check"]).unwrap();
+        assert!(matches!(cli_short_alias.reporter, Some(CliReporter::Github)));
+    }
 }

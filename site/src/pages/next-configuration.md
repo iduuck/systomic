@@ -24,6 +24,10 @@ Editor autocomplete and validation are backed by the published JSON Schema at [`
   "$schema": "https://next.systomic.dev/schema.json",
   "extends": ["recommended", "suggestions"],
 
+  // Default CLI output reporter: "pretty" (default), "plain", "json", or "github"
+  // Can be overridden per run with `--reporter <name>` (or `-r`)
+  "reporter": "pretty",
+
   // Relative to this config file (.gitignore is respected automatically)
   "ignore": ["dist/**", "**/*.stories.tsx"],
 

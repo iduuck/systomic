@@ -62,6 +62,16 @@ pub enum ConfigError {
     },
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Reporter {
+    #[default]
+    Pretty,
+    Plain,
+    Json,
+    Github,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(untagged)]
 pub enum ExtendsField {
@@ -172,6 +182,7 @@ struct RawConfig {
     #[serde(rename = "$schema")]
     _schema: Option<String>,
     extends: Option<ExtendsField>,
+    reporter: Option<Reporter>,
     ignore: Option<Vec<String>>,
     styling: Option<RawStylingConfig>,
     resolve: Option<RawResolveConfig>,
@@ -248,6 +259,7 @@ pub struct ResolvedConfig {
     pub root_dir: PathBuf,
     /// Path to the loaded config file, if one existed.
     pub config_path: Option<PathBuf>,
+    pub reporter: Reporter,
     pub ignore: Vec<String>,
     ignore_matcher: GlobSet,
     pub styling: StylingConfig,
@@ -309,6 +321,7 @@ impl ResolvedConfig {
 
 #[derive(Default)]
 struct ConfigAccumulator {
+    reporter: Option<Reporter>,
     ignore: Vec<String>,
     styling: StylingConfig,
     resolve: ResolveConfig,
@@ -334,6 +347,10 @@ impl ConfigAccumulator {
     }
 
     fn merge_raw(&mut self, raw: RawConfig, path: &Path) -> Result<(), ConfigError> {
+        if let Some(reporter) = raw.reporter {
+            self.reporter = Some(reporter);
+        }
+
         if let Some(ignore) = raw.ignore {
             for pattern in ignore {
                 if !self.ignore.contains(&pattern) {
@@ -458,6 +475,7 @@ impl ConfigAccumulator {
         Ok(ResolvedConfig {
             root_dir,
             config_path,
+            reporter: self.reporter.unwrap_or_default(),
             ignore: self.ignore,
             ignore_matcher,
             styling: self.styling,
@@ -938,5 +956,50 @@ mod tests {
         assert_eq!(props.len(), 29);
         assert!(props.contains_key("prefer-focus-visible"));
         assert!(props.contains_key("interactive-cursor"));
+
+        let reporter_enum = schema["properties"]["reporter"]["enum"]
+            .as_array()
+            .unwrap();
+        assert_eq!(
+            reporter_enum,
+            &vec!["pretty", "plain", "json", "github"]
+        );
+    }
+
+    #[test]
+    fn loads_and_inherits_reporter_config() {
+        let tmp = TempDir::new().unwrap();
+        write_file(
+            tmp.path(),
+            "base.json",
+            r#"{
+              "extends": ["recommended"],
+              "reporter": "plain"
+            }"#,
+        );
+        let inherit_cfg = write_file(
+            tmp.path(),
+            "inherit.json",
+            r#"{
+              "extends": ["./base.json"]
+            }"#,
+        );
+        let override_cfg = write_file(
+            tmp.path(),
+            "override.json",
+            r#"{
+              "extends": ["./base.json"],
+              "reporter": "json"
+            }"#,
+        );
+
+        let default_cfg = ResolvedConfig::default_recommended(tmp.path().to_path_buf());
+        assert_eq!(default_cfg.reporter, Reporter::Pretty);
+
+        let inherited = load_config_file(&inherit_cfg).unwrap();
+        assert_eq!(inherited.reporter, Reporter::Plain);
+
+        let overridden = load_config_file(&override_cfg).unwrap();
+        assert_eq!(overridden.reporter, Reporter::Json);
     }
 }
