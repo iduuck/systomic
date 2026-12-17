@@ -1,0 +1,28 @@
+crates/cli/src/main.rs
+  h_aef26163127bf7 4,15,17,19,43-52,109,111,116-126,164,166,174,196-205,287-309
+crates/cli/src/reporter.rs
+  h_aef26163127bf7 1-620
+crates/cli/tests/reporter_cli.rs
+  h_aef26163127bf7 1-68
+crates/config/src/lib.rs
+  h_aef26163127bf7 65-74,185,262,324,350-353,478,959-1003
+crates/config/src/schema.rs
+  h_aef26163127bf7 37-42
+site/public/schema.json
+  h_aef26163127bf7 27-37
+site/src/pages/next-configuration.md
+  h_aef26163127bf7 27-30
+site/src/pages/next.md
+  h_aef26163127bf7 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6a784d6c5d38743fd9eeecc97f0c96201f68ec2f",
+  "prompts": {},
+  "humans": {
+    "h_aef26163127bf7": {
+      "author": "Nick <nick@Nicks-Mac-Mini.local>"
+    }
+  }
+}
