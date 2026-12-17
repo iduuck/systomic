@@ -1,0 +1,16 @@
+Cargo.lock
+  h_883fa674975148 1358,1377,1390,1407
+Cargo.toml
+  h_883fa674975148 11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fb5d5f2878d60076d6c8d472a5dfe25171536d2c",
+  "prompts": {},
+  "humans": {
+    "h_883fa674975148": {
+      "author": "nick <n@nick.qa>"
+    }
+  }
+}
