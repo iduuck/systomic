@@ -1,8 +1,8 @@
-# `systomic/focus-visible`
+# `prefer-focus-visible`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
 | Rule | `error` | yes |
 
@@ -15,11 +15,10 @@ Text inputs show focus for mouse users too, so `input`, `textarea` and `select` 
 | Option | Default |
 | --- | --- |
 | `ignoreElements` | `["input", "textarea", "select"]` |
-| `attributes` | `["className", "class"]` |
-| `callees` | `["cn", "clsx", "cx", "classnames", "twMerge", "twJoin", "cva", "tv"]` |
+| `ignoreSelectors` | `[]` (regex list for CSS/SCSS selectors; `input`, `textarea`, and `select` are ignored by default) |
 
-## Stylelint
+## CSS and SCSS
 
-For `.css` / `.scss` files (see [Stylelint](../styling.md#stylelint)): `:focus` in selectors and `focus:` in `@apply`, with autofix. `input`, `textarea` and `select` are ignored (`ignoreSelectors`, regex list).
+In `.css`, `.scss`, and embedded `<style>` blocks (see [Styling](../styling.md#stylesheets-and-css--scss-rules)): `:focus` in selectors and `focus:` in `@apply`, with autofix via `systomic check --fix`. `input`, `textarea`, and `select` are ignored by default.
 
-See [Styling](../styling.md) for how classes, inline styles, StyleX and stylesheets are read.
+See [Styling](../styling.md) for shared `styling` config and how classes, inline styles, StyleX, and stylesheets are read.

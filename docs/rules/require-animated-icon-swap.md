@@ -1,8 +1,8 @@
-# `systomic/animated-icon-swap`
+# `require-animated-icon-swap`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
 | Rule | `warn` | no |
 

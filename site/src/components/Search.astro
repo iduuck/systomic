@@ -4,8 +4,10 @@ import { flatNav } from "../lib/nav";
 const entries = flatNav.map((item) => ({
   title: item.title,
   href: item.href,
-  hint: item.rule ? `systomic/${item.rule.id}` : "Guide",
-  text: item.rule ? `${item.rule.summary} ${item.rule.id}` : "",
+  hint: item.rule ? item.rule.id : "Guide",
+  text: item.rule
+    ? `${item.rule.summary} ${item.rule.id}${item.rule.legacyId !== item.rule.id ? ` ${item.rule.legacyId}` : ""}`
+    : "",
 }));
 ---
 

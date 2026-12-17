@@ -146,7 +146,7 @@ export function Button(props: ButtonProps) {}
 
 ## `@systomic-parts`
 
-The parts a composable component needs. `|` lists alternatives. Used by [`required-parts`](/rules/required-parts).
+The parts a composable component needs. `|` lists alternatives. Used by [`require-parts`](/rules/require-parts).
 
 ```tsx
 /**
@@ -160,7 +160,7 @@ export function Dialog(props: DialogProps) {}
 
 ## `@systomic-inside`
 
-The parent a child component must be rendered inside. `|` lists alternatives, and lowercase alternatives can be satisfied by a prop on the element itself. Used by [`required-parent`](/rules/required-parent).
+The parent a child component must be rendered inside. `|` lists alternatives, and lowercase alternatives can be satisfied by a prop on the element itself. Used by [`require-parent`](/rules/require-parent).
 
 ```tsx
 /** @systomic-inside Field */

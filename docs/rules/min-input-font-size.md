@@ -1,16 +1,16 @@
-# `systomic/input-font-size`
+# `min-input-font-size`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
 | Rule | `warn` | yes |
 
-iOS Safari zooms into a text field whose text is smaller than 16px when it gets focus. The rule reports `input` (text types), `textarea`, `select`, `contentEditable` elements and field components (`componentPattern`: `Input`, `Textarea`, `TextField`, `…Input`) whose text is below 16px on phones.
+iOS Safari zooms into a text field whose text is smaller than 16px when it gets focus. The rule reports `input` (text types), `textarea`, `select`, `contentEditable` elements, and field components (`componentPattern`: `Input`, `Textarea`, `TextField`, `...Input`) whose text is below 16px on phones.
 
 ```tsx
 <input className="w-full text-sm" />
-//                       ^^^^^^^ quick-fix: text-base md:text-sm
+//                       ^^^^^^^ use: text-base md:text-sm
 ```
 
 What size applies on phones:
@@ -27,10 +27,10 @@ Unknown sizes (`em`, `%`, `var()`, `clamp()`) and fields without any size aren't
 | `componentPattern` | `(^\|[a-z])(Input\|Textarea\|TextArea\|TextField)$` |
 | `fontSizes` | `{}` |
 | `breakpoints` | `["sm", "md", "lg", "xl", "2xl"]` |
-| `desktopBreakpoint` | `"md"` (for the quick-fix) |
+| `desktopBreakpoint` | `"md"` (used in diagnostic messages) |
 
-## Stylelint
+## CSS and SCSS
 
-For `.css` / `.scss` files (see [Stylelint](../styling.md#stylelint)): `font-size`, `font` or `@apply text-*` below 16px on `input`, `textarea`, `select` or `[contenteditable]` selectors, outside `@media (min-width)` / `@container`. Non-text inputs (`[type=checkbox]` …) are skipped. Severity `warning`.
+In `.css`, `.scss`, and embedded `<style>` blocks (see [Styling](../styling.md#stylesheets-and-css--scss-rules)): `font-size`, `font`, or `@apply text-*` below 16px on `input`, `textarea`, `select`, or `[contenteditable]` selectors, outside `@media (min-width)` / `@container`. Non-text inputs (`[type=checkbox]`, etc.) are skipped.
 
-See [Styling](../styling.md) for how classes, inline styles, StyleX and stylesheets are read.
+See [Styling](../styling.md) for how classes, inline styles, StyleX, and stylesheets are read.

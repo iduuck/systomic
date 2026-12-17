@@ -6,7 +6,7 @@ import { groups } from "../../lib/rules";
 
 <GuideLayout
   title="All rules"
-  lede="Rules in `recommended.json` are violations of the design-system contract. Suggestions are good practice and only ever warn."
+  lede="Rules in `recommended` enforce the design-system contract. Rules in `suggestions` are good practice and only ever warn."
   headings={groups.map((g) => ({ depth: 2, slug: g.id, text: g.title }))}
 >
   <RuleGrid />

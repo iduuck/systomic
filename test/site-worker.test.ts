@@ -29,7 +29,7 @@ describe("document negotiation", () => {
         headers: { "Content-Type": markdown ? "text/plain" : "text/html", Vary: "Accept-Encoding", ETag: etag },
       });
     } } };
-    const request = new Request("https://systomic.dev/", { headers: { Accept: "text/markdown", "If-None-Match": '"html"' } });
+    const request = new Request("https://next.systomic.dev/", { headers: { Accept: "text/markdown", "If-None-Match": '"html"' } });
     const response = await worker.fetch(request, env);
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toContain("text/markdown");
@@ -44,7 +44,7 @@ describe("document negotiation", () => {
 describe("canonical document paths", () => {
   it.each([
     ["/", "/"], ["/index.html", "/"], ["/installation.html", "/installation"],
-    ["/rules/focus-visible.html", "/rules/focus-visible"], ["/installation/", "/installation"],
+    ["/rules/prefer-focus-visible.html", "/rules/prefer-focus-visible"], ["/installation/", "/installation"],
     ["/404.html", "/404"],
   ])("%s maps to %s", (input, expected) => expect(canonicalPath(input)).toBe(expected));
 });

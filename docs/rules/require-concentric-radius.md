@@ -1,10 +1,10 @@
-# `systomic/concentric-radius`
+# `require-concentric-radius`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
-| Rule | `warn` | yes (`warning`) |
+| Rule | `warn` | yes |
 
 A rounded element inside a rounded, padded parent looks right when both corners share the same center: the inner radius is the outer radius minus the space between them.
 
@@ -38,9 +38,9 @@ When the exact value isn't on the radius scale, the nearest step within 2px also
 - `rounded-none` and `rounded-full` children, values from tokens (`rounded-(--radius-item)`), and variants (`md:rounded-lg`).
 - Grandchildren: only elements directly inside the padding are compared.
 
-## CSS (Stylelint)
+## CSS and SCSS
 
-Child rules are compared with their parent rule in the same stylesheet: `.card > .media` and nested `& > .media`, with `border-radius`, `padding`, `border` and `@apply`.
+Child rules are compared with their parent rule in the same stylesheet: `.card > .media` and nested `& > .media`, with `border-radius`, `padding`, `border`, and `@apply`.
 
 ```css
 .card { border-radius: 12px; padding: 4px; }
@@ -51,5 +51,4 @@ Child rules are compared with their parent rule in the same stylesheet: `.card >
 | --- | --- |
 | `spacing` | `4`: px per spacing step (`p-1`) |
 | `radii` | Tailwind's scale; merged, for example `{ "card": 20 }` for `rounded-card` |
-| `ignore` | `[]`: file globs relative to the nearest `package.json` (Oxlint only); see [monorepos](https://systomic.dev/configuration#ignoring-files) |
-| `attributes`, `callees`, `styleAttributes` | see [styling](../styling.md) |
+| `ignore` | `[]`: file globs relative to `systomic.json`; see [ignoring files](/configuration#ignoring-files-and-overrides) |

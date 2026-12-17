@@ -1,8 +1,8 @@
-# `systomic/origin-aware-scale`
+# `require-origin-aware-scale`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
 | Rule | `error` | yes |
 
@@ -31,7 +31,7 @@ What counts as scaling:
 
 What counts as an origin: `origin-*` classes, `transformOrigin` (inline, StyleX, Motion `style`) and Motion's `originX` / `originY`. With `requireVariable: true`, only a CSS variable counts (the trigger-aware origin of the library), so `origin-top` is reported too.
 
-For Radix and Base UI imports, the message names the right variable and offers a quick-fix that adds the class.
+For Radix and Base UI imports, the diagnostic message names the matching CSS variable to use.
 
 | Option | Default |
 | --- | --- |
@@ -40,8 +40,8 @@ For Radix and Base UI imports, the message names the right variable and offers a
 | `roles` | `["menu", "listbox", "tooltip"]` |
 | `requireVariable` | `false` |
 
-## Stylelint
+## CSS and SCSS
 
-For `.css` / `.scss` files (see [Stylelint](../styling.md#stylelint)): A class with an overlay selector (`[data-side]`, `[role=menu|listbox|tooltip]`, popper wrappers) or `@apply data-[side=…]` that scales (state rule with `transform: scale()`, a transition, `@keyframes` with scale, `zoom-*`) without `transform-origin`. Option `requireVariable` as in Oxlint.
+In `.css`, `.scss`, and embedded `<style>` blocks (see [Styling](../styling.md#stylesheets-and-css--scss-rules)): any rule with an overlay selector (`[data-side]`, `[role=menu|listbox|tooltip]`, popper wrappers) or `@apply data-[side=...]` that scales (a state rule with `transform: scale()`, a transition, `@keyframes` with scale, or `zoom-*`) without `transform-origin` is reported. `requireVariable` applies to CSS and SCSS too.
 
-See [Styling](../styling.md) for how classes, inline styles, StyleX and stylesheets are read.
+See [Styling](../styling.md) for how classes, inline styles, StyleX, and stylesheets are read.

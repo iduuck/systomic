@@ -18,14 +18,12 @@ interface Props {
 const { kind, size = "md", icon = true, tip = false } = Astro.props;
 
 const tips: Record<BadgeKind, string> = {
-  rule: "In `recommended.json`: breaking it breaks the design-system contract.",
-  suggestion: "In `suggestions.json`: good practice. It only ever warns.",
-  error: "Oxlint exits with a failure, so CI fails.",
-  warn: "Shows in the editor and in CI output, but doesn't fail the run (unless you pass `--deny-warnings`).",
-  stylelint: "The same check runs on `.css` and `.scss` files through the Stylelint plugin.",
-  autofix: "`oxlint --fix` fixes it for you.",
-  "quick-fix": "Your editor offers a one-click fix. `oxlint --fix` leaves it to you.",
-  "suggested-fix": "Suggests a replacement your editor can apply. It changes how the UI looks or moves, so `oxlint --fix` leaves it to you.",
+  rule: "In `recommended`: breaking it breaks the design-system contract.",
+  suggestion: "In `suggestions`: good practice. It only ever warns.",
+  error: "`systomic check` exits with code 1, so CI fails.",
+  warn: "Shown in CLI output and agent hooks, without failing `systomic check`.",
+  css: "Also checks `.css`, `.scss`, and embedded `<style>` blocks in the same pass.",
+  autofix: "`systomic check --fix` fixes it automatically.",
 };
 const tipId = tip ? `badge-tip-${kind}-${Math.random().toString(36).slice(2, 8)}` : undefined;
 

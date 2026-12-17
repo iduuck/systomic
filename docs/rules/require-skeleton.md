@@ -1,8 +1,8 @@
-# `systomic/enforce-skeleton`
+# `require-skeleton`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
 | Rule | `warn` | no |
 
@@ -44,4 +44,4 @@ Anything else is unknown. Only when the result is certain, and the branch shown 
 | --- | --- |
 | `hooks` | `[]`: extra hooks whose result (or its `data`) is `undefined` while loading, for example `["useProject"]` |
 | `loadingPattern` | regex for loading flags, replaces the default |
-| `ignore` | `[]`: file globs relative to the nearest `package.json`; see [monorepos](https://systomic.dev/configuration#ignoring-files) |
+| `ignore` | `[]`: file globs relative to `systomic.json`; see [ignoring files](/configuration#ignoring-files-and-overrides) |

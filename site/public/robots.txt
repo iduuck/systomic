@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://systomic.dev/sitemap.xml
+Sitemap: https://next.systomic.dev/sitemap.xml

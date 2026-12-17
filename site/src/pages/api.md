@@ -1,31 +1,49 @@
 ---
 layout: ../layouts/GuideLayout.astro
 title: systomic API reference
-lede: The systomic plugin API consists of Oxlint rules, Stylelint rules, configuration presets, and component annotations.
+lede: The systomic surface consists of the standalone CLI binary, the `systomic.json` configuration contract, shared design-system config packages, JSON output, and component annotations.
 ---
 
-systomic provides design system lint rules that run in your own project. Its API is the configuration and plugin interface consumed by Oxlint and Stylelint. There is no hosted HTTP API, API key, or systomic MCP server to connect to.
+systomic runs locally in your project as a standalone Rust CLI. There is no hosted HTTP API, API key, or remote server required.
 
-## Package entry points
+## Package and binaries
 
-- `systomic`: the Oxlint JavaScript plugin, registered by the bundled presets.
-- `systomic/stylelint`: the companion Stylelint plugin for CSS and SCSS.
-- `systomic/configs/recommended.json`: design system checks with error or warning severity.
-- `systomic/configs/suggestions.json`: optional good-practice checks that only warn.
-- `systomic/configs/stylelint.mjs`: the Stylelint preset.
+- `systomic` (npm dist-tag `next` for v1 alpha): ships the `systomic` CLI wrapper, JSON Schema (`systomic/schema.json`), and optional platform binary dependencies.
+- `@systomic/darwin-arm64`, `@systomic/darwin-x64`, `@systomic/linux-x64-gnu`, `@systomic/linux-x64-musl`, `@systomic/linux-arm64-gnu`, `@systomic/linux-arm64-musl`, `@systomic/win32-x64-msvc`, `@systomic/win32-arm64-msvc`: prebuilt native Rust binaries installed automatically for your OS and CPU.
 
-Start with [Installation](/installation) for the complete setup and [systomic CLI usage](/cli) for commands to run the checks.
+Start with [Installation](/installation) for setup and [CLI reference](/cli) for commands and exit codes.
 
-## Configuration API
+## Configuration contract
 
-Set shared project options in `settings.systomic` in `.oxlintrc.json`. The [Configuration reference](/configuration) describes alias resolution, component mapping, and available settings. Configure individual checks under `rules` with the `systomic/` prefix, for example `"systomic/focus-visible": "error"`.
+Configure systomic in `systomic.json` or `systomic.jsonc`. The [Configuration reference](/configuration) documents `extends`, `styling`, `resolve`, `overlays`, `rules`, `overrides`, and `ignore`.
 
-Every [rule reference](/rules) documents its default severity, supported styling forms, examples, and options. Read the relevant rule before changing settings or applying a fix; different checks support different automatic fixes.
+Design-system packages can publish a reusable config so consumer apps only write `"extends": ["@acme/design-system"]`:
+
+```json
+{
+  "name": "@acme/design-system",
+  "systomic": "./systomic.json",
+  "exports": {
+    "./systomic.json": "./systomic.json"
+  }
+}
+```
+
+The machine-readable JSON Schema is served at [schema.json](/schema.json) and can also be printed with `systomic schema`.
+
+## JSON output and rule metadata
+
+For tooling and CI scripts, pass `--reporter json` to `systomic check` or `--json` to `systomic rules`:
+
+```sh
+systomic check --reporter json
+systomic rules --json
+```
 
 ## Component contracts
 
-The [annotation API](/annotations) describes allowed props, styles, required parts, and overlays directly on components. The linter reads these declarations and checks call sites. [Styling support](/styling) explains how classes and styles are traced through variables, imports, and stylesheets.
+The [Annotations reference](/annotations) describes `@systomic-allow`, `@systomic-disallow`, `@systomic-icons`, `@systomic-parts`, `@systomic-inside`, `@systomic-replaces`, and `@systomic-overlay` directly on component declarations. [Styling](/styling) explains how classes, StyleX, CSS modules, and stylesheets are traced.
 
 ## Source and support
 
-The official source is [iduuck/systomic on GitHub](https://github.com/iduuck/systomic). Report incorrect diagnostics with a minimal example in [GitHub Issues](https://github.com/iduuck/systomic/issues). Agents can start with [llms.txt](/llms.txt) and request this page with `Accept: text/markdown`.
+The official source is [iduuck/systomic on GitHub](https://github.com/iduuck/systomic). Report incorrect diagnostics with a minimal example in [GitHub Issues](https://github.com/iduuck/systomic/issues). Agents can start with [llms.txt](/llms.txt) and request any page with `Accept: text/markdown`.

@@ -1,10 +1,10 @@
-# `systomic/letter-spacing`
+# `letter-spacing`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
-| Rule | `warn` | yes (`warning`, autofix) |
+| Rule | `warn` | yes |
 
 Keep `letter-spacing` within a fixed range, `-2%` to `0%` (`-0.02em` to `0em`) by default. Positive tracking on uppercase eyebrows and labels (`tracking-wider`, `letter-spacing: 0.08em`) spreads letters apart, and values tighter than `-2%` crowd glyphs together.
 
@@ -16,7 +16,7 @@ Keep `letter-spacing` within a fixed range, `-2%` to `0%` (`-0.02em` to `0em`) b
 
 > `tracking-wider` sets letter spacing to 5%, above the allowed -2% to 0% range.
 
-The suggestion clamps an out-of-range value to the nearest bound (`tracking-normal` for `0%`, `tracking-[-0.02em]` for `-2%`), preserving Tailwind variants.
+`systomic check --fix` clamps an out-of-range value to the nearest bound (`tracking-normal` for `0%`, `tracking-[-0.02em]` for `-2%`), preserving Tailwind variants.
 
 ## What is checked
 
@@ -29,9 +29,9 @@ The suggestion clamps an out-of-range value to the nearest bound (`tracking-norm
 
 Not reported: `normal`, `0`, CSS variables (`var(--tracking)`, `tracking-(--tracking)`), `calc()` / `clamp()` and CSS-wide keywords (`inherit`, `initial`, `unset`).
 
-## Stylelint
+## CSS and SCSS
 
-In CSS and SCSS, `systomic/letter-spacing` checks `letter-spacing` declarations and `@apply tracking-*` / `@apply [letter-spacing:…]` rules, and autofixes them to the nearest bound.
+In `.css`, `.scss`, and embedded `<style>` blocks, `letter-spacing` checks `letter-spacing` declarations and `@apply tracking-*` / `@apply [letter-spacing:...]` rules, and autofixes them to the nearest bound with `systomic check --fix`.
 
 ```css
 .eyebrow {
@@ -48,5 +48,4 @@ In CSS and SCSS, `systomic/letter-spacing` checks `letter-spacing` declarations 
 | `baseFontSize` | `16`: font size in px used to convert absolute and root-relative units when no `font-size` is set on the element or rule |
 | `trackings` | Tailwind's scale (`tighter` `-0.05em`, `tight` `-0.025em`, `normal` `0em`, `wide` `0.025em`, `wider` `0.05em`, `widest` `0.1em`); merged, for example `{ "heading": "-0.015em" }` |
 | `fontSizes` | Tailwind's `text-*` scale; merged, for example `{ "display": 48 }` for resolving `px`/`rem` tracking next to `text-display` |
-| `ignore` | `[]`: file globs relative to the nearest `package.json` (Oxlint only); see [monorepos](https://systomic.dev/configuration#ignoring-files) |
-| `attributes`, `callees` | see [styling](../styling.md) |
+| `ignore` | `[]`: file globs relative to `systomic.json`; see [ignoring files](/configuration#ignoring-files-and-overrides) |

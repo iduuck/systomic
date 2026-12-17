@@ -1,10 +1,10 @@
-# `systomic/animation-duration`
+# `max-animation-duration`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
-| Rule | `warn` | yes (`warning`) |
+| Rule | `warn` | yes |
 
 UI animations stay short. A 180ms dropdown feels more responsive than a 400ms one, and a faster spinner makes the app feel like it loads faster, even when the load time is the same. Modals, drawers, sheets and toasts are the exceptions.
 
@@ -55,13 +55,10 @@ Not reported:
 - Tokens: `duration-(--slow)`, `var(--duration-slow)`, custom property definitions.
 - Delays (`delay-700`, the second time in `transition`).
 
-A suggestion shortens the value to the limit (`duration-300`, `duration: 0.3`, `"transform 300ms"`). It isn't an autofix, because the right value is often below the limit.
-
 | Option | Default |
 | --- | --- |
 | `limits` | `{ press: 160, tooltip: 200, dropdown: 250, default: 300, toast: 400, modal: 500 }`, merged |
 | `components` | `{}`: names mapped to categories, for example `{ "CommandPalette": "modal" }` |
-| `ignore` | `[]`: file globs relative to the nearest `package.json` (marketing pages, onboarding; Oxlint only); see [monorepos](https://systomic.dev/configuration#ignoring-files) |
-| `attributes`, `callees`, `styleAttributes` | see [styling](../styling.md) |
+| `ignore` | `[]`: file globs relative to `systomic.json` (marketing pages, onboarding); see [ignoring files](/configuration#ignoring-files-and-overrides) |
 
-Stylelint takes `limits` too: `"systomic/animation-duration": [true, { limits: { default: 250 } }]`.
+Shared styling options (`styling.classAttributes`, `styling.classHelpers`, `styling.styleAttributes`) apply automatically. See [Styling](../styling.md).

@@ -1,4 +1,4 @@
-export const SITE_URL = "https://systomic.dev";
+export const SITE_URL = "https://next.systomic.dev";
 export const REPOSITORY = "https://github.com/iduuck/systomic";
 export const PRODUCT_TERM = "design system lint rules";
 
@@ -11,7 +11,8 @@ export const structuredData = {
       "@type": "Organization",
       "@id": `${SITE_URL}/#organization`,
       name: "systomic",
-      description: "The open-source project maintaining systomic, an Oxlint plugin with a Stylelint companion for design system lint rules.",
+      description:
+        "The open-source project maintaining systomic, a standalone Rust linter for design system rules across JS, TS, JSX, CSS, and SCSS.",
       url: SITE_URL,
       sameAs: [REPOSITORY, "https://x.com/n___vc"],
       contactPoint: {
@@ -24,13 +25,14 @@ export const structuredData = {
       "@type": "SoftwareApplication",
       "@id": `${SITE_URL}/#software`,
       name: "systomic",
-      description: "Design system lint rules for Oxlint and Stylelint: component contracts, animation duration, accessibility, and styles from the scale.",
+      description:
+        "Standalone Rust design system linter for JS, TS, JSX, CSS, and SCSS: component contracts, animation duration, keyboard focus, touch targets, and styles from the scale.",
       url: SITE_URL,
       applicationCategory: "DeveloperApplication",
       operatingSystem: "Cross-platform",
-      softwareRequirements: "Node.js >=22 and Oxlint; Stylelint is optional for CSS and SCSS checks.",
-      keywords: [PRODUCT_TERM, "Oxlint plugin", "Stylelint plugin"],
-      license: `${REPOSITORY}/blob/main/LICENSE`,
+      softwareRequirements: "Node.js >=20 for the npm wrapper, or the standalone Rust binary directly.",
+      keywords: [PRODUCT_TERM, "Rust linter", "design system CLI"],
+      license: `${REPOSITORY}/blob/next/LICENSE`,
       sameAs: [REPOSITORY],
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
       publisher: { "@id": `${SITE_URL}/#organization` },

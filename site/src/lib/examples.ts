@@ -5,6 +5,12 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { Flag } from "./code";
+import { legacyToV1Id, ruleById } from "./rules";
+
+function toV1RuleId(raw: string): string {
+  const bare = raw.replace(/^systomic\//, "");
+  return legacyToV1Id.get(bare) ?? bare;
+}
 
 // Astro runs from site/; the bundled module has no stable location of its own.
 const root = path.resolve(process.cwd(), "..");
@@ -123,7 +129,7 @@ function load(file: string): Example {
       endLine: newLine[d.end.line]!,
       endColumn: d.end.column,
       severity: d.severity,
-      rule: d.rule,
+      rule: toV1RuleId(d.rule),
       message: d.message,
     }));
   // Name the file after the rule, so the header reads like a real file.
@@ -133,7 +139,8 @@ function load(file: string): Example {
 const ORDER = [".tsx", ".ts", ".jsx", ".js", ".css", ".scss"];
 
 export function examplesFor(rule: string) {
-  const dir = path.join(rulesDir, rule);
+  const folder = ruleById.get(rule)?.legacyId ?? rule;
+  const dir = path.join(rulesDir, folder);
   if (!existsSync(dir)) return { invalid: [], valid: [] };
   const files = readdirSync(dir).sort((a, b) => ORDER.indexOf(path.extname(a)) - ORDER.indexOf(path.extname(b)));
   const pick = (kind: string) => files.filter((f) => f.startsWith(`${kind}.`)).map((f) => load(path.join(dir, f)));
@@ -141,17 +148,17 @@ export function examplesFor(rule: string) {
 }
 
 export interface LinterGroup {
-  id: "oxlint" | "stylelint";
+  id: "js" | "css";
   title: string;
   files: Example[];
 }
 
-/** Splits example files by the linter that checks them: stylesheets to Stylelint, the rest to Oxlint. */
+/** Splits example files into JSX / TS and CSS / SCSS groups. */
 export function byLinter(examples: Example[]): LinterGroup[] {
   const isCss = (e: Example) => /\.(css|scss)$/.test(e.name);
   const groups: LinterGroup[] = [
-    { id: "oxlint", title: "Oxlint", files: examples.filter((e) => !isCss(e)) },
-    { id: "stylelint", title: "Stylelint", files: examples.filter(isCss) },
+    { id: "js", title: "JSX / TS", files: examples.filter((e) => !isCss(e)) },
+    { id: "css", title: "CSS / SCSS", files: examples.filter(isCss) },
   ];
   return groups.filter((g) => g.files.length > 0);
 }

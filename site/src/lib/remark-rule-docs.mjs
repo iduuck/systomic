@@ -7,6 +7,7 @@
 import { renderCode } from "./code.ts";
 import { copyLineHTML } from "./copy-line.ts";
 import { agentLinksHTML, agentPromptHTML } from "./agent-prompt.ts";
+import { legacyToV1Id } from "./rules.ts";
 
 const RULE_LINK = /^(?:\.\/|\.\.\/rules\/|rules\/)?([a-z0-9-]+)\.md(#.*)?$/;
 
@@ -18,9 +19,12 @@ export function rewriteDocLink(url) {
   const styling = url.match(/^(?:\.\.\/|\.\/)?styling\.md(#.*)?$/);
   if (styling) return `/styling${styling[1] ?? ""}`;
   const rule = url.match(RULE_LINK);
-  if (rule) return `/rules/${rule[1]}${rule[2] ?? ""}`;
+  if (rule) {
+    const id = legacyToV1Id.get(rule[1]) ?? rule[1];
+    return `/rules/${id}${rule[2] ?? ""}`;
+  }
   // Anything else in the repo (examples/, .github/) points at GitHub.
-  return `https://github.com/iduuck/systomic/blob/main/${url.replace(/^(\.\.\/)+/, "")}`;
+  return `https://github.com/iduuck/systomic/blob/next/${url.replace(/^(\.\.\/)+/, "")}`;
 }
 
 /** @param {any} node */

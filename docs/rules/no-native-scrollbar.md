@@ -1,10 +1,10 @@
-# `systomic/no-native-scrollbar`
+# `no-native-scrollbar`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
-| Rule | `warn` | yes (`warning`) |
+| Rule | `warn` | yes |
 
 macOS and phones show thin overlay scrollbars that fade out. Windows and most Linux desktops show a classic scrollbar instead: about 15px wide, gray, always visible, and on every scrolling list, sidebar and code block. `scrollbar-width: thin` narrows it in every browser, or a scroll area component replaces it with its own.
 
@@ -33,10 +33,11 @@ If the app sets `scrollbar-width` for every element in a global stylesheet (`* {
 
 `scrollbar-none` passes the rule, but use it only where the content shows that it scrolls in some other way, such as a carousel with arrows or a row of chips cut off at the edge. A list without a scrollbar gives mouse users no hint that more items are below and nothing to drag. Prefer `scrollbar-thin`.
 
-In CSS (Stylelint), the same check runs per rule: `overflow`, `overflow-x`, `overflow-y` with `auto` or `scroll`, or `@apply overflow-y-auto`, without `scrollbar-width` or an `@apply`'d scrollbar class (`scrollbar-thin`) for the same selector anywhere in the stylesheet, and without a `::-webkit-scrollbar` rule for it. Selectors naming a scroll area (`.scroll-area-viewport`, `.simplebar-content`) and `html`, `body` and `:root` are skipped.
+## CSS and SCSS
+
+In `.css`, `.scss`, and embedded `<style>` blocks, the same check runs per rule: `overflow`, `overflow-x`, `overflow-y` with `auto` or `scroll`, or `@apply overflow-y-auto`, without `scrollbar-width` or an `@apply` scrollbar class (`scrollbar-thin`) for the same selector anywhere in the stylesheet, and without a `::-webkit-scrollbar` rule for it. Selectors naming a scroll area (`.scroll-area-viewport`, `.simplebar-content`) and `html`, `body`, and `:root` are skipped.
 
 | Option | Default |
 | --- | --- |
 | `components` | `[]`: extra components that draw their own scrollbar; elements inside them are skipped too |
 | `classes` | `[]`: extra classes that style the scrollbar (`["thin-scroll"]`) |
-| `attributes`, `callees`, `styleAttributes` | see [styling](../styling.md) |

@@ -1,10 +1,10 @@
-# `systomic/prefer-transition`
+# `prefer-transition`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
-| Suggestion | `warn` | yes (`warning`) |
+| Suggestion | `warn` | yes |
 
 Keyframe animations always start from their first frame, not from where the element is. A transition starts from where the element is right now. So when someone closes a drawer while it is still opening, a keyframe animation snaps it back to fully open and slides it out from there, while a transition just reverses. Use transitions for anything people can interrupt: drawers, sheets, dialogs, accordions, menus.
 
@@ -33,7 +33,7 @@ Not reported:
 
 - Keyframes without a state (`animate-in fade-in` on an element that mounts): they play once, nothing interrupts them.
 - Native open states (`open:`, `[open]`, `:popover-open`): `<dialog>`, `<details>` and popovers go from `display: none` to shown and hide at once, so their animations play on mount.
-- Looping animations: `animate-spin`, `animate-ping`, `animate-pulse`, `animate-bounce`, `infinite` (also in `animate-[…]`), and `animate-none` / `animation: none`. Loop modifiers count too (`animate-infinite`, `repeat-infinite`), and modifier classes (`animate-duration-300`, `animate-delay-100`) aren't keyframes. Loops are read like in `animation-duration`: the `animation-iteration-count` and shorthands that win in the style object or rule, per animation, so `drawer-in 500ms, shimmer 2s infinite` is still reported for `drawer-in`.
+- Looping animations: `animate-spin`, `animate-ping`, `animate-pulse`, `animate-bounce`, `infinite` (also in `animate-[...]`), and `animate-none` / `animation: none`. Loop modifiers count too (`animate-infinite`, `repeat-infinite`), and modifier classes (`animate-duration-300`, `animate-delay-100`) aren't keyframes. Loops are read like in [`max-animation-duration`](max-animation-duration.md): the `animation-iteration-count` and shorthands that win in the style object or rule, per animation, so `drawer-in 500ms, shimmer 2s infinite` is still reported for `drawer-in`.
 - Motion (`animate`, `variants`): it already animates from the current value when the target changes.
 
 A one-off effect on a state change that doesn't move between an open and a closed position (a nudge or shake when something expands) is fine as keyframes: disable the rule on that line.
@@ -46,11 +46,10 @@ Radix waits for an exit animation before it unmounts closed content, but not for
 
 | Option | Default |
 | --- | --- |
-| `ignore` | `[]`: file globs relative to the package root |
-| `attributes`, `callees`, `styleAttributes` | see [styling](../styling.md) |
+| `ignore` | `[]`: file globs relative to `systomic.json` |
 
-## Stylelint
+## CSS and SCSS
 
-For `.css` / `.scss` files (see [Stylelint](../styling.md#stylelint)): `animation` / `animation-name` in a rule whose selector (or an enclosing one, also across `@media`) has a state (`[data-state="open"]` / `closed` …, `[data-open]`, `[aria-expanded="true"]`, `.is-open`, `.open`, `.expanded`), and `@apply animate-*` with a state variant or in such a rule. Looping animations and `none` are skipped. Severity `warning`, no autofix.
+In `.css`, `.scss`, and embedded `<style>` blocks (see [Styling](../styling.md#stylesheets-and-css--scss-rules)): `animation` / `animation-name` in a rule whose selector (or an enclosing one, also across `@media`) has a state (`[data-state="open"]` / `closed`, `[data-open]`, `[aria-expanded="true"]`, `.is-open`, `.open`, `.expanded`), and `@apply animate-*` with a state variant or in such a rule. Looping animations and `none` are skipped.
 
-See [Styling](../styling.md) for how classes, inline styles, StyleX and stylesheets are read.
+See [Styling](../styling.md) for how classes, inline styles, StyleX, and stylesheets are read.

@@ -1,8 +1,8 @@
-# `systomic/required-parts`
+# `require-parts`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
 | Rule | `error` | no |
 
@@ -49,7 +49,8 @@ export function Popover(props: PopoverProps) {}
 **In the config** (for components you don't own):
 
 ```jsonc
-"systomic/required-parts": ["error", {
+// systomic.json
+"require-parts": ["error", {
   "parts": {
     "Accordion": ["AccordionItem", "AccordionTrigger", "AccordionPanel"],
     "Dialog": [["DialogContent", "DialogPopup"]],   // nested array: one of them

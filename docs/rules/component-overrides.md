@@ -1,8 +1,8 @@
-# `systomic/component-overrides`
+# `component-overrides`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
 | Rule | `error` | no |
 
@@ -71,13 +71,12 @@ Package imports (`import { Button } from "@acme/ui"`) are resolved through `node
 - **Published packages:** annotations are read from the `.d.ts` files. `tsc` keeps JSDoc comments there unless `removeComments` is on. For `./button.js` imports, `button.d.ts` / `button.tsx` next to it are tried first.
 
 ```jsonc
-"settings": {
-  "systomic": {
-    // Only follow these packages (globs). Default: every installed package.
-    "packages": ["@acme/*"],
-    // `exports` conditions, in order.
-    "conditions": ["source", "types", "import", "module", "default", "require"]
-  }
+// systomic.json
+"resolve": {
+  // Only follow these packages (globs). Default: every installed package.
+  "packages": ["@acme/*"],
+  // `exports` conditions, in order.
+  "conditions": ["source", "types", "import", "module", "default", "require"]
 }
 ```
 

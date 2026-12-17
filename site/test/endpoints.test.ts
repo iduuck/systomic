@@ -25,7 +25,7 @@ describe("built public documents through Cloudflare's asset runtime", () => {
     expect(html.headers.get("Vary")).toMatch(/\bAccept\b/);
     const source = await html.text();
     expect(source).toContain('<link rel="describedby" href="/llms.txt"');
-    expect(source).toContain(`<link rel="canonical" href="https://systomic.dev${route}"`);
+    expect(source).toContain(`<link rel="canonical" href="https://next.systomic.dev${route}"`);
     expect(source).not.toContain('.html.md');
     const mdUrl = source.match(/<link rel="alternate" type="text\/markdown" href="([^"]+)"/)?.[1];
     expect(mdUrl).toBeDefined();
@@ -106,21 +106,21 @@ describe("built public documents through Cloudflare's asset runtime", () => {
     expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
     expect(xml).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"');
     const urls = [...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]);
-    expect(urls.sort()).toEqual(pages.map((route) => `https://systomic.dev${route}`).sort());
+    expect(urls.sort()).toEqual(pages.map((route) => `https://next.systomic.dev${route}`).sort());
     const dates = [...xml.matchAll(/<lastmod>(.*?)<\/lastmod>/g)].map((m) => m[1]);
     expect(dates).toHaveLength(pages.length);
     for (const date of dates) expect(Number.isFinite(Date.parse(date))).toBe(true);
     expect(Buffer.byteLength(xml)).toBeLessThan(50 * 1024 * 1024);
     const robots = await fetchPage("/robots.txt", "text/plain");
     expect(robots.status).toBe(200);
-    expect(await robots.text()).toContain("Sitemap: https://systomic.dev/sitemap.xml");
+    expect(await robots.text()).toContain("Sitemap: https://next.systomic.dev/sitemap.xml");
     const llms = await fetchPage("/llms.txt", "text/plain");
     expect(llms.status).toBe(200);
     expect(llms.headers.get("Content-Type")).toContain("text/plain");
     const guide = await llms.text();
     expect(guide).toMatch(/^# systomic\n\n> /);
     expect(guide).toContain("### When to use systomic");
-    expect(guide).toContain("pnpm oxlint");
+    expect(guide).toContain("systomic check");
     // H2 sections follow the llms.txt format: lists of linked resources.
     for (const section of guide.split(/^## /m).slice(1)) expect(section).toMatch(/^- \[[^\]]+\]\([^)]+\)/m);
     for (const [, link] of guide.matchAll(/\]\((\/[^)]+)\)/g)) {
@@ -130,7 +130,7 @@ describe("built public documents through Cloudflare's asset runtime", () => {
 
   it("publishes truthful identity, discovery metadata, and substantive trust pages", async () => {
     const home = await (await fetchPage("/")).text();
-    expect(home).toContain("systomic · Design system lint rules for Oxlint and Stylelint");
+    expect(home).toContain("systomic · Design system linter in Rust");
     const schema = JSON.parse(home.match(/<script type="application\/ld\+json">([^]*?)<\/script>/)![1]);
     expect(schema["@context"]).toBe("https://schema.org");
     const organization = schema["@graph"].find((item: any) => item["@type"] === "Organization");
@@ -149,7 +149,7 @@ describe("built public documents through Cloudflare's asset runtime", () => {
     const api = await (await fetchPage("/api")).text();
     expect(api.match(/<h1[^>]*>([^<]+)<\/h1>/)?.[1]).toBe("systomic API reference");
     const cli = await (await fetchPage("/cli", "text/markdown")).text();
-    expect(cli).toContain("does not ship a separate `systomic` executable");
+    expect(cli).toContain("systomic check");
     const notFound = readFileSync(path.join(dist, "404.html"), "utf8");
     expect(notFound).toContain('name="robots" content="noindex"');
   });
@@ -163,7 +163,7 @@ describe("built public documents through Cloudflare's asset runtime", () => {
     expect(favicon.headers.get("Content-Type")).toContain("image/svg+xml");
 
     const url = new URL(home.match(/<meta property="og:image" content="([^"]+)"/)![1]);
-    expect(url.origin).toBe("https://systomic.dev");
+    expect(url.origin).toBe("https://next.systomic.dev");
     const og = await fetchPage(url.pathname + url.search, "*/*");
     expect(og.status).toBe(200);
     expect(og.headers.get("Content-Type")).toContain("image/png");
@@ -177,7 +177,7 @@ describe("built public documents through Cloudflare's asset runtime", () => {
     for (const route of rulePages) {
       const id = route.slice("/rules/".length);
       const html = await (await fetchPage(route)).text();
-      expect(html).toContain(`<meta property="og:image" content="https://systomic.dev/og/rules/${id}.png">`);
+      expect(html).toContain(`<meta property="og:image" content="https://next.systomic.dev/og/rules/${id}.png">`);
       const og = await fetchPage(`/og/rules/${id}.png`, "*/*");
       expect(og.status, id).toBe(200);
       expect(og.headers.get("Content-Type")).toContain("image/png");

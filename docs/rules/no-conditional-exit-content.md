@@ -1,8 +1,8 @@
-# `systomic/no-conditional-exit-content`
+# `no-conditional-exit-content`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
 | Rule | `warn` | no |
 
@@ -58,26 +58,26 @@ The condition has to sit in the content (`{…}` in its children, or a callback 
 
 ## Shared settings
 
-Overlays you add or leave out once, in `settings.systomic`, count for this rule and for `no-conditional-overlay`:
+Overlays you add or leave out once, in top-level `overlays` in `systomic.json`, count for this rule and for `no-conditional-overlay`:
 
 ```jsonc
-"settings": {
-  "systomic": {
-    "overlays": ["Lightbox"],             // always overlays
-    "ignoreOverlays": ["Tooltip.Content"] // never overlays, wherever they come from
-  }
+// systomic.json
+"overlays": {
+  "include": ["Lightbox"],             // always overlays
+  "exclude": ["Tooltip.Content"]       // never overlays, wherever they come from
 }
 ```
 
 ## Options
 
-```json
-{ "systomic/no-conditional-exit-content": ["warn", { "components": ["Expandable"], "ignoreComponents": ["CommandDialog"] }] }
+```jsonc
+// systomic.json
+"no-conditional-exit-content": ["warn", { "components": ["Expandable"], "ignoreComponents": ["CommandDialog"] }]
 ```
 
 | Option | Default |
 | --- | --- |
 | `components` | `[]`: more components whose content animates out |
 | `ignoreComponents` | `[]`: components whose content isn't checked, also overlays |
-| `overlays` | `[]`: added to `settings.systomic.overlays` |
+| `overlays` | `[]`: added to top-level `overlays.include` |
 | `overlayPattern` | as in `no-conditional-overlay` |

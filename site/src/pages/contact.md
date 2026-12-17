@@ -6,7 +6,7 @@ lede: Use the official systomic GitHub repository for support, reproducible bug 
 
 ## Developer support
 
-The official support channel is [GitHub Issues for iduuck/systomic](https://github.com/iduuck/systomic/issues). Search existing issues first, then open a report if your question has not been answered. Include the systomic version, the linter version, relevant configuration, the diagnostic you received, and the behavior you expected. A small code sample that reproduces the problem helps maintainers investigate it.
+The official support channel is [GitHub Issues for iduuck/systomic](https://github.com/iduuck/systomic/issues). Search existing issues first, then open a report if your question has not been answered. Include the systomic version (`systomic --version`), relevant `systomic.json` configuration, the diagnostic you received, and the behavior you expected. A small code sample that reproduces the problem helps maintainers investigate it.
 
 GitHub issues are public. Remove credentials, private source code, customer information, and any other sensitive data before posting. For installation and configuration questions, the [installation guide](/installation), [API reference](/api), and individual [rule pages](/rules) may already contain the answer.
 

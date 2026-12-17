@@ -1,10 +1,10 @@
-# `systomic/interactive-select-none`
+# `require-interactive-select-none`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
-| Rule | `warn` | opt-in |
+| Rule | `warn` | yes |
 
 A double click on a button, or a drag that starts on a tab, selects its label. Native apps never do that, and the blue highlight makes a control look like text. Clickable elements set `select-none`.
 
@@ -22,7 +22,7 @@ Every way to set it counts:
 - Tailwind and UnoCSS classes: `select-none`, with any variant,
 - inline styles: `userSelect`, `WebkitUserSelect` or `"user-select"`,
 - StyleX: `userSelect` in `stylex.create`, also inside conditions like `":hover"`,
-- CSS: `user-select` or `-webkit-user-select`, and `@apply select-none` (Stylelint, see below).
+- CSS: `user-select` or `-webkit-user-select`, and `@apply select-none` (see below).
 
 Any `select-*` value is a decision: a button that shows an ID people copy keeps `select-text`, and that is not reported.
 
@@ -56,22 +56,16 @@ Turn the rule off when `user-select: none` is already set globally for controls,
 The rule can't see a reset in another file, so it would report every button that already behaves correctly, and adding `select-none` to each of them only repeats the reset.
 
 ```jsonc
-"systomic/interactive-select-none": "off"
+// systomic.json
+"require-interactive-select-none": "off"
 ```
 
 If the reset covers only some elements, keep the rule and skip the files it covers with `ignore`.
 
-## CSS (Stylelint)
+## CSS and SCSS
 
-Not in the Stylelint preset, for the same reason: a stylesheet can't see a global reset in another file. Enable it when components are styled in CSS:
-
-```js
-"systomic/interactive-select-none": [true, { severity: "warning" }]
-```
-
-A stateless rule for a class that names a control (`.icon-button`, `.tab-trigger`, `.color-knob`) needs `user-select` in one of that class's rules (`:active` and `@apply select-none` count). Link classes (`.nav-link`, `.footerLink`) are skipped like links in JSX, unless they also name a control (`.link-button`, `.btn-link`). The autofix adds `-webkit-user-select: none` and `user-select: none`: Safari needs the prefix.
+In `.css`, `.scss`, and embedded `<style>` blocks, a stateless rule for a class that names a control (`.icon-button`, `.tab-trigger`, `.color-knob`) needs `user-select` in one of that class's rules (`:active` and `@apply select-none` count). Link classes (`.nav-link`, `.footerLink`) are skipped like links in JSX, unless they also name a control (`.link-button`, `.btn-link`). `systomic check --fix` adds `-webkit-user-select: none` and `user-select: none` so Safari is covered too.
 
 | Option | Default |
 | --- | --- |
-| `ignore` | `[]`: file globs relative to the nearest `package.json` (Oxlint only); see [monorepos](https://systomic.dev/configuration#ignoring-files) |
-| `attributes`, `callees`, `styleAttributes` | see [styling](../styling.md) |
+| `ignore` | `[]`: file globs relative to `systomic.json`; see [ignoring files](/configuration#ignoring-files-and-overrides) |

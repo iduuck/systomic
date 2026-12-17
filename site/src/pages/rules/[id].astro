@@ -22,30 +22,30 @@ export async function getStaticPaths() {
 
 const { rule, doc } = Astro.props as { rule: Rule; doc: Awaited<ReturnType<typeof getCollection<"ruleDocs">>>[number] };
 const { Content, headings } = await render(doc);
-const Demo = demos[rule.id];
+const Demo = demos[rule.id] ?? demos[rule.legacyId];
 const related = rule.related.map((id) => ruleById.get(id)!).filter(Boolean);
-// TOC entries for the per-linter subheadings in RuleExamples (only when both linters have examples).
+// TOC entries for the per-language subheadings in RuleExamples (only when both JS/TS and CSS examples exist).
 const examples = examplesFor(rule.id);
 const subEntries = (prefix: string, groups: ReturnType<typeof byLinter>) =>
   groups.length > 1 ? groups.map((g) => ({ slug: `${prefix}-${g.id}`, text: g.title, depth: 3 })) : [];
-const configLine = `"systomic/${rule.id}": "${rule.severity}"`;
-// The rule line in its place in .oxlintrc.json; the surrounding lines are dimmed context.
+const configLine = `"${rule.id}": "${rule.severity}"`;
+// The rule line in its place in systomic.json; the surrounding lines are dimmed context.
 const configHTML = await renderCode({
-  name: ".oxlintrc.json",
+  name: "systomic.json",
   lang: "jsonc",
   contents: `{\n  "rules": {\n    ${configLine}\n  }\n}`,
   header: false,
   lineNumbers: false,
   focus: [3],
 });
-const sourceFile = rule.preset === "suggestion" ? `src/suggestions/${rule.id}.ts` : `src/rules/${rule.id}.ts`;
+const sourceFile = `crates/rules/src/rules/${rule.id.replace(/-/g, "_")}.rs`;
 ---
 
 <DocsLayout
   title={rule.title}
   description={rule.summary.replace(/`/g, "")}
   ogImage={`/og/rules/${rule.id}.png`}
-  ogImageAlt={`${rule.title} — systomic(${rule.id})`}
+  ogImageAlt={`${rule.title} · ${rule.id}`}
   wide
 >
   <header class="hero">
@@ -64,8 +64,8 @@ const sourceFile = rule.preset === "suggestion" ? `src/suggestions/${rule.id}.ts
       <ul class="meta">
       <li><Badge kind={rule.preset === "suggestion" ? "suggestion" : "rule"} tip /></li>
       <li><Badge kind={rule.severity} tip /></li>
-      {rule.stylelint && <li><Badge kind="stylelint" tip /></li>}
-        {rule.fix && <li><Badge kind={rule.fix === "suggestion" ? "suggested-fix" : rule.fix} tip /></li>}
+      {rule.css && <li><Badge kind="css" tip /></li>}
+        {rule.fix && <li><Badge kind={rule.fix} tip /></li>}
       </ul>
     </div>
   </header>
@@ -92,9 +92,9 @@ const sourceFile = rule.preset === "suggestion" ? `src/suggestions/${rule.id}.ts
     <div class="rail-block">
       <p class="rail-title">Defaults</p>
       <dl>
-        <div><dt>Preset</dt><dd>{rule.preset === "suggestion" ? "suggestions.json" : "recommended.json"}</dd></div>
+        <div><dt>Preset</dt><dd>{rule.preset === "suggestion" ? "suggestions" : "recommended"}</dd></div>
         <div><dt>Severity</dt><dd class:list={["sev", rule.severity]}>{rule.severity}</dd></div>
-        <div><dt>Stylelint</dt><dd>{rule.stylelint ? "Yes" : "No"}</dd></div>
+        <div><dt>CSS / SCSS</dt><dd>{rule.css ? "Yes" : "No"}</dd></div>
         <div><dt>Fix</dt><dd>{rule.fix ? fixLabel[rule.fix] : "Manual"}</dd></div>
       </dl>
     </div>
@@ -129,9 +129,9 @@ const sourceFile = rule.preset === "suggestion" ? `src/suggestions/${rule.id}.ts
     </div>
 
     <div class="rail-block links">
-      <a href={`https://github.com/iduuck/systomic/blob/main/${sourceFile}`}>Source</a>
-      <a href={`https://github.com/iduuck/systomic/tree/main/examples/src/rules/${rule.id}`}>Examples</a>
-      <a href={`https://github.com/iduuck/systomic/edit/main/docs/rules/${rule.id}.md`}>Edit this page</a>
+      <a href={`https://github.com/iduuck/systomic/blob/next/${sourceFile}`}>Source</a>
+      <a href={`https://github.com/iduuck/systomic/tree/next/examples/src/rules/${rule.legacyId}`}>Examples</a>
+      <a href={`https://github.com/iduuck/systomic/edit/next/docs/rules/${rule.id}.md`}>Edit this page</a>
     </div>
   </div>
 </DocsLayout>

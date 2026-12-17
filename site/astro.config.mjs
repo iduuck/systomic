@@ -4,7 +4,7 @@ import { remarkRuleDocs } from "./src/lib/remark-rule-docs.mjs";
 import { rehypeTableWrap } from "./src/lib/rehype-table-wrap.mjs";
 
 export default defineConfig({
-  site: "https://systomic.dev",
+  site: "https://next.systomic.dev",
   trailingSlash: "never",
   build: { format: "file" },
   devToolbar: { enabled: false },

@@ -5,38 +5,38 @@
 
 import { CLAUDE_LOGO } from "./brand-icons";
 
-const SITE = (import.meta.env.SITE ?? "https://systomic.dev").replace(/\/$/, "");
+const SITE = (import.meta.env.SITE ?? "https://next.systomic.dev").replace(/\/$/, "");
 
-export const AGENT_PROMPT = `Set up systomic in this project. systomic is an Oxlint plugin (with a Stylelint companion) that checks UI code against the design system. Docs for agents: ${SITE}/llms.txt (every page is also available as Markdown at its URL + ".md"). Read ${SITE}/installation.md and ${SITE}/configuration.md before you change anything.
+export const AGENT_PROMPT = `Set up systomic in this project. systomic is a standalone Rust CLI that checks JS, TS, JSX, CSS, SCSS, Astro, Vue, and Svelte files against the design system in one pass. Docs for agents: ${SITE}/llms.txt (every page is also available as Markdown at its URL + ".md"). Read ${SITE}/installation.md and ${SITE}/configuration.md before you change anything.
 
-The settings matter: with the wrong alias, packages or stylesheets, rules silently miss components and classes. Don't guess them, and don't just copy the defaults.
+The settings matter: with the wrong packages, class helpers, or stylesheets, rules silently miss components and classes. Don't guess them, and don't just copy the defaults.
 
 1. Look at the project first, without changing anything:
-   - package manager, monorepo layout, existing Oxlint / ESLint / Stylelint config and lint scripts
-   - import aliases (tsconfig "paths"), where the design-system components live (app folder, workspace package or published package)
-   - how styles are written: Tailwind, CSS modules, global stylesheets, StyleX, inline styles; class helpers (cn, clsx, cva, tv)
-   - UI and overlay libraries (Radix, Base UI, …), the icon library, the animation library, date libraries (date-fns, dayjs, moment, Luxon)
+   - package manager, monorepo layout, existing lint scripts, and whether an older v0.x systomic Oxlint/Stylelint setup already exists (if so, read ${SITE}/migration.md and plan to use \`systomic migrate\`)
+   - tsconfig "paths" and import aliases, where the design-system components live (app folder, workspace package, or published package)
+   - how styles are written: Tailwind, CSS modules, global stylesheets, StyleX, inline styles, Astro/Vue/Svelte \`<style>\` blocks; custom class helpers beyond cn/clsx/cva/tv
+   - UI and overlay libraries (Radix, Base UI, ...), the icon library, the animation library, and date libraries (date-fns, dayjs, moment, Luxon)
 
-2. Ask me about the settings before you write them. If you have a tool for asking questions with options (question cards, for example AskUserQuestion in Claude Code, request_user_input in Codex), use it; otherwise ask in chat, a few questions at a time. Put your recommendation first, based on what you found, and say why. Ask about:
-   - presets: recommended.json only, or also suggestions.json (good practice, warnings only)
-   - Stylelint for .css/.scss files: yes or no (only if the project has stylesheets)
-   - settings.systomic.alias: confirm the mapping you found (default { "@/": "src/" })
-   - settings.systomic.packages: which packages to follow for annotations (recommended: only the design-system packages, so large libraries like icon sets aren't parsed)
-   - settings.systomic.stylesheets: global stylesheets whose classes are used by name
+2. Ask me about the settings before you write them. If you have a tool for asking questions with options (question cards, for example AskUserQuestion in Claude Code or request_user_input in Codex), use it; otherwise ask in chat, a few questions at a time. Put your recommendation first, based on what you found, and say why. Ask about:
+   - presets in \`extends\`: \`["recommended"]\` only, or \`["recommended", "suggestions"]\` (good practice, warnings only)
+   - \`resolve.packages\`: which packages to follow for annotations (recommended: only the design-system packages, so large libraries like icon sets aren't parsed)
+   - \`styling.stylesheets\`: global stylesheets whose classes are used by name
+   - \`styling.classHelpers\` / \`styling.classAttributes\`: custom helpers or class props beyond the defaults (use \`["...defaults", "sx"]\` to keep the built-in list)
    - severity during rollout: keep the preset severities, or start with everything on "warn" so CI doesn't break
-   - rules to switch off or tune, where the project clearly differs from the defaults: prefer-temporal / prefer-temporal-over-libraries (is moving to Temporal wanted? which date libraries to allow for now), animation-duration (limits; components that should count as modal/dropdown/toast), no-hardcoded-values (ignore the design-system folder itself; ignore globs are relative to the nearest package.json, so in a monorepo scope them to one package with Oxlint overrides; use ignoreElements like ["svg"] for inline SVG illustrations; prefer-semantic-colors takes the same ignore and ignoreElements), required-parts (parts of composable components), prefer-component (ignore the design-system folder that builds components from raw elements; in a monorepo point sources at the design-system package), class helpers beyond cn/clsx/cva/tv (the attributes / callees rule options: not a setting, they go on each rule that reads classes, see ${SITE}/configuration.md)
+   - rules to switch off or tune, where the project clearly differs from the defaults: \`prefer-temporal\` / \`prefer-temporal-over-libraries\` (is moving to Temporal wanted? which date libraries to allow for now), \`max-animation-duration\` (limits and components that count as modal/dropdown/toast), \`no-hardcoded-values\` and \`prefer-semantic-colors\` (ignore the design-system folder itself with \`ignore\`, relative to \`systomic.json\`; use \`ignoreElements\` like \`["svg"]\` for inline SVG illustrations), \`require-parts\` (parts of composable components), \`prefer-component\` (ignore the design-system folder that builds components from raw elements; in a monorepo point \`sources\` at the design-system package)
+   - agent hooks: whether to run \`systomic hook install\` so coding agents automatically check modified files before finishing a turn (see ${SITE}/hooks.md)
 
 3. Then set it up:
-   - install with the project's package manager: systomic and oxlint (and stylelint if chosen) as dev dependencies
-   - extend the chosen presets in .oxlintrc.json and add the settings under "settings": { "systomic": { … } }, plus rule options next to the rules
-   - if chosen, stylelint.config.mjs with extends: ["systomic/configs/stylelint.mjs"]
-   - lint scripts in package.json if there are none
+   - install \`systomic@next\` as a dev dependency with the project's package manager
+   - create \`systomic.json\` (or run \`systomic migrate\` if upgrading from v0.x) with \`"$schema": "${SITE}/schema.json"\`, \`extends\`, \`styling\`, \`resolve\`, \`overlays\`, and \`rules\` (v1 names have no \`systomic/\` prefix)
+   - add a \`lint:design\` or \`systomic\` script to \`package.json\` if helpful
+   - install agent hooks with \`npx systomic hook install\` if chosen
 
-4. Offer annotations, don't add them unasked: @systomic-allow / @systomic-disallow (what call sites may or may not pass), @systomic-icons (allowed icons), @systomic-parts (required parts), @systomic-inside (required parent) and @systomic-overlay on the main design-system components (see ${SITE}/annotations.md). Show me the list first.
+4. Offer annotations, don't add them unasked: \`@systomic-allow\` / \`@systomic-disallow\` (what call sites may or may not pass), \`@systomic-icons\` (allowed icons), \`@systomic-parts\` (required parts), \`@systomic-inside\` (required parent), \`@systomic-replaces\` (raw HTML element replacements), and \`@systomic-overlay\` on the main design-system components (see ${SITE}/annotations.md). Show me the list first.
 
-5. Run the linters and give me a short summary: findings per rule, and which ones look like real issues vs. settings that need tuning. Don't fix findings in bulk; ask first.
+5. Run \`npx systomic check\` and give me a short summary: findings per rule, and which ones look like real issues vs. settings that need tuning. Don't fix findings in bulk; ask first.
 
-6. Last, check whether the GitHub CLI is installed and signed in (gh auth status). If it is, ask me whether I'd like to star the systomic repository (github.com/iduuck/systomic) to support the project. Star it only if I say yes, with: gh api -X PUT /user/starred/iduuck/systomic. If gh is missing or not signed in, skip this step and don't mention it.`;
+6. Last, check whether the GitHub CLI is installed and signed in (\`gh auth status\`). If it is, ask me whether I'd like to star the systomic repository (github.com/iduuck/systomic) to support the project. Star it only if I say yes, with: \`gh api -X PUT /user/starred/iduuck/systomic\`. If gh is missing or not signed in, skip this step and don't mention it.`;
 
 const escape = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

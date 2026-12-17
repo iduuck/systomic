@@ -1,8 +1,8 @@
-# `systomic/tabular-nums`
+# `require-tabular-nums`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
 | Rule | `warn` | no |
 
@@ -15,11 +15,11 @@ function Cart({ total }: { total: number }) {
 }
 ```
 
-Accepted: `tabular-nums` / `normal-nums` (any variant, `cn()` included), `fontVariantNumeric` or `fontFeatureSettings: "'tnum'"` in inline styles or StyleX, and configured `tabularComponents`. Quick-fixes add the class, or the style property when the element has an inline `style` object.
+Accepted: `tabular-nums` / `normal-nums` (any variant, `cn()` included), `fontVariantNumeric` or `fontFeatureSettings: "'tnum'"` in inline styles or StyleX, and configured `tabularComponents`. `systomic check --fix` adds the class, or the style property when the element has an inline `style` object.
 
 ## How numbers are detected
 
-Oxlint JS plugins can't ask the TypeScript checker for types yet ([oxc#19596](https://github.com/oxc-project/oxc/issues/19596)), so the rule infers them from the source. It only reports what it can prove is a number:
+systomic infers numeric types directly from TypeScript annotations and expressions without invoking `tsc`, keeping runs fast. It only reports what it can prove is a number:
 
 - Type annotations, including destructured props, `FC<Props>`, interfaces with `extends`, type aliases, `Readonly`/`Partial`, and types imported from other files or packages (same resolution as `component-overrides`).
 - Initializers: `const total = a * b`, `useState(0)`, `useState<number>()`, `useMemo(() => a * b)`, defaults (`{ count = 0 }`).

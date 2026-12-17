@@ -102,8 +102,8 @@ export async function renderRuleOgImage(rule: Pick<Rule, "id" | "title">): Promi
                     {
                       type: "span",
                       props: {
-                        style: { color: "#8e8e9a" },
-                        children: "systomic(",
+                        style: { color: "#8e8e9a", marginRight: "10px" },
+                        children: "systomic",
                       },
                     },
                     {
@@ -111,13 +111,6 @@ export async function renderRuleOgImage(rule: Pick<Rule, "id" | "title">): Promi
                       props: {
                         style: { color: "#2d58cc" },
                         children: rule.id,
-                      },
-                    },
-                    {
-                      type: "span",
-                      props: {
-                        style: { color: "#8e8e9a" },
-                        children: ")",
                       },
                     },
                   ],
@@ -152,7 +145,7 @@ export async function renderRuleOgImage(rule: Pick<Rule, "id" | "title">): Promi
               fontWeight: 400,
               color: "#8e8e9a",
             },
-            children: "systomic.dev",
+            children: "next.systomic.dev",
           },
         },
       ],

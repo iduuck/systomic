@@ -18,8 +18,10 @@ export const nav: NavSection[] = [
       { title: "Introduction", href: "/" },
       { title: "Installation", href: "/installation" },
       { title: "Configuration", href: "/configuration" },
-      { title: "API reference", href: "/api" },
       { title: "CLI usage", href: "/cli" },
+      { title: "Agent hooks", href: "/hooks" },
+      { title: "API reference", href: "/api" },
+      { title: "Migrating from v0.x", href: "/migration" },
     ],
   },
   {
@@ -28,13 +30,6 @@ export const nav: NavSection[] = [
       { title: "Annotations", href: "/annotations" },
       { title: "Styling", href: "/styling" },
       { title: "All rules", href: "/rules" },
-    ],
-  },
-  {
-    title: "Next (Rust v1)",
-    items: [
-      { title: "Rewrite status", href: "/next" },
-      { title: "v1 Configuration", href: "/next-configuration" },
     ],
   },
   ...groups.map((g) => ({

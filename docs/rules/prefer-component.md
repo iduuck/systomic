@@ -1,8 +1,8 @@
-# `systomic/prefer-component`
+# `prefer-component`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
 | Rule | `error` | no |
 
@@ -37,18 +37,20 @@ export function Input(props: InputProps) {}
 export function Link(props: LinkProps) {}
 ```
 
-Annotations (including `export declare function` in `.d.ts` files) are found by scanning the package of the linted file (the folder with the nearest `package.json`) once per run: `node_modules`, `dist`, `build`, `out`, `coverage`, dot folders and nested packages are skipped, and only files that mention `@systomic-replaces` are parsed. Use `sources` when the design system lives elsewhere, such as another workspace package:
+Annotations (including `export declare function` in `.d.ts` files) are found by scanning the project root (the folder with `systomic.json`) once per run: `node_modules`, `dist`, `build`, `out`, `coverage`, dot folders, and ignored paths are skipped, and only files that mention `@systomic-replaces` are parsed. Use `sources` when the design system lives elsewhere, such as another workspace package:
 
 ```jsonc
-"systomic/prefer-component": ["error", {
-  "sources": ["src/**/*.tsx", "../../packages/ui/src/**/*.tsx"]
+// systomic.json
+"prefer-component": ["error", {
+  "sources": ["src/**/*.tsx", "packages/ui/src/**/*.tsx"]
 }]
 ```
 
 **In the config** (for components you don't own, or a design system from `node_modules`):
 
 ```jsonc
-"systomic/prefer-component": ["error", {
+// systomic.json
+"prefer-component": ["error", {
   "replace": {
     "button": "Button",
     "select": ["Select", "Combobox"],                          // either one
@@ -74,5 +76,5 @@ No autofix: a component rarely takes the same props as the element it replaces.
 | Option | Default |
 | --- | --- |
 | `replace` | `{}` |
-| `sources` | `["**/*.{tsx,jsx,ts,mts,cts,js,mjs,cjs}"]` (relative to the nearest `package.json`) |
-| `ignore` | `[]` |
+| `sources` | `["**/*.{tsx,jsx,ts,mts,cts,js,mjs,cjs}"]` (relative to `systomic.json`) |
+| `ignore` | `[]` (file globs relative to `systomic.json`) |

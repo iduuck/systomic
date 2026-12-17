@@ -25,7 +25,7 @@ const Heading = `h${level}` as "h2" | "h3";
                   <RuleTraits rule={rule} />
                 </span>
                 <span class="summary" set:html={inlineCode(rule.summary)} />
-                <span class="key"><span class="prefix">systomic/</span>{rule.id}</span>
+                <span class="key">{rule.id}</span>
               </a>
             </li>
           ))}

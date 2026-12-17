@@ -1,12 +1,12 @@
-# `systomic/no-hardcoded-values`
+# `no-hardcoded-values`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
 | Rule | `warn` | no |
 
-Lengths and colors come from the design system's scales and tokens, not from one-off values. `oxlint --fix` rewrites a length that is on the scale.
+Lengths and colors come from the design system's scales and tokens, not from one-off values. `systomic check --fix` rewrites a length that is on the scale.
 
 ```tsx
 <div className="rounded-xl p-[12px]" />   // reported, fixed to `p-3`
@@ -32,7 +32,8 @@ Autofix (classes only), when the value is on the scale:
 Names from `radii` and `fontSizes` win over Tailwind's names for the same value: with `"radii": { "control": 4 }`, `rounded-[4px]` is fixed to `rounded-control`, not `rounded-sm`. Give each value one name: when several of your names share a value, JavaScript's key order decides (number-like names such as `"1"` come first). To use only your own scales, set `"extendTailwind": false`. A `DEFAULT` radius is the bare `rounded`:
 
 ```jsonc
-"systomic/no-hardcoded-values": ["warn", { "extendTailwind": false, "radii": { "DEFAULT": 6, "1": 4, "2": 8 }, "fontSizes": { "14-regular": 14 } }]
+// systomic.json
+"no-hardcoded-values": ["warn", { "extendTailwind": false, "radii": { "DEFAULT": 6, "1": 4, "2": 8 }, "fontSizes": { "14-regular": 14 } }]
 ```
 
 Not reported:
@@ -47,7 +48,8 @@ Palette colors that aren't raw values (`bg-blue-500`, `var(--color-gray-200)`) a
 The design system itself has to define raw values somewhere. Exclude files with `ignore`, JSX subtrees (such as inline `<svg>` illustrations) with `ignoreElements`, or specific classes, declarations, attributes, and values with `allow`:
 
 ```jsonc
-"systomic/no-hardcoded-values": ["warn", {
+// systomic.json
+"no-hardcoded-values": ["warn", {
   "ignore": ["src/design-system/**"],
   "ignoreElements": ["svg", "*.svg"],
   "allow": ["h-[1px]", "fill=\"*\""]
@@ -56,7 +58,7 @@ The design system itself has to define raw values somewhere. Exclude files with 
 
 - `ignoreElements` skips matching JSX elements **and all of their descendants** (color attributes, classes, and inline styles). `*` works as a wildcard, so `"*.svg"` matches `<motion.svg>`. Sibling elements and shared class variables outside the ignored subtree are still checked.
 - `allow` matches Tailwind classes (`"h-[1px]"`), style declarations (`"color: \"#000\""`), JSX color attributes (`"fill=\"#000\""`, `"fill=\"*\""`, `"stopColor=*"`), or raw values (`"#000"`).
-- `ignore` globs are relative to the nearest `package.json`, so in a monorepo `src/design-system/**` matches in every package. To exclude a folder in one package only, set the option in an Oxlint `overrides` entry for that package (see [Configuration](https://systomic.dev/configuration#ignoring-files)).
+- `ignore` globs are relative to `systomic.json`. In a monorepo, use `overrides` to scope per-package ignores (see [Configuration](/configuration#ignoring-files-and-overrides)).
 
 | Option | Default |
 | --- | --- |
@@ -67,7 +69,6 @@ The design system itself has to define raw values somewhere. Exclude files with 
 | `lengths` / `colors` | `true` |
 | `allow` | `[]`: classes, style declarations, color attributes (`fill="*"`), or raw values; `*` wildcards |
 | `ignoreElements` | `[]`: JSX element names (and their descendants) to skip, e.g. `["svg"]`; `*` wildcards |
-| `ignore` | `[]`: file globs relative to the nearest `package.json`; see [monorepos](https://systomic.dev/configuration#ignoring-files) |
-| `attributes`, `callees`, `styleAttributes` | see [styling](../styling.md) |
+| `ignore` | `[]`: file globs relative to `systomic.json`; see [ignoring files](/configuration#ignoring-files-and-overrides) |
 
 Inspired by `no-raw-values` from [Outtrue](https://jakub.kr/outtrue) by Jakub Krehel.

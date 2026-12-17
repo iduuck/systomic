@@ -1,8 +1,8 @@
-# `systomic/prefer-temporal-over-libraries`
+# `prefer-temporal-over-libraries`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
 | Rule | `warn` | no |
 
@@ -21,4 +21,4 @@ Default libraries: `moment`, `moment-timezone`, `dayjs`, `date-fns`, `date-fns-t
 | --- | --- |
 | `libraries` | the list above (replaces it; `*` globs) |
 | `allow` | `[]`: libraries to keep for now |
-| `ignore` | `[]`: file globs relative to the nearest `package.json`; see [monorepos](https://systomic.dev/configuration#ignoring-files) |
+| `ignore` | `[]`: file globs relative to `systomic.json`; see [ignoring files](/configuration#ignoring-files-and-overrides) |

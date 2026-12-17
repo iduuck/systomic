@@ -1,12 +1,12 @@
-# `systomic/component-icons`
+# `component-icons`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
 | Rule | `error` | no |
 
-Restrict which icons may be rendered inside specific components — by icon component name, props (such as `size` or `strokeWidth`), or import specifier.
+Restrict which icons may be rendered inside specific components by icon component name, props (such as `size` or `strokeWidth`), or import specifier.
 
 ```tsx
 import { ArrowRight } from "lucide-react";
@@ -65,7 +65,8 @@ export function Divider(props: DividerProps) {}
 Use `components` for components you don't own, or to override a package annotation. When a component appears in `components`, the config replaces any `@systomic-icons` annotation on that component (pass `"*"` or `null` to disable an annotation).
 
 ```jsonc
-"systomic/component-icons": ["error", {
+// systomic.json
+"component-icons": ["error", {
   "components": {
     "Button": {
       "sources": ["@heroicons/react/16/solid", "@/icons/16/*"],
@@ -90,12 +91,12 @@ Use `components` for components you don't own, or to override a package annotati
 
 ## How icons and hosts are matched
 
-- **Icon recognition:** an element counts as an icon when it is imported from `iconSources` or its name matches `iconNamePattern` (the same defaults as [`animated-icon-swap`](animated-icon-swap.md)). Non-icon elements (`<span>`, `<Spinner />`) are ignored.
+- **Icon recognition:** an element counts as an icon when it is imported from `iconSources` or its name matches `iconNamePattern` (the same defaults as [`require-animated-icon-swap`](require-animated-icon-swap.md)). Non-icon elements (`<span>`, `<Spinner />`) are ignored.
 - **Children, JSX slots and component references:** icons inside children (`<Button><Icon /></Button>`), JSX prop slots (`<Button icon={<Icon />} />`), and component-reference props (`<Button iconStart={IconPlusOutline12} />`, `<Button icon={on ? IconA : IconB} />`) are all checked.
 - **Wrapper components and dynamic icon variables:** wrapper components with JSX children (`<IconSwap><Icon /></IconSwap>`) and dynamic icon parameters/variables (`function Button({ icon: Icon })`, `const StatusIcon = getIcon(status)`) are skipped to avoid false positives.
 - **Nested hosts:** the innermost enclosing component with a policy wins.
 - **Conditional host props (`when`):** if one or more `when` matchers match the host's props, those apply instead of unconditional fallback matchers. Dynamic host props or prop spreads on the host skip conditional checks to avoid false positives.
-- **Stroke width resolution:** when a policy requires `strokeWidth`, the rule checks in precedence order: (1) the icon usage itself (`strokeWidth={1.5}`, `className="stroke-[1.5]"` / `stroke-2` / `[stroke-width:1.5]`, `style={{ strokeWidth: 1.5 }}`, or CSS classes), (2) a host SVG selector on the call site (`className="[&_svg]:stroke-[1.5]"` or CSS module `.btn svg`), (3) the host component's own declaration (`[&_svg]:stroke-*` in `className`, `cva`/`tv` per-size variants, CSS modules, or `<IconStart strokeWidth={...} />`), and (4) global stylesheets (`settings.systomic.stylesheets`, e.g. `svg { stroke-width: 1.5; }`) or `defaultProps.strokeWidth`. Works for children (`<Button><Icon /></Button>`), JSX prop slots (`iconStart={<Icon />}`), and component references (`iconStart={Icon}`).
+- **Stroke width resolution:** when a policy requires `strokeWidth`, the rule checks in precedence order: (1) the icon usage itself (`strokeWidth={1.5}`, `className="stroke-[1.5]"` / `stroke-2` / `[stroke-width:1.5]`, `style={{ strokeWidth: 1.5 }}`, or CSS classes), (2) a host SVG selector on the call site (`className="[&_svg]:stroke-[1.5]"` or CSS module `.btn svg`), (3) the host component's own declaration (`[&_svg]:stroke-*` in `className`, `cva`/`tv` per-size variants, CSS modules, or `<IconStart strokeWidth={...} />`), and (4) global stylesheets (`styling.stylesheets`, e.g. `svg { stroke-width: 1.5; }`) or `defaultProps.strokeWidth`. Works for children (`<Button><Icon /></Button>`), JSX prop slots (`iconStart={<Icon />}`), and component references (`iconStart={Icon}`).
 - **Dynamic icon props and spreads:** dynamic icon prop expressions (`size={iconSize}`) and prop spreads (`<Icon {...props} />`) are not reported. Missing required props (including `undefined` / `null`) without a spread are reported.
 - **Import aliases:** icon names are matched against the canonical imported name (`import { TrashIcon as InfoIcon }` does not match `InfoIcon`).
 

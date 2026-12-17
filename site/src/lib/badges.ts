@@ -1,19 +1,13 @@
-export type BadgeKind = "rule" | "suggestion" | "error" | "warn" | "stylelint" | "autofix" | "quick-fix" | "suggested-fix";
+export type BadgeKind = "rule" | "suggestion" | "error" | "warn" | "css" | "autofix";
 
 export const badgeLabels: Record<BadgeKind, string> = {
   rule: "Rule",
   suggestion: "Suggestion",
   error: "Error",
   warn: "Warning",
-  stylelint: "Stylelint",
+  css: "CSS / SCSS",
   autofix: "Autofix",
-  "quick-fix": "Quick-fix",
-  "suggested-fix": "Suggested fix",
 };
-
-// 16×16 strokes, drawn at 11 to 12px.
-const WRENCH =
-  '<path d="M9.9 2.4a3.5 3.5 0 0 0-3.55 4.73L2.6 10.9a1.4 1.4 0 0 0 2 2l3.77-3.77A3.5 3.5 0 0 0 13.1 5.6l-2.05 2.05-2.2-.5-.5-2.2 2.05-2.05a3.5 3.5 0 0 0-.5-.5Z"/>';
 
 export const badgeIcons: Record<BadgeKind, string> = {
   // Ruler
@@ -26,11 +20,7 @@ export const badgeIcons: Record<BadgeKind, string> = {
   // Triangle with a mark
   warn: '<path d="M7.13 2.5a1 1 0 0 1 1.74 0l5.2 9.25A1 1 0 0 1 13.2 13.25H2.8a1 1 0 0 1-.87-1.5Z"/><path d="M8 6.25v3M8 11.1v.01"/>',
   // Braces
-  stylelint:
-    '<path d="M5.5 2.5c-1.25 0-1.75.6-1.75 1.75v1.5c0 1-.5 1.75-1.5 2.25 1 .5 1.5 1.25 1.5 2.25v1.5c0 1.15.5 1.75 1.75 1.75M10.5 2.5c1.25 0 1.75.6 1.75 1.75v1.5c0 1 .5 1.75 1.5 2.25-1 .5-1.5 1.25-1.5 2.25v1.5c0 1.15-.5 1.75-1.75 1.75"/>',
+  css: '<path d="M5.5 2.5c-1.25 0-1.75.6-1.75 1.75v1.5c0 1-.5 1.75-1.5 2.25 1 .5 1.5 1.25 1.5 2.25v1.5c0 1.15.5 1.75 1.75 1.75M10.5 2.5c1.25 0 1.75.6 1.75 1.75v1.5c0 1 .5 1.75 1.5 2.25-1 .5-1.5 1.25-1.5 2.25v1.5c0 1.15-.5 1.75-1.75 1.75"/>',
   // Sparkle
   autofix: '<path d="M8 2.25c.4 2.9 1.85 4.35 4.75 4.75-2.9.4-4.35 1.85-4.75 4.75C7.6 8.85 6.15 7.4 3.25 7 6.15 6.6 7.6 5.15 8 2.25Z"/><path d="M12.75 11.5v2.5M11.5 12.75H14"/>',
-  // Wrench
-  "quick-fix": WRENCH,
-  "suggested-fix": WRENCH,
 };

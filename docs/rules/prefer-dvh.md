@@ -1,8 +1,8 @@
-# `systomic/prefer-dvh`
+# `prefer-dvh`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
 | Suggestion | `warn` | yes |
 
@@ -18,10 +18,10 @@ Reported:
 - **Tailwind:** `h-screen`, `min-h-screen`, `max-h-screen` (with any variant).
 - **Inline styles / StyleX:** `100vh` in `height`, `minHeight`, `maxHeight`, `blockSize`, `minBlockSize`, `maxBlockSize`, also inside `calc()` and StyleX conditional values.
 
-It's a suggestion: `dvh` changes size while the toolbars show and hide, which isn't always wanted (full-screen backgrounds, for example). So there is no autofix, only an editor quick-fix.
+It is a suggestion: `dvh` changes size while mobile toolbars show and hide, which isn't always wanted (full-screen backgrounds, for example), so there is no autofix.
 
-## Stylelint
+## CSS and SCSS
 
-For `.css` / `.scss` files (see [Stylelint](../styling.md#stylelint)): `100vh` in heights and `@apply h-screen`. Severity `warning`, no autofix.
+In `.css`, `.scss`, and embedded `<style>` blocks (see [Styling](../styling.md#stylesheets-and-css--scss-rules)): `100vh` in heights and `@apply h-screen`.
 
-See [Styling](../styling.md) for how classes, inline styles, StyleX and stylesheets are read.
+See [Styling](../styling.md) for how classes, inline styles, StyleX, and stylesheets are read.

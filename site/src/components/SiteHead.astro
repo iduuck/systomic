@@ -17,11 +17,11 @@ const {
   title,
   description,
   ogImage: ogImagePath = "/og.png?v=3",
-  ogImageAlt = "systomic — Turn your design system into lint rules. A blue ripple orb is selected in a 480 × 480 frame.",
+  ogImageAlt = "systomic. Turn your design system into lint rules. A blue ripple orb is selected in a 480 x 480 frame.",
 } = Astro.props;
 const current = canonicalPath(Astro.url.pathname);
 const markdownUrl = markdownHref(current);
-const pageTitle = current === "/" ? "systomic · Design system lint rules for Oxlint and Stylelint" : `${title} · systomic`;
+const pageTitle = current === "/" ? "systomic · Design system linter in Rust" : `${title} · systomic`;
 // Social previews need absolute URLs; the site URL comes from astro.config (site).
 const pageUrl = new URL(current, Astro.site).href;
 const ogImage = new URL(ogImagePath, Astro.site).href;
@@ -50,7 +50,7 @@ const ogImage = new URL(ogImagePath, Astro.site).href;
 <link rel="describedby" href="/llms.txt" type="text/plain" />
 {current === "/404" && <meta name="robots" content="noindex" />}
 {current === "/" && <>
-  <meta name="keywords" content={`${PRODUCT_TERM}, Oxlint plugin, Stylelint plugin`} />
+  <meta name="keywords" content={`${PRODUCT_TERM}, Rust linter, design system CLI`} />
   <script type="application/ld+json" set:html={JSON.stringify(structuredData).replace(/</g, "\\u003c")} />
 </>}
 <link rel="icon" href="/favicon.svg?v=3" type="image/svg+xml" />

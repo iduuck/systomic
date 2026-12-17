@@ -1,8 +1,8 @@
-# `systomic/prefer-temporal`
+# `prefer-temporal`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
 | Rule | `warn` | no |
 
@@ -32,10 +32,11 @@ Not reported:
 
 Chrome / Edge 144+, Firefox 139+ and Node 26+ ship Temporal. Stable Safari, and with it every browser on iOS, doesn't yet, so browser code needs a polyfill (`temporal-polyfill` is small; `@js-temporal/polyfill` is the reference implementation, about 100KB gzipped).
 
-With `source`, the global `Temporal` is reported and the autofix adds the import:
+With `source`, the global `Temporal` is reported and `systomic check --fix` adds the import:
 
 ```jsonc
-"systomic/prefer-temporal": ["warn", { "source": "temporal-polyfill" }]
+// systomic.json
+"prefer-temporal": ["warn", { "source": "temporal-polyfill" }]
 ```
 
 ## Comparing Temporal values
@@ -46,6 +47,6 @@ With `source`, the global `Temporal` is reported and the autofix adds the import
 | --- | --- |
 | `source` | unset: the global `Temporal` is fine |
 | `allowDateNow` | `true` |
-| `ignore` | `[]`: file globs relative to the nearest `package.json`; see [monorepos](https://systomic.dev/configuration#ignoring-files) |
+| `ignore` | `[]`: file globs relative to `systomic.json`; see [ignoring files](/configuration#ignoring-files-and-overrides) |
 
 See also [`prefer-temporal-over-libraries`](prefer-temporal-over-libraries.md).

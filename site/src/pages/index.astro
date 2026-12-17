@@ -17,39 +17,39 @@ const sources = [
 
 const steps = [
   {
-    title: "Extend a preset",
-    body: '<a href="/installation">Install</a> the plugin and extend <code>recommended</code>, <code>suggestions</code> or both.',
+    title: "Create systomic.json",
+    body: '<a href="/installation">Install</a> the CLI, run <code>systomic init</code>, and extend <code>recommended</code>, <code>suggestions</code>, or a shared design-system package.',
   },
   {
     title: "Annotate components",
     body: 'Comments like <code>@systomic-allow</code> and <code>@systomic-parts</code> describe each component\'s <a href="/annotations">contract</a>.',
   },
   {
-    title: "Lint every call site",
-    body: 'Classes are followed through variables, <code>cva</code>, imports and stylesheets. See <a href="/styling">Styling</a>.',
+    title: "Check every file in one pass",
+    body: 'Run <code>systomic check</code> across JS, TS, JSX, CSS, SCSS, Astro, Vue, and Svelte. See <a href="/styling">Styling</a>.',
   },
 ];
 
 const faq = [
   {
     q: "What is systomic?",
-    a: "<p>An Oxlint plugin with a Stylelint companion. It checks UI code against the design system: components used the way they're built, motion within its limits, styles from the scale, focus rings only for keyboards.</p>",
+    a: "<p>A standalone Rust CLI powered by Oxc and Raffia. It checks JS, TS, JSX, CSS, SCSS, Astro, Vue, and Svelte code against your design system in one pass: component contracts, motion budgets, scale tokens, and keyboard focus rings.</p>",
   },
   {
-    q: "What's the difference between rules and suggestions?",
-    a: "<p>Rules (<code>recommended.json</code>) are violations of the design-system contract and report as <code>error</code> or <code>warn</code>. Suggestions (<code>suggestions.json</code>) are good practice outside the contract. They always warn and never fail CI.</p>",
+    q: "What's the difference between recommended and suggestions?",
+    a: '<p><code>recommended</code> covers violations of the design-system contract and reports as <code>error</code> or <code>warn</code>. <code>suggestions</code> covers good practice outside the contract. Every rule in <code>suggestions</code> warns and never fails CI.</p>',
   },
   {
     q: "Which styling approaches does it check?",
-    a: '<p>Tailwind classes, inline styles, StyleX and stylesheets: CSS modules, imported CSS and <code>@apply</code>. Class strings are followed through variables, <code>cva</code> / <code>tv</code> and imports. Rules with a Stylelint counterpart also cover <code>.css</code> and <code>.scss</code> files. See <a href="/styling">Styling</a>.</p>',
+    a: '<p>Tailwind classes, inline styles, StyleX, CSS modules, global stylesheets, <code>.css</code> / <code>.scss</code> files, and embedded <code>&lt;style&gt;</code> blocks in Astro, Vue, and Svelte. Class strings are followed through variables, <code>cva</code> / <code>tv</code>, and imports. See <a href="/styling">Styling</a>.</p>',
   },
   {
     q: "How does systomic know what a component allows?",
-    a: '<p>From annotations on the component itself. <code>@systomic-allow</code> lists the props, classes and styles a call site may pass, <code>@systomic-icons</code> restricts which icons it accepts, <code>@systomic-parts</code> the parts it must render, <code>@systomic-inside</code> its required parent, and <code>@systomic-overlay</code> marks overlays. See <a href="/annotations">Annotations</a>.</p>',
+    a: '<p>From annotations on the component itself. <code>@systomic-allow</code> lists the props, classes, and styles a call site may pass, <code>@systomic-icons</code> restricts which icons it accepts, <code>@systomic-parts</code> the parts it must render, <code>@systomic-inside</code> its required parent, <code>@systomic-replaces</code> raw HTML replacements, and <code>@systomic-overlay</code> marks overlays. See <a href="/annotations">Annotations</a>.</p>',
   },
   {
     q: "Will it break CI on day one?",
-    a: '<p>Only if you let it. Every rule can be set to <code>warn</code> during rollout, and suggestions never fail. The <a href="/installation">setup prompt</a> asks your agent to check the project and confirm settings with you before it writes anything.</p>',
+    a: '<p>Only if you let it. Every rule can be set to <code>warn</code> during rollout, and <code>suggestions</code> never fail. You can also wire <a href="/hooks">agent hooks</a> so coding agents fix violations before finishing a turn.</p>',
   },
   {
     q: "Where did the rules come from?",
@@ -75,20 +75,20 @@ const faq = [
   <section class="grid intro">
     <div class="prose">
       <p>
-        systomic provides design system lint rules through an Oxlint plugin: components used the way
-        they're built, animations within their duration limits, styles from the scale, focus rings only for keyboards.
+        systomic is a standalone Rust linter for design systems: components used the way they're built,
+        animations within their duration budgets, styles from the scale, focus rings only for keyboards.
       </p>
       <p>
         Design systems rarely break in one place. They drift one call site at a time: a hardcoded padding here, a
         dialog without a title there, a dropdown that scales in from its center.
       </p>
       <p>
-        systomic catches them where they're written. Components declare their contract with a comment, and every call
-        site is checked against it, across Tailwind, inline styles, StyleX and stylesheets.
+        systomic catches them where they're written. Components declare their contract with a comment, and one
+        pass checks every call site across Tailwind, inline styles, StyleX, CSS, SCSS, Astro, Vue, and Svelte.
       </p>
       <div>
         <div class="install">
-          <CopyLine code="pnpm add -D systomic oxlint" prefix="$" label="Copy install command" track="install_script_copied" />
+          <CopyLine code="pnpm add -D systomic@next" prefix="$" label="Copy install command" track="install_script_copied" />
           <Fragment set:html={agentPromptHTML()} />
         </div>
         <Fragment set:html={agentLinksHTML()} />

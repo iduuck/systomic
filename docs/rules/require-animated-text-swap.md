@@ -1,8 +1,8 @@
-# `systomic/animated-text-swap`
+# `require-animated-text-swap`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
 | Suggestion | `warn` | no |
 

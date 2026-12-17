@@ -1,5 +1,5 @@
 ---
-// Icon-only pill for a rule card: severity, preset, Stylelint and fix, each as a glyph.
+// Icon-only pill for a rule card: severity, preset, CSS / SCSS support, and fix, each as a glyph.
 // Hovering the pill opens a popover that names every icon.
 import { badgeIcons, badgeLabels, type BadgeKind } from "../lib/badges";
 import type { Rule } from "../lib/rules";
@@ -13,8 +13,8 @@ const { rule } = Astro.props;
 const kinds: BadgeKind[] = [
   rule.severity,
   ...(rule.preset === "suggestion" ? (["suggestion"] as const) : []),
-  ...(rule.stylelint ? (["stylelint"] as const) : []),
-  ...(rule.fix ? [rule.fix === "suggestion" ? ("suggested-fix" as const) : rule.fix] : []),
+  ...(rule.css ? (["css"] as const) : []),
+  ...(rule.fix ? [rule.fix] : []),
 ];
 ---
 

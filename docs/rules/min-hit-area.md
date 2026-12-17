@@ -1,10 +1,10 @@
-# `systomic/hit-slop`
+# `min-hit-area`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
-| Rule | `warn` | yes (`warning`) |
+| Rule | `warn` | yes |
 
 A 12px knob looks precise, but a 12px hit target is hard to hit. Small buttons, links and controls keep their visible size and get a larger hit area from an absolutely positioned pseudo-element with a negative inset. By default the hit area must be at least 24×24px (WCAG 2.5.8, Target Size).
 
@@ -50,19 +50,20 @@ A design system often wraps the pseudo-element in one utility:
 <button className="size-4 touch-hitbox" />                                 // 16px visible, 32px to hit
 ```
 
-When the stylesheet that defines it is imported by the file or listed in `settings.systomic.stylesheets` (see [styling](../styling.md#stylesheets)), the rule reads the utility: its `::after` / `::before` declarations and `@apply`'d utilities count like `after:` classes, and its `position` positions the element. Plain classes (`.tap-target::after { … }`) work the same way. Declarations and `@apply` count in source order, and a selector list (`.hit::after, .hit::before`) counts for each pseudo-element. Rules inside `@media` and other states don't count. In classes, StyleX and stylesheets alike, a pseudo-element with `pointer-events: none` (`after:pointer-events-none`) is decoration and doesn't count as a hit area.
+When the stylesheet that defines it is imported by the file or listed in `styling.stylesheets` (see [Styling](../styling.md#shared-styling-config)), the rule reads the utility: its `::after` / `::before` declarations and `@apply` utilities count like `after:` classes, and its `position` positions the element. Plain classes (`.tap-target::after { ... }`) work the same way. Declarations and `@apply` count in source order, and a selector list (`.hit::after, .hit::before`) counts for each pseudo-element. Rules inside `@media` and other states don't count. In classes, StyleX, and stylesheets alike, a pseudo-element with `pointer-events: none` (`after:pointer-events-none`) is decoration and doesn't count as a hit area.
 
 When the stylesheet isn't available to the linter, name the classes and how many px they add on each side:
 
 ```jsonc
-"systomic/hit-slop": ["warn", { "hitAreaClasses": { "touch-hitbox": 8 } }]
+// systomic.json
+"min-hit-area": ["warn", { "hitAreaClasses": { "touch-hitbox": 8 } }]
 ```
 
-Such a class takes a free pseudo-element and positions the element. With a variant (`md:touch-hitbox`) it doesn't count. In Stylelint, `hitAreaClasses` also counts for `@apply touch-hitbox`.
+Such a class takes a free pseudo-element and positions the element. With a variant (`md:touch-hitbox`) it doesn't count. In CSS and SCSS, `hitAreaClasses` also counts for `@apply touch-hitbox`.
 
-## CSS (Stylelint)
+## CSS and SCSS
 
-Rules whose selector names a control (`button`, `a`, `[role=slider]`, `.icon-button`, `.color-knob`, `.close`, …) with `width` / `height` under the minimum need a `::after` / `::before` rule in the same stylesheet, including nesting (`&::after`) and `@apply`.
+Rules whose selector names a control (`button`, `a`, `[role=slider]`, `.icon-button`, `.color-knob`, `.close`) with `width` / `height` under the minimum need a `::after` / `::before` rule in the same stylesheet, including nesting (`&::after`) and `@apply`.
 
 ```css
 .color-knob { position: absolute; width: 12px; height: 12px; }
@@ -73,7 +74,6 @@ Rules whose selector names a control (`button`, `a`, `[role=slider]`, `.icon-but
 | --- | --- |
 | `minSize` | `24`: smallest hit area in px, both ways |
 | `spacing` | `4`: px per spacing step |
-| `components` | `[]`: extra component names that are controls (Oxlint) |
+| `components` | `[]`: extra component names that are controls (JS/TS/JSX) |
 | `hitAreaClasses` | `{}`: custom utilities that grow the hit area, each class mapped to the px added on each side (`{ "touch-hitbox": 8 }`) |
-| `ignore` | `[]`: file globs relative to the nearest `package.json` (Oxlint only); see [monorepos](https://systomic.dev/configuration#ignoring-files) |
-| `attributes`, `callees`, `styleAttributes` | see [styling](../styling.md) |
+| `ignore` | `[]`: file globs relative to `systomic.json`; see [ignoring files](/configuration#ignoring-files-and-overrides) |

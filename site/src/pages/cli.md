@@ -1,35 +1,100 @@
 ---
 layout: ../layouts/GuideLayout.astro
-title: systomic CLI usage
-lede: Run systomic design system checks through the Oxlint and Stylelint CLIs in your project.
+title: CLI reference
+lede: Commands, flags, output formats, and exit codes for the standalone `systomic` binary.
 ---
 
-systomic is a plugin for existing linters. It does not ship a separate `systomic` executable. Install and configure it using the [installation guide](/installation), then invoke your project's Oxlint or Stylelint command.
+Install `systomic@next` as a dev dependency (or globally) and invoke it directly as `systomic` or via `pnpm exec systomic` / `npx systomic`.
 
-## Install and configure
+## `systomic check [paths...]`
 
-```sh
-pnpm add -D systomic oxlint
-```
-
-Extend `./node_modules/systomic/configs/recommended.json` in `.oxlintrc.json`. Add the suggestions preset if you want the optional warning-only checks. See the [API reference](/api) for all preset entry points and [Configuration](/configuration) for project settings.
-
-## Check project code
+Lint files and directories against your `systomic.json` configuration. `check` is the default subcommand, so `systomic src/` and `systomic check src/` behave identically.
 
 ```sh
-pnpm oxlint
+systomic check
+systomic check src/components src/styles/app.css
+systomic check --fix
+systomic check --reporter plain
+systomic check --reporter json
+systomic check --reporter github
+systomic check --config ./configs/systomic.json
 ```
 
-For CSS and SCSS, install Stylelint, extend `systomic/configs/stylelint.mjs` in `stylelint.config.mjs`, then run:
+### Flags
+
+| Flag | Default | Description |
+| --- | --- | --- |
+| `--fix` | `false` | Apply safe autofixes in place and report any remaining diagnostics. |
+| `-c, --config <path>` | auto-discovered | Explicit path to a `systomic.json` or `systomic.jsonc` file. |
+| `-r, --reporter <name>` | `pretty` (or `reporter` in `systomic.json`) | Output reporter: `pretty`, `plain`, `json`, or `github` (GitHub Actions annotations). Alias: `-f, --format`. |
+
+### Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Clean run, or warnings only. |
+| `1` | One or more `error` diagnostics were reported. |
+| `2` | Configuration or CLI error (invalid `systomic.json`, missing config path, invalid flags). |
+
+## `systomic init`
+
+Create a starter `systomic.json` in the current directory.
 
 ```sh
-pnpm stylelint "src/**/*.{css,scss}"
+systomic init
+systomic init --force
 ```
 
-## Apply supported fixes
+Pass `--force` to overwrite an existing `systomic.json`.
+
+## `systomic migrate`
+
+Convert an existing v0.x Oxlint / Stylelint systomic setup into `systomic.json`, map renamed rules automatically, and optionally clean up old configs and inline disable comments.
 
 ```sh
-pnpm oxlint --fix
+systomic migrate --dry-run
+systomic migrate
+systomic migrate --clean-oxlint --comments
 ```
 
-Review the resulting diff and rerun the checks. Some rules provide automatic fixes; others require a component or interaction change. Check each [rule page](/rules) before assuming a finding can be fixed automatically. Agents should preserve project configuration and use the project's package manager and existing scripts when available.
+| Flag | Description |
+| --- | --- |
+| `--from <path>` | Path to `.oxlintrc.json` or `.oxlintrc.jsonc` (auto-detected if omitted). |
+| `--stylelint <path>` | Path to a Stylelint config (auto-detected if omitted). |
+| `-o, --output <path>` | Output config path (default `systomic.json`). |
+| `--dry-run` | Print the generated config and planned edits without writing files. |
+| `--force` | Overwrite an existing `systomic.json`. |
+| `--clean-oxlint` | Remove systomic plugin entries, rules, and settings from `.oxlintrc.json`. |
+| `--comments` | Rewrite inline `oxlint-disable` / `stylelint-disable` comments for `systomic/*` rules to `systomic-disable*`. |
+
+See [Migrating from v0.x](/migration) for the full upgrade guide and rename table.
+
+## `systomic hook`
+
+Install, uninstall, or run agent lifecycle hooks so coding agents check modified files automatically before finishing a turn.
+
+```sh
+systomic hook install
+systomic hook install claude cursor
+systomic hook install --global
+systomic hook uninstall
+```
+
+See [Agent hooks](/hooks) for supported agents, flags, and how turn-scoped checking works.
+
+## `systomic rules`
+
+List all rules, their preset, default severity, CSS support, autofix availability, and legacy v0.x names.
+
+```sh
+systomic rules
+systomic rules --json
+```
+
+## `systomic schema`
+
+Print the JSON Schema for `systomic.json` / `systomic.jsonc` to stdout.
+
+```sh
+systomic schema > systomic.schema.json
+```

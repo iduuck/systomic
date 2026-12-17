@@ -14,12 +14,13 @@ const root = path.resolve(process.cwd(), "..");
 const pagesDir = path.join(process.cwd(), "src/pages");
 
 export const INTRO =
-  "systomic is an Oxlint plugin that turns your design system into fixed rules: components used the way they're built, animations within their duration limits, styles from the scale, focus rings only for keyboards.";
+  "systomic is a standalone Rust linter that turns your design system into fixed rules: components used the way they're built, animations within their duration budgets, styles from the scale, focus rings only for keyboards.";
 
 /** Site route to its Markdown URL. "/" to "/index.md", "/rules/x#a" to "/rules/x.md#a". */
 export function markdownHref(href: string) {
   if (/^[a-z]+:/i.test(href) || href.startsWith("#")) return href;
   const [pathname, hash = ""] = href.split(/(?=#)/);
+  if (/\.[a-z0-9]+$/i.test(pathname)) return `${pathname}${hash}`;
   const base = pathname === "/" || pathname === "" ? "/index" : pathname.replace(/\/$/, "");
   return `${base}.md${hash}`;
 }
@@ -88,10 +89,10 @@ function exampleSection(title: string, examples: Example[], empty: string) {
 function rulePage(rule: Rule) {
   const { invalid, valid } = examplesFor(rule.id);
   const meta = [
-    `- Rule: \`systomic/${rule.id}\``,
+    `- Rule: \`${rule.id}\``,
     `- Preset: ${rule.preset === "suggestion" ? "`suggestions` (good practice, only warns)" : "`recommended`"}`,
     `- Default severity: \`${rule.severity}\``,
-    `- Stylelint: ${rule.stylelint ? "yes, the same check runs on .css/.scss files" : "no"}`,
+    `- CSS / SCSS: ${rule.css ? "yes, the same check runs on .css, .scss, and embedded <style> blocks" : "no"}`,
     `- Fix: ${rule.fix ? fixLabel[rule.fix] : "manual"}`,
     rule.related.length
       ? `- Pairs with: ${rule.related.map((id) => `[${ruleById.get(id)?.title ?? id}](/rules/${id}.md)`).join(", ")}`
@@ -99,13 +100,13 @@ function rulePage(rule: Rule) {
   ]
     .filter(Boolean)
     .join("\n");
-  const config = fence(`"systomic/${rule.id}": "${rule.severity}"`, "jsonc");
+  const config = fence(`"${rule.id}": "${rule.severity}"`, "jsonc");
   return page(
     rule.title,
     rule.lede.replace(/\n/g, " "),
     [
       meta,
-      `Enable it on its own in \`.oxlintrc.json\` under \`rules\`:\n\n${config}`,
+      `Enable it on its own in \`systomic.json\` under \`rules\`:\n\n${config}`,
       exampleSection("What doesn't work", invalid, "No findings."),
       exampleSection("What works", valid, "No findings."),
       `## Details\n\n${repoDoc(`docs/rules/${rule.id}.md`)}`,
@@ -145,12 +146,12 @@ function homePage() {
     "systomic: lint rules for the design system",
     INTRO,
     [
-      `Install:\n\n${fence("pnpm add -D systomic oxlint", "sh")}`,
+      `Install:\n\n${fence("pnpm add -D systomic@next", "sh")}`,
       `## How it works
 
-1. **Extend a preset.** [Install](/installation.md) the plugin and extend \`recommended\`, \`suggestions\` or both.
+1. **Create systomic.json.** [Install](/installation.md) the CLI, run \`systomic init\`, and extend \`recommended\`, \`suggestions\`, or a shared design-system package.
 2. **Annotate components.** Comments like \`@systomic-allow\` and \`@systomic-parts\` describe each component's [contract](/annotations.md).
-3. **Lint every call site.** Classes are followed through variables, \`cva\`, imports and stylesheets. See [Styling](/styling.md).`,
+3. **Check every file in one pass.** Run \`systomic check\` across JS, TS, JSX, CSS, SCSS, Astro, Vue, and Svelte. See [Styling](/styling.md).`,
       `## Pages\n\n${pages}`,
       `## Rules\n\n${rulesList("###")}`,
     ].join("\n\n"),
@@ -164,15 +165,15 @@ export function markdownPages(): { slug: string; body: () => string }[] {
     { slug: "installation", body: () => guidePage("installation.md") },
     { slug: "configuration", body: () => guidePage("configuration.md") },
     { slug: "annotations", body: () => guidePage("annotations.md") },
-    { slug: "next", body: () => guidePage("next.md") },
-    { slug: "next-configuration", body: () => guidePage("next-configuration.md") },
+    { slug: "hooks", body: () => guidePage("hooks.md") },
+    { slug: "migration", body: () => guidePage("migration.md") },
     ...["api", "cli", "about", "contact", "privacy"].map((slug) => ({ slug, body: () => guidePage(`${slug}.md`) })),
     {
       slug: "styling",
       body: () =>
         page(
           "Styling",
-          "Every rule that looks at styles reads all the ways to write them: Tailwind classes, inline styles, StyleX and stylesheets.",
+          "Every rule that looks at styles reads all the ways to write them: Tailwind classes, inline styles, StyleX, CSS modules, and stylesheets.",
           repoDoc("docs/styling.md"),
         ),
     },
@@ -181,7 +182,7 @@ export function markdownPages(): { slug: string; body: () => string }[] {
       body: () =>
         page(
           "All rules",
-          "Rules in `recommended.json` are violations of the design-system contract. Suggestions are good practice and only ever warn.",
+          "Rules in `recommended` enforce the design-system contract. Rules in `suggestions` are good practice and only ever warn.",
           rulesList(),
         ),
     },
@@ -196,5 +197,5 @@ export function llmsTxt() {
     .map((item) => `- [${item.title}](${markdownHref(item.href)})`)
     .join("\n");
   const rules = orderedRules.map((r) => `- [${r.title}](/rules/${r.id}.md): ${r.summary.replace(/`/g, "")}`).join("\n");
-  return `# systomic\n\n> ${INTRO}\n\nEvery page is also available as Markdown: append \`.md\` to its URL (\`/index.md\` for the home page).\n\n### When to use systomic\n\nUse systomic when a coding task needs to enforce design system contracts: allowed component props and classes, required component parts, overlay composition, motion duration, keyboard focus, touch targets, or spacing and color tokens. It checks UI code locally using Oxlint and, optionally, CSS/SCSS using Stylelint. It is not a hosted API or MCP server.\n\n### How an agent should call it\n\nRead the installation and configuration guides, inspect the project’s existing linter setup, and use its package manager. Install systomic and Oxlint as development dependencies, extend the recommended preset, then run \`pnpm oxlint\` (or the project’s existing lint script). For CSS/SCSS, add Stylelint and extend \`systomic/configs/stylelint.mjs\`. Read each relevant rule before changing code; apply supported fixes, review the diff, and rerun lint. Use warnings during rollout when required by the project.\n\n## Docs\n\n${guides}\n\n## Rules\n\n${rules}\n\n## Project\n\n- [About](/about.md): Project scope and source.\n- [Contact](/contact.md): Official support channels.\n- [Privacy](/privacy.md): Site storage and external services.\n- [GitHub](https://github.com/iduuck/systomic): Source, issues, and releases.\n`;
+  return `# systomic\n\n> ${INTRO}\n\nEvery page is also available as Markdown: append \`.md\` to its URL (\`/index.md\` for the home page).\n\n### When to use systomic\n\nUse systomic when a coding task needs to enforce design-system contracts: allowed component props and classes, required component parts, overlay composition, motion duration budgets, keyboard focus, touch targets, or spacing and color tokens. It runs locally as a standalone Rust CLI across JS, TS, JSX, CSS, SCSS, Astro, Vue, and Svelte in one pass. It is not a hosted API or MCP server.\n\n### How an agent should call it\n\nRead the installation and configuration guides, inspect the project's package manager and styling setup, and install \`systomic@next\` as a dev dependency. Initialize \`systomic.json\` with \`systomic init\` (or convert an older v0.x setup with \`systomic migrate\`), extend \`recommended\`, and run \`systomic check\`. Use \`systomic check --fix\` for safe autofixes, review the diff, and rerun \`systomic check\`. Optionally wire \`systomic hook install\` so coding agents check modified UI files automatically before finishing a turn.\n\n## Docs\n\n${guides}\n\n## Rules\n\n${rules}\n\n## Project\n\n- [About](/about.md): Project scope and source.\n- [Contact](/contact.md): Official support channels.\n- [Privacy](/privacy.md): Site storage and external services.\n- [GitHub](https://github.com/iduuck/systomic): Source, issues, and releases.\n`;
 }

@@ -1,8 +1,8 @@
-# `systomic/no-conditional-overlay`
+# `no-conditional-overlay`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
 | Rule | `error` | no |
 
@@ -43,20 +43,19 @@ export function Confirm(props: ConfirmProps) {}
 
 When the source can't be seen (no declaration, or a component from another package), the name decides: library overlay names (`Dialog`, `Sheet`, `Popover.Popup`, …) and app components ending in `Dialog`, `Modal`, `Sheet`, `Drawer` or `Popover` (`ConfirmDialog`).
 
-`overlays` adds names that always count as overlays, wherever they come from (`["Lightbox"]`, or a local `HoverCard` that really is one). To share them with [`no-conditional-exit-content`](no-conditional-exit-content.md), set them once in `settings.systomic.overlays`; `settings.systomic.ignoreOverlays` lists names that never count, wherever they come from.
+`overlays` adds names that always count as overlays, wherever they come from (`["Lightbox"]`, or a local `HoverCard` that really is one). To share them with [`no-conditional-exit-content`](no-conditional-exit-content.md), set them once in top-level `overlays.include`; `overlays.exclude` lists names that never count, wherever they come from.
 
-Content inside an overlay that disappears before the overlay has animated out (`{selected && …}` with `open={!!selected}`) is reported by [`no-conditional-exit-content`](no-conditional-exit-content.md).
+Content inside an overlay that disappears before the overlay has animated out (`{selected && ...}` with `open={!!selected}`) is reported by [`no-conditional-exit-content`](no-conditional-exit-content.md).
 
 `overlayPattern` is the escape hatch that replaces the built-in names: names it matches count as overlays wherever they come from, and library imports and components whose source can't be seen count only when they match it. Use it to leave library overlays out, or for an overlay library the rule doesn't know:
 
-```json
-{ "systomic/no-conditional-overlay": ["error", { "overlayPattern": "^(Dialog|AlertDialog|Sheet|Drawer)(\\.?(Root|Portal|Content|Popup))?$|[a-z0-9](Dialog|Sheet)$" }] }
+```jsonc
+// systomic.json
+"no-conditional-overlay": ["error", { "overlayPattern": "^(Dialog|AlertDialog|Sheet|Drawer)(\\.?(Root|Portal|Content|Popup))?$|[a-z0-9](Dialog|Sheet)$" }]
 ```
-
-For `{open && <ConfirmDialog />}` with a plain identifier, a quick-fix renders it always with `open={open}`. It's offered for overlay names only, not for app components that are overlays because of what they render, which may not take `open`.
 
 | Option | Default |
 | --- | --- |
-| `overlayPattern` | names that count as overlays, replacing the built-in library names and the name fallback (default: library overlay names and `…Dialog`/`…Modal`/`…Sheet`/`…Drawer`/`…Popover`) |
-| `overlays` | `[]` (added to `settings.systomic.overlays`) |
+| `overlayPattern` | names that count as overlays, replacing the built-in library names and the name fallback (default: library overlay names and `...Dialog`/`...Modal`/`...Sheet`/`...Drawer`/`...Popover`) |
+| `overlays` | `[]` (added to top-level `overlays.include`) |
 | `openStatePattern` | `(^is\|^show\|open\|visible\|shown\|^selected\|^active\|^editing)` |

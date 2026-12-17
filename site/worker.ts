@@ -44,7 +44,7 @@ function documentResponse(response: Response, request: Request, markdownUrl?: st
 
 function notFound(request: Request, markdown: boolean, asset?: Response) {
   const body = markdown
-    ? "# Page not found\n\nThe requested page does not exist on systomic.dev. Start with the [API docs](/api), [agent guide](/llms.txt), or [sitemap](/sitemap.xml).\n"
+    ? "# Page not found\n\nThe requested page does not exist on next.systomic.dev. Start with the [API docs](/api), [agent guide](/llms.txt), or [sitemap](/sitemap.xml).\n"
     : '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="robots" content="noindex"><title>Page not found · systomic</title><h1>Page not found</h1><p>The requested page does not exist. Visit the <a href="/">homepage</a>, <a href="/api">API docs</a>, or <a href="/llms.txt">agent guide</a>.</p></html>';
   return documentResponse(new Response(!markdown && asset?.body ? asset.body : body, {
     status: 404,

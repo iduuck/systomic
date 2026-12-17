@@ -1,16 +1,17 @@
-# `systomic/interactive-cursor`
+# `interactive-cursor`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
-| Rule | `warn` | opt-in |
+| Rule | `warn` | yes |
 
 Clickable elements use one cursor across the product. Some teams want the pointer (hand) on everything you can click, others keep the default arrow like native buttons do. Either is fine; mixing both is not. Pick one with the `cursor` option.
 
 ```jsonc
-"systomic/interactive-cursor": ["warn", { "cursor": "pointer" }] // default
-"systomic/interactive-cursor": ["warn", { "cursor": "default" }]
+// systomic.json
+"interactive-cursor": ["warn", { "cursor": "pointer" }] // default
+"interactive-cursor": ["warn", { "cursor": "default" }]
 ```
 
 ## `cursor: "pointer"`
@@ -47,19 +48,16 @@ Intrinsic elements only (components set their cursor where they render the eleme
 
 Not reported: `aria-hidden="true"` elements, and elements whose classes come from props (`className={cn("px-3", className)}`, `props.className`) or that spread props after the class attribute, since those may carry the cursor.
 
-## CSS (Stylelint)
+## CSS and SCSS
 
-Not in the Stylelint preset: a stylesheet can't see a global reset in another file (`button { cursor: pointer }`) or classes on the element. Enable it when components are styled in CSS:
-
-```js
-"systomic/interactive-cursor": [true, { cursor: "pointer", severity: "warning" }]
-```
+In `.css`, `.scss`, and embedded `<style>` blocks:
 
 - `pointer`: a stateless rule for a class that names a control (`.icon-button`, `.tab-trigger`, `.menu-item`) needs a `cursor` in one of that class's rules (`:hover` and `@apply cursor-*` count).
-- `default`: `cursor: pointer` on those selectors, `button` and `[role=…]` is reported and removed.
+- `default`: `cursor: pointer` on those selectors, `button`, and `[role=...]` is reported and removed by `systomic check --fix`.
+
+If your project sets `button { cursor: pointer }` in a global reset, skip your stylesheets with `overrides` or `ignore`.
 
 | Option | Default |
 | --- | --- |
 | `cursor` | `"pointer"`, or `"default"` |
-| `ignore` | `[]`: file globs relative to the nearest `package.json` (Oxlint only); see [monorepos](https://systomic.dev/configuration#ignoring-files) |
-| `attributes`, `callees`, `styleAttributes` | see [styling](../styling.md) |
+| `ignore` | `[]`: file globs relative to `systomic.json`; see [ignoring files](/configuration#ignoring-files-and-overrides) |

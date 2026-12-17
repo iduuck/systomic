@@ -1,12 +1,12 @@
-# `systomic/required-parent`
+# `require-parent`
 
 [← All rules](../../README.md#rules)
 
-| Category | Default | Stylelint |
+| Category | Default | CSS / SCSS |
 | --- | --- | --- |
 | Rule | `error` | no |
 
-Some design-system components only work — or stay accessible — inside a specific parent. A `Checkbox` outside a `FieldLabel` without an `aria-label`, or a `FieldTitle` outside a `Field`, rarely throws; it just renders without a label or context.
+Some design-system components only work or stay accessible inside a specific parent. A `Checkbox` outside a `FieldLabel` without an `aria-label`, or a `FieldTitle` outside a `Field`, rarely throws; it just renders without a label or context.
 
 ```tsx
 <div>
@@ -16,7 +16,7 @@ Some design-system components only work — or stay accessible — inside a spec
 
 > `<Checkbox>` must be inside `FieldLabel` (or have the `aria-label` or `aria-labelledby` prop).
 
-This is the bottom-up counterpart to [`required-parts`](required-parts.md). Nothing is checked until you declare the parent, either on the component or in the config.
+This is the bottom-up counterpart to [`require-parts`](require-parts.md). Nothing is checked until you declare the parent, either on the component or in the config.
 
 **On the component** (works across files and packages, like `@systomic-allow` and `@systomic-parts`):
 
@@ -51,7 +51,8 @@ A lowercase alternative also counts when it is set as a prop directly on the ele
 **In the config** (for components you don't own):
 
 ```jsonc
-"systomic/required-parent": ["error", {
+// systomic.json
+"require-parent": ["error", {
   "parents": {
     "FieldTitle": ["Field"],
     "Checkbox": [["FieldLabel", "Field", "aria-label", "aria-labelledby"]], // nested array: one of them
