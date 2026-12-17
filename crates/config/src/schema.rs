@@ -34,6 +34,12 @@ pub fn generate_schema() -> Value {
                     }
                 ]
             },
+            "reporter": {
+                "type": "string",
+                "enum": ["pretty", "plain", "json", "github"],
+                "default": "pretty",
+                "description": "Default CLI output reporter (\"pretty\", \"plain\", \"json\", or \"github\"). Can be overridden via `--reporter`."
+            },
             "ignore": {
                 "type": "array",
                 "items": { "type": "string" },
