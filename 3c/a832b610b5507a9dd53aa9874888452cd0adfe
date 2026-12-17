@@ -1,0 +1,28 @@
+.changeset/fix-no-conditional-overlay-false-positives.md
+  h_aef26163127bf7 1-5
+crates/rules/src/helpers/overlays.rs
+  h_aef26163127bf7 72-268,586-628,672-673,675,680-684,689-730,733
+crates/rules/src/helpers/project_index.rs
+  h_aef26163127bf7 26-28,84-85,697,816,843,1030,1049,1051,1057,1067,1084,1202,1220,1222,1226-1227,1233-1234,1248,1409-1411,1565-1569,1721,1733,1739,1742-1748,1750-1756,1765,1812,1841,1858,1871,1894,1905,1917,2050,2052,2067,2084,2086,2099,2101,2114,2116,2127,2129,2147,2163,2182,2200,2216,2230,2244,2260,2273,2288,2301,2346,2380-2383,2396-2397,2399,2413-2414,2416,2429-2430,2449,2465-2469,2570,2593,2609,2627,2640,2655,2671
+crates/rules/src/rules/no_conditional_overlay.rs
+  h_aef26163127bf7 15-17,153-156,163-176,216-218,229-242,265-269,282-286
+docs/rules/no-conditional-overlay.md
+  h_aef26163127bf7 28-29
+src/rules/no-conditional-overlay.ts
+  h_aef26163127bf7 3-13,151-159,166-167,171-175,185-187,196-198
+src/utils/overlays.ts
+  h_aef26163127bf7 66-190,738
+test/no-conditional-overlay.test.ts
+  h_aef26163127bf7 122-138,308,445-466
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3ca832b610b5507a9dd53aa9874888452cd0adfe",
+  "prompts": {},
+  "humans": {
+    "h_aef26163127bf7": {
+      "author": "Nick <nick@Nicks-Mac-Mini.local>"
+    }
+  }
+}
