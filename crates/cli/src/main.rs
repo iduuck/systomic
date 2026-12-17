@@ -90,7 +90,7 @@ enum Commands {
         #[arg(long)]
         comments: bool,
     },
-    /// Agent lifecycle hook handler & installer for Claude Code, Codex CLI, and Antigravity.
+    /// Agent lifecycle hook handler & installer for Claude Code, Cursor / Grok Build, Codex, Antigravity, Grok CLI, and Gemini CLI.
     Hook(HookArgs),
     /// Internal batch lint mode reading JSON test cases from stdin.
     #[command(hide = true)]

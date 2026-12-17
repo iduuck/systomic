@@ -17,6 +17,7 @@ homepage = "https://next.systomic.dev"
 
 [workspace.dependencies]
 clap = { version = "4.6", features = ["derive"] }
+cliclack = "0.3"
 globset = "0.4"
 ignore = "0.4"
 jsonc-parser = { version = "0.34", features = ["serde"] }

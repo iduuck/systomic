@@ -72,16 +72,17 @@ Every implemented rule is verified directly against the existing `examples/src/r
 | `component-icons` | `component-icons` | 3 | ✓ | | | **Implemented** |
 | `component-overrides` | `component-overrides` | 3 | ✓ | | | **Implemented** |
 
-## Agent hooks (Claude Code, Codex CLI, Antigravity)
+## Agent hooks (Claude Code, Cursor / Grok Build, Codex, Antigravity, Grok CLI, Gemini CLI)
 
-Instead of competing with TypeScript LSPs over `.ts`/`.tsx` extensions, `systomic hook` integrates directly with coding-agent lifecycle hooks (`PostToolUse` + `Stop`). `PostToolUse` silently tracks the files edited in the session, and `Stop` checks only those files before the agent finishes — blocking/continuing on errors with a loop guard (`--max-retries 2`) and failing open in repos without `systomic.json`.
+Instead of competing with TypeScript LSPs over `.ts`/`.tsx` extensions — and with **zero hooks on shell commands** (`0ms` overhead on `Bash`/`run_command`) — `systomic hook` takes a lightweight git dirty baseline once at turn start (`UserPromptSubmit` / `beforeSubmitPrompt` / `BeforeAgent` / `PreInvocation[0]`), silently tracks edit-tool paths for non-git repos, and lints only the files modified during that turn on `Stop` / `AfterAgent` (catching both edit-tool changes and `sed`/`python`/`cat >` shell edits while ignoring pre-existing WIP).
 
 ```sh
-# Install into the current project (.claude/settings.json, .codex/hooks.json, .agents/hooks.json)
+# Interactive picker in a TTY (choose Project vs Global + which agents you use)
 npx systomic hook install
 
-# Or install once globally for your machine (auto-skips repos without systomic.json)
-systomic hook install --global
+# Non-interactive / explicit agents
+npx systomic hook install claude cursor
+systomic hook install --global claude codex antigravity
 
 # Clean removal (preserves all other user hooks and settings)
 npx systomic hook uninstall
