@@ -119,6 +119,23 @@ ruleTester.run("no-conditional-overlay", rule, {
     radix + `function EditForm({ isEditing }) {\n  if (!isEditing) return null;\n  return <form><Dialog.Root open={confirming}><Dialog.Content /></Dialog.Root></form>;\n}`,
     // Early return before a local component that only looks like an overlay.
     `function Row({ isOpen }) { if (!isOpen) return null; return <HoverCard />; }\nfunction HoverCard() { return <div />; }`,
+    // Component containing a Tooltip inside `.map()` or render callback is NOT an overlay root.
+    `function Toolbar({ items }) { return <div>{items.map((item) => <Tooltip key={item.id} content={item.label}><button>{item.label}</button></Tooltip>)}</div>; }\n<>{showToolbar && <Toolbar items={items} />}</>`,
+    radix +
+      `function ActionBar({ items }) { return <div>{items.map((i) => <Dialog.Root key={i.id}><Dialog.Trigger>Open</Dialog.Trigger><Dialog.Content /></Dialog.Root>)}</div>; }\n<>{showBar && <ActionBar items={items} />}</>`,
+    // Self-triggered Tooltip wrapper (trigger as children) directly or wrapped in a component.
+    `{hasWarning && <Tooltip content="Needs attention"><WarningIcon /></Tooltip>}`,
+    `{collapsed ? <Tooltip label="Home"><NavItem /></Tooltip> : <NavItem />}`,
+    `function CopyButton() { return <Tooltip content="Copy"><button>Copy</button></Tooltip>; }\n<>{canCopy && <CopyButton />}</>`,
+    `function HelpIcon() { return <Tooltip><button>?</button></Tooltip>; }\n<>{showHelp && <HelpIcon />}</>`,
+    // Already controlled via a dynamic `open={...}` prop unrelated to the outer guard (feature/permission/data gating).
+    `{canEdit && <EditDialog open={open} onOpenChange={setOpen} />}`,
+    `{user && <EditUserDialog open={isOpen} onOpenChange={setIsOpen} user={user} />}`,
+    `{isAdmin ? <SettingsDialog open={dialogOpen} onOpenChange={setDialogOpen} /> : null}`,
+    `{props.canEdit && <EditDialog open={props.open} onOpenChange={props.onOpenChange} />}`,
+    `function AdminDialog({ isAdmin, dialogOpen, setDialogOpen }) { if (!isAdmin) return null; return <Dialog open={dialogOpen} onOpenChange={setDialogOpen} />; }`,
+    // `open={false}` does not open on mount.
+    `{canEdit && <EditDialog open={false} />}`,
   ],
   invalid: [
     {
@@ -288,7 +305,7 @@ ruleTester.run("no-conditional-overlay", rule, {
     },
     {
       // A nested wrapper around the same primitive brings its own trigger.
-      code: `import * as DialogPrimitive from "@radix-ui/react-dialog";\nconst Dialog = DialogPrimitive.Root;\nconst Sheet = DialogPrimitive.Root;\nconst SheetTrigger = DialogPrimitive.Trigger;\n<>{selected && <Dialog open={x}><DialogPrimitive.Content><Sheet><SheetTrigger /></Sheet></DialogPrimitive.Content></Dialog>}</>`,
+      code: `import * as DialogPrimitive from "@radix-ui/react-dialog";\nconst Dialog = DialogPrimitive.Root;\nconst Sheet = DialogPrimitive.Root;\nconst SheetTrigger = DialogPrimitive.Trigger;\n<>{selected && <Dialog><DialogPrimitive.Content><Sheet><SheetTrigger /></Sheet></DialogPrimitive.Content></Dialog>}</>`,
       errors: [{ messageId: "conditional", data: { name: "Dialog" } }],
     },
     {
@@ -424,6 +441,28 @@ ruleTester.run("no-conditional-overlay", rule, {
     {
       code: radix + `function Edit() { const [open, setOpen] = useState(false); function show() { reveal(); } function reveal() { show(); setOpen(true); } useEffect(() => { show(); }, []); return <Dialog.Root open={open} onOpenChange={setOpen}><Dialog.Content /></Dialog.Root>; }\n<>{selected && <Edit />}</>`,
       errors: [{ messageId: "conditional", data: { name: "Edit" } }],
+    },
+    {
+      // Guard condition IS the same state passed to `open={...}`: closing still unmounts before exit animation.
+      code: `<>{open && <EditDialog open={open} onOpenChange={setOpen} />}</>`,
+      errors: [{ messageId: "conditional", data: { name: "EditDialog" } }],
+    },
+    {
+      code: `<>{selected && <EditDialog open={!!selected} onOpenChange={() => setSelected(null)} />}</>`,
+      errors: [{ messageId: "conditional", data: { name: "EditDialog" } }],
+    },
+    {
+      code: `<>{props.open && <EditDialog open={props.open} onOpenChange={props.onOpenChange} />}</>`,
+      errors: [{ messageId: "conditional", data: { name: "EditDialog" } }],
+    },
+    {
+      // Tooltip explicitly opened on mount or conditional content part is still reported.
+      code: `import * as Tooltip from "@radix-ui/react-tooltip";\n<>{open && <Tooltip.Root defaultOpen><Tooltip.Content>Hi</Tooltip.Content></Tooltip.Root>}</>`,
+      errors: [{ messageId: "conditional", data: { name: "Tooltip.Root" } }],
+    },
+    {
+      code: `import * as Tooltip from "@radix-ui/react-tooltip";\n<Tooltip.Root open={open}>{open && <Tooltip.Content>Hi</Tooltip.Content>}</Tooltip.Root>`,
+      errors: [{ messageId: "conditional", data: { name: "Tooltip.Content" } }],
     },
   ],
 });

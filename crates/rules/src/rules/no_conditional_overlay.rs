@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::sync::OnceLock;
 
 use oxc_ast::ast::{
@@ -13,7 +12,9 @@ use serde::Deserialize;
 use crate::JsRuleContext;
 use crate::diagnostic::Diagnostic;
 use crate::helpers::jsx::{jsx_name, unwrap_parens};
-use crate::helpers::overlays::OverlayClassifier;
+use crate::helpers::overlays::{
+    OpenPropState, OverlayClassifier, collect_condition_paths, paths_overlap,
+};
 
 pub const RULE_NAME: &str = "no-conditional-overlay";
 
@@ -149,10 +150,27 @@ impl<'a, 'b, 'c, 'r> Visitor<'a, 'b, 'c, 'r> {
     fn overlay_root_in_expr<'e>(&self, expr: &'e Expression<'a>) -> Option<&'e JSXElement<'a>> {
         let el = self.overlay_in_expr(expr)?;
         let current_summary = self.ctx.module_summary();
-        if OverlayClassifier::is_self_triggered(el, current_summary, self.ctx.project) {
+        if self
+            .classifier
+            .is_self_triggered(el, current_summary, self.ctx.project)
+        {
             None
         } else {
             Some(el)
+        }
+    }
+
+    /// Whether a conditional guard (`cond && <Overlay />` or `cond ? <Overlay /> : null`)
+    /// actually controls the overlay's visibility instead of gating an already-controlled overlay.
+    fn condition_controls_overlay(cond: &Expression<'a>, overlay: &JSXElement<'a>) -> bool {
+        match OverlayClassifier::open_prop_state(&overlay.opening_element) {
+            OpenPropState::AlwaysFalse => false,
+            OpenPropState::Dynamic(open_paths) => {
+                let mut cond_paths = Vec::new();
+                collect_condition_paths(cond, &mut cond_paths);
+                paths_overlap(&cond_paths, &open_paths)
+            }
+            OpenPropState::None | OpenPropState::AlwaysTrue => true,
         }
     }
 
@@ -195,11 +213,9 @@ impl<'a, 'b, 'c, 'r> Visitor<'a, 'b, 'c, 'r> {
             return;
         };
 
-        let mut open_names: HashSet<String> = HashSet::new();
-        if let Some(open_expr) = OverlayClassifier::open_prop_expr(&overlay.opening_element) {
-            let mut ids = Vec::new();
-            collect_identifiers(open_expr, &mut ids);
-            open_names.extend(ids);
+        let open_state = OverlayClassifier::open_prop_state(&overlay.opening_element);
+        if matches!(open_state, OpenPropState::AlwaysFalse) {
+            return;
         }
         let tag = jsx_name(&overlay.opening_element.name);
 
@@ -210,12 +226,20 @@ impl<'a, 'b, 'c, 'r> Visitor<'a, 'b, 'c, 'r> {
             if !returns_nothing(&if_stmt.consequent) {
                 continue;
             }
-            let mut test_names = Vec::new();
-            collect_identifiers(&if_stmt.test, &mut test_names);
-            if test_names
-                .iter()
-                .any(|n| open_names.contains(n) || self.open_state_re.is_match(n))
-            {
+            let should_report = match &open_state {
+                OpenPropState::Dynamic(open_paths) => {
+                    let mut test_paths = Vec::new();
+                    collect_condition_paths(&if_stmt.test, &mut test_paths);
+                    paths_overlap(&test_paths, open_paths)
+                }
+                OpenPropState::None | OpenPropState::AlwaysTrue => {
+                    let mut test_names = Vec::new();
+                    collect_identifiers(&if_stmt.test, &mut test_names);
+                    test_names.iter().any(|n| self.open_state_re.is_match(n))
+                }
+                OpenPropState::AlwaysFalse => false,
+            };
+            if should_report {
                 self.report(if_stmt.span, &tag);
             }
         }
@@ -238,9 +262,11 @@ impl<'a, 'b, 'c, 'r> Visit<'a> for Visitor<'a, 'b, 'c, 'r> {
     fn visit_logical_expression(&mut self, l: &oxc_ast::ast::LogicalExpression<'a>) {
         if l.operator == LogicalOperator::And {
             if let Some(el) = self.overlay_root_in_expr(&l.right) {
-                let tag = jsx_name(&el.opening_element.name);
-                self.report(l.span, &tag);
-                return;
+                if Self::condition_controls_overlay(&l.left, el) {
+                    let tag = jsx_name(&el.opening_element.name);
+                    self.report(l.span, &tag);
+                    return;
+                }
             }
         }
         walk::walk_logical_expression(self, l);
@@ -253,9 +279,11 @@ impl<'a, 'b, 'c, 'r> Visit<'a> for Visitor<'a, 'b, 'c, 'r> {
         if cons.is_some() && alt.is_some() {
             // ok
         } else if let Some(el) = cons.or(alt) {
-            let tag = jsx_name(&el.opening_element.name);
-            self.report(c.span, &tag);
-            return;
+            if Self::condition_controls_overlay(&c.test, el) {
+                let tag = jsx_name(&el.opening_element.name);
+                self.report(c.span, &tag);
+                return;
+            }
         }
         walk::walk_conditional_expression(self, c);
     }

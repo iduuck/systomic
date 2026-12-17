@@ -23,7 +23,9 @@ use crate::helpers::annotations::{
     ReplaceException, comment_above, comment_has_tag, comment_tag_lines, parse_replaces_line,
 };
 use crate::helpers::jsx::{expr_static_string, jsx_name, unwrap_parens};
-use crate::helpers::overlays::{OVERLAY_TAG, is_library_overlay_name, is_overlay_package};
+use crate::helpers::overlays::{
+    OVERLAY_TAG, is_library_overlay_name, is_overlay_package, is_self_triggered_tooltip_element,
+};
 
 const MAX_RESOLVE_DEPTH: usize = 8;
 const REPLACES_TAG: &str = "@systomic-replaces";
@@ -79,6 +81,8 @@ pub struct DeclSummary {
     pub wraps_children_with: Vec<String>,
     pub renders_overlay_root: bool,
     pub self_triggers_overlay: bool,
+    /// Top-level PascalCase JSX tags returned by this component (used for multi-hop overlay resolution).
+    pub returned_root_tags: Vec<String>,
     /// True when the declaration is an opaque wrapper/object/lazy call (`withModal(...)`, `lazy(...)`, `{ Root }`, `Object.assign(...)`)
     /// whose rendered JSX cannot be inspected statically, so name-based overlay rules should still apply.
     pub is_opaque_decl: bool,
@@ -690,6 +694,7 @@ fn extract_module_summary(file: &Path, source: &str, program: &Program<'_>) -> M
                                 wraps_children_with: Vec::new(),
                                 renders_overlay_root: false,
                                 self_triggers_overlay: false,
+                                returned_root_tags: Vec::new(),
                                 is_opaque_decl: true,
                                 class_strings: Vec::new(),
                                 host_stroke: None,
@@ -808,6 +813,7 @@ fn collect_declaration(
                     wraps_children_with: Vec::new(),
                     renders_overlay_root: false,
                     self_triggers_overlay: false,
+                    returned_root_tags: Vec::new(),
                     is_opaque_decl: true,
                     class_strings: Vec::new(),
                     host_stroke: None,
@@ -834,6 +840,7 @@ fn collect_declaration(
                             wraps_children_with: Vec::new(),
                             renders_overlay_root: false,
                             self_triggers_overlay: false,
+                            returned_root_tags: Vec::new(),
                             is_opaque_decl: true,
                             class_strings: Vec::new(),
                             host_stroke: None,
@@ -1020,6 +1027,7 @@ fn summarize_function(
     let mut rendered_tags = Vec::new();
     let mut wraps_children_with = Vec::new();
     let mut renders_overlay_root = comment.is_some_and(|c| comment_has_tag(c, OVERLAY_TAG));
+    let mut returned_root_tags = Vec::new();
     let mut host_stroke = HostStrokeSummary::default();
 
     let (mut children_local, props_param) =
@@ -1038,13 +1046,15 @@ fn summarize_function(
                 &mut rendered_tags,
                 &mut wraps_children_with,
                 &mut renders_overlay_root,
+                &mut returned_root_tags,
                 &mut host_stroke,
+                false,
             );
         }
         // Check local JSX variable return (`const content = <Dialog.Root>...</Dialog.Root>; return content;`)
         // or `createPortal(children, document.body)` on an overlay-named component (`ConfirmModal`).
         if !renders_overlay_root {
-            renders_overlay_root = check_extra_overlay_root(name, &body.statements, imports);
+            renders_overlay_root = check_extra_overlay_root(name, &body.statements, imports, false);
         }
     }
 
@@ -1054,6 +1064,7 @@ fn summarize_function(
     let self_triggers_overlay = component_self_triggers(
         f.body.as_ref().map(|b| b.statements.as_slice()).unwrap_or(&[]),
         imports,
+        false,
     );
     let mut class_strings = Vec::new();
     if rendered_tags.is_empty() {
@@ -1070,6 +1081,7 @@ fn summarize_function(
         wraps_children_with,
         renders_overlay_root,
         self_triggers_overlay,
+        returned_root_tags,
         is_opaque_decl: false,
         class_strings,
         host_stroke: if has_stroke { Some(host_stroke) } else { None },
@@ -1187,6 +1199,7 @@ fn summarize_arrow(
     let mut rendered_tags = Vec::new();
     let mut wraps_children_with = Vec::new();
     let mut renders_overlay_root = comment.is_some_and(|c| comment_has_tag(c, OVERLAY_TAG));
+    let mut returned_root_tags = Vec::new();
     let mut host_stroke = HostStrokeSummary::default();
 
     let (mut children_local, props_param) =
@@ -1204,17 +1217,21 @@ fn summarize_arrow(
             &mut rendered_tags,
             &mut wraps_children_with,
             &mut renders_overlay_root,
+            &mut returned_root_tags,
             &mut host_stroke,
+            arrow.expression,
         );
     }
     if !renders_overlay_root {
-        renders_overlay_root = check_extra_overlay_root(name, &arrow.body.statements, imports);
+        renders_overlay_root =
+            check_extra_overlay_root(name, &arrow.body.statements, imports, arrow.expression);
     }
 
     let has_stroke = host_stroke.root_tag_name.is_some()
         || host_stroke.children_stroke.is_some()
         || !host_stroke.prop_strokes.is_empty();
-    let self_triggers_overlay = component_self_triggers(&arrow.body.statements, imports);
+    let self_triggers_overlay =
+        component_self_triggers(&arrow.body.statements, imports, arrow.expression);
     let mut class_strings = Vec::new();
     if rendered_tags.is_empty() {
         collect_static_class_strings_from_stmts(&arrow.body.statements, &mut class_strings);
@@ -1228,6 +1245,7 @@ fn summarize_arrow(
         wraps_children_with,
         renders_overlay_root,
         self_triggers_overlay,
+        returned_root_tags,
         is_opaque_decl: false,
         class_strings,
         host_stroke: if has_stroke { Some(host_stroke) } else { None },
@@ -1388,6 +1406,9 @@ fn expr_returns_self_triggered_overlay_el(
     if !is_ov {
         return None;
     }
+    if is_self_triggered_tooltip_element(el, None) {
+        return Some(true);
+    }
     if jsx_tree_has_outer_trigger(&el.children, imports) {
         return Some(true);
     }
@@ -1541,7 +1562,11 @@ fn stmt_opens_on_mount(
     }
 }
 
-fn component_self_triggers(stmts: &[Statement<'_>], imports: &HashMap<String, ImportBinding>) -> bool {
+fn component_self_triggers(
+    stmts: &[Statement<'_>],
+    imports: &HashMap<String, ImportBinding>,
+    allow_expr_stmt_root: bool,
+) -> bool {
     // 1. Collect closed-initially local open state (`useState(false)` / `useDisclosure()`) and its setters
     let mut own_open_vars: HashSet<String> = HashSet::new();
     let mut own_setters: HashSet<String> = HashSet::new();
@@ -1693,6 +1718,7 @@ fn component_self_triggers(stmts: &[Statement<'_>], imports: &HashMap<String, Im
         stmts: &'s [Statement<'s>],
         own_open_vars: &HashSet<String>,
         imports: &HashMap<String, ImportBinding>,
+        allow_expr_stmt_root: bool,
         out: &mut Vec<bool>,
     ) {
         for stmt in stmts {
@@ -1704,18 +1730,30 @@ fn component_self_triggers(stmts: &[Statement<'_>], imports: &HashMap<String, Im
                         }
                     }
                 }
-                Statement::ExpressionStatement(e) => {
+                Statement::ExpressionStatement(e) if allow_expr_stmt_root => {
                     if let Some(st) = expr_returns_self_triggered_overlay(&e.expression, own_open_vars, imports) {
                         out.push(st);
                     }
                 }
                 Statement::BlockStatement(b) => {
-                    collect_return_branches(&b.body, own_open_vars, imports, out);
+                    collect_return_branches(&b.body, own_open_vars, imports, false, out);
                 }
                 Statement::IfStatement(i) => {
-                    collect_return_branches(std::slice::from_ref(&i.consequent), own_open_vars, imports, out);
+                    collect_return_branches(
+                        std::slice::from_ref(&i.consequent),
+                        own_open_vars,
+                        imports,
+                        false,
+                        out,
+                    );
                     if let Some(alt) = &i.alternate {
-                        collect_return_branches(std::slice::from_ref(alt), own_open_vars, imports, out);
+                        collect_return_branches(
+                            std::slice::from_ref(alt),
+                            own_open_vars,
+                            imports,
+                            false,
+                            out,
+                        );
                     }
                 }
                 _ => {}
@@ -1724,7 +1762,7 @@ fn component_self_triggers(stmts: &[Statement<'_>], imports: &HashMap<String, Im
     }
 
     let mut branches = Vec::new();
-    collect_return_branches(stmts, &own_open_vars, imports, &mut branches);
+    collect_return_branches(stmts, &own_open_vars, imports, allow_expr_stmt_root, &mut branches);
     !branches.is_empty() && branches.iter().all(|&b| b)
 }
 
@@ -1771,6 +1809,7 @@ fn summarize_expr_decl(
                 wraps_children_with: Vec::new(),
                 renders_overlay_root: comment.is_some_and(|c| comment_has_tag(c, OVERLAY_TAG)),
                 self_triggers_overlay: false,
+                returned_root_tags: Vec::new(),
                 is_opaque_decl: true,
                 class_strings: Vec::new(),
                 host_stroke: None,
@@ -1799,6 +1838,7 @@ fn summarize_expr_decl(
                 wraps_children_with: Vec::new(),
                 renders_overlay_root,
                 self_triggers_overlay: false,
+                returned_root_tags: Vec::new(),
                 is_opaque_decl: !renders_overlay_root,
                 class_strings: Vec::new(),
                 host_stroke: None,
@@ -1815,6 +1855,7 @@ fn summarize_expr_decl(
                 wraps_children_with: Vec::new(),
                 renders_overlay_root: comment.is_some_and(|c| comment_has_tag(c, OVERLAY_TAG)),
                 self_triggers_overlay: false,
+                returned_root_tags: Vec::new(),
                 is_opaque_decl: true,
                 class_strings,
                 host_stroke: None,
@@ -1827,6 +1868,7 @@ fn check_extra_overlay_root(
     comp_name: &str,
     stmts: &[Statement<'_>],
     imports: &HashMap<String, ImportBinding>,
+    allow_expr_stmt_root: bool,
 ) -> bool {
     let mut local_jsx: HashMap<&str, &Expression<'_>> = HashMap::new();
     for stmt in stmts {
@@ -1849,7 +1891,7 @@ fn check_extra_overlay_root(
     for stmt in stmts {
         let ret_expr = match stmt {
             Statement::ReturnStatement(r) => r.argument.as_ref(),
-            Statement::ExpressionStatement(e) => Some(&e.expression),
+            Statement::ExpressionStatement(e) if allow_expr_stmt_root => Some(&e.expression),
             _ => None,
         };
         let Some(expr) = ret_expr else { continue };
@@ -1860,6 +1902,7 @@ fn check_extra_overlay_root(
                 let mut dummy_tags = Vec::new();
                 let mut dummy_wraps = Vec::new();
                 let mut dummy_anc = Vec::new();
+                let mut dummy_root_tags = Vec::new();
                 let mut dummy_stroke = HostStrokeSummary::default();
                 let mut found = false;
                 inspect_jsx_expr(
@@ -1871,6 +1914,7 @@ fn check_extra_overlay_root(
                     &mut dummy_tags,
                     &mut dummy_wraps,
                     &mut found,
+                    &mut dummy_root_tags,
                     &mut dummy_stroke,
                     true,
                 );
@@ -2003,7 +2047,9 @@ fn inspect_stmt_for_component(
     rendered_tags: &mut Vec<String>,
     wraps_children_with: &mut Vec<String>,
     renders_overlay_root: &mut bool,
+    returned_root_tags: &mut Vec<String>,
     host_stroke: &mut HostStrokeSummary,
+    allow_expr_stmt_root: bool,
 ) {
     match stmt {
         Statement::ReturnStatement(ret) => {
@@ -2018,6 +2064,7 @@ fn inspect_stmt_for_component(
                     rendered_tags,
                     wraps_children_with,
                     renders_overlay_root,
+                    returned_root_tags,
                     host_stroke,
                     true,
                 );
@@ -2034,8 +2081,9 @@ fn inspect_stmt_for_component(
                 rendered_tags,
                 wraps_children_with,
                 renders_overlay_root,
+                returned_root_tags,
                 host_stroke,
-                true,
+                allow_expr_stmt_root,
             );
         }
         Statement::BlockStatement(block) => {
@@ -2048,7 +2096,9 @@ fn inspect_stmt_for_component(
                     rendered_tags,
                     wraps_children_with,
                     renders_overlay_root,
+                    returned_root_tags,
                     host_stroke,
+                    false,
                 );
             }
         }
@@ -2061,7 +2111,9 @@ fn inspect_stmt_for_component(
                 rendered_tags,
                 wraps_children_with,
                 renders_overlay_root,
+                returned_root_tags,
                 host_stroke,
+                false,
             );
             if let Some(alt) = &if_stmt.alternate {
                 inspect_stmt_for_component(
@@ -2072,7 +2124,9 @@ fn inspect_stmt_for_component(
                     rendered_tags,
                     wraps_children_with,
                     renders_overlay_root,
+                    returned_root_tags,
                     host_stroke,
+                    false,
                 );
             }
         }
@@ -2090,6 +2144,7 @@ fn inspect_jsx_expr(
     rendered_tags: &mut Vec<String>,
     wraps_children_with: &mut Vec<String>,
     renders_overlay_root: &mut bool,
+    returned_root_tags: &mut Vec<String>,
     host_stroke: &mut HostStrokeSummary,
     is_root: bool,
 ) {
@@ -2105,6 +2160,7 @@ fn inspect_jsx_expr(
                 rendered_tags,
                 wraps_children_with,
                 renders_overlay_root,
+                returned_root_tags,
                 host_stroke,
                 is_root,
             );
@@ -2123,6 +2179,7 @@ fn inspect_jsx_expr(
                             rendered_tags,
                             wraps_children_with,
                             renders_overlay_root,
+                            returned_root_tags,
                             host_stroke,
                             true,
                         ),
@@ -2140,6 +2197,7 @@ fn inspect_jsx_expr(
                                             rendered_tags,
                                             wraps_children_with,
                                             renders_overlay_root,
+                                            returned_root_tags,
                                             host_stroke,
                                             true,
                                         );
@@ -2155,6 +2213,7 @@ fn inspect_jsx_expr(
                                     rendered_tags,
                                     wraps_children_with,
                                     renders_overlay_root,
+                                    returned_root_tags,
                                     host_stroke,
                                 );
                             }
@@ -2168,6 +2227,7 @@ fn inspect_jsx_expr(
                             rendered_tags,
                             wraps_children_with,
                             renders_overlay_root,
+                            returned_root_tags,
                             host_stroke,
                         ),
                     }
@@ -2181,6 +2241,7 @@ fn inspect_jsx_expr(
                         rendered_tags,
                         wraps_children_with,
                         renders_overlay_root,
+                        returned_root_tags,
                         host_stroke,
                     );
                 }
@@ -2196,6 +2257,7 @@ fn inspect_jsx_expr(
                 rendered_tags,
                 wraps_children_with,
                 renders_overlay_root,
+                returned_root_tags,
                 host_stroke,
                 is_root,
             );
@@ -2208,6 +2270,7 @@ fn inspect_jsx_expr(
                 rendered_tags,
                 wraps_children_with,
                 renders_overlay_root,
+                returned_root_tags,
                 host_stroke,
                 is_root,
             );
@@ -2222,6 +2285,7 @@ fn inspect_jsx_expr(
                 rendered_tags,
                 wraps_children_with,
                 renders_overlay_root,
+                returned_root_tags,
                 host_stroke,
                 is_root,
             );
@@ -2234,6 +2298,7 @@ fn inspect_jsx_expr(
                 rendered_tags,
                 wraps_children_with,
                 renders_overlay_root,
+                returned_root_tags,
                 host_stroke,
                 is_root,
             );
@@ -2278,6 +2343,7 @@ fn inspect_jsx_expr(
                             rendered_tags,
                             wraps_children_with,
                             renders_overlay_root,
+                            returned_root_tags,
                             host_stroke,
                             true,
                         );
@@ -2293,7 +2359,6 @@ fn inspect_jsx_expr(
                 ancestors,
                 rendered_tags,
                 wraps_children_with,
-                renders_overlay_root,
                 host_stroke,
             );
         }
@@ -2310,9 +2375,12 @@ fn inspect_call_for_jsx(
     ancestors: &mut Vec<String>,
     rendered_tags: &mut Vec<String>,
     wraps_children_with: &mut Vec<String>,
-    renders_overlay_root: &mut bool,
     host_stroke: &mut HostStrokeSummary,
 ) {
+    // Nested callbacks (`items.map(() => <Tooltip />)`, render props, etc.) never determine
+    // whether the enclosing component itself renders an overlay root.
+    let mut ignored_overlay_root = false;
+    let mut ignored_root_tags = Vec::new();
     for arg in &call.arguments {
         if let Some(expr) = arg.as_expression() {
             match unwrap_parens(expr) {
@@ -2325,8 +2393,10 @@ fn inspect_call_for_jsx(
                             imports,
                             rendered_tags,
                             wraps_children_with,
-                            renders_overlay_root,
+                            &mut ignored_overlay_root,
+                            &mut ignored_root_tags,
                             host_stroke,
+                            false,
                         );
                     }
                 }
@@ -2340,8 +2410,10 @@ fn inspect_call_for_jsx(
                                 imports,
                                 rendered_tags,
                                 wraps_children_with,
-                                renders_overlay_root,
+                                &mut ignored_overlay_root,
+                                &mut ignored_root_tags,
                                 host_stroke,
+                                false,
                             );
                         }
                     }
@@ -2354,7 +2426,8 @@ fn inspect_call_for_jsx(
                     ancestors,
                     rendered_tags,
                     wraps_children_with,
-                    renders_overlay_root,
+                    &mut ignored_overlay_root,
+                    &mut ignored_root_tags,
                     host_stroke,
                     false,
                 ),
@@ -2373,6 +2446,7 @@ fn inspect_jsx_element(
     rendered_tags: &mut Vec<String>,
     wraps_children_with: &mut Vec<String>,
     renders_overlay_root: &mut bool,
+    returned_root_tags: &mut Vec<String>,
     host_stroke: &mut HostStrokeSummary,
     is_root: bool,
 ) {
@@ -2388,6 +2462,11 @@ fn inspect_jsx_element(
     }
     let pass_root_to_children = is_root && is_transparent_root_wrapper(&tag_name);
     if is_root && !pass_root_to_children {
+        if tag_name.starts_with(|c: char| c.is_ascii_uppercase())
+            && !returned_root_tags.contains(&tag_name)
+        {
+            returned_root_tags.push(tag_name.clone());
+        }
         if is_home_made_dialog_el(el) {
             *renders_overlay_root = true;
         } else {
@@ -2488,6 +2567,7 @@ fn inspect_jsx_element(
                         rendered_tags,
                         wraps_children_with,
                         renders_overlay_root,
+                        returned_root_tags,
                         host_stroke,
                         false,
                     );
@@ -2510,6 +2590,7 @@ fn inspect_jsx_element(
                     rendered_tags,
                     wraps_children_with,
                     renders_overlay_root,
+                    returned_root_tags,
                     host_stroke,
                     true,
                 );
@@ -2525,6 +2606,7 @@ fn inspect_jsx_element(
             rendered_tags,
             wraps_children_with,
             renders_overlay_root,
+            returned_root_tags,
             host_stroke,
         );
     }
@@ -2542,6 +2624,7 @@ fn inspect_jsx_child(
     rendered_tags: &mut Vec<String>,
     wraps_children_with: &mut Vec<String>,
     renders_overlay_root: &mut bool,
+    returned_root_tags: &mut Vec<String>,
     host_stroke: &mut HostStrokeSummary,
 ) {
     match child {
@@ -2554,6 +2637,7 @@ fn inspect_jsx_child(
             rendered_tags,
             wraps_children_with,
             renders_overlay_root,
+            returned_root_tags,
             host_stroke,
             false,
         ),
@@ -2568,6 +2652,7 @@ fn inspect_jsx_child(
                     rendered_tags,
                     wraps_children_with,
                     renders_overlay_root,
+                    returned_root_tags,
                     host_stroke,
                 );
             }
@@ -2583,6 +2668,7 @@ fn inspect_jsx_child(
                     rendered_tags,
                     wraps_children_with,
                     renders_overlay_root,
+                    returned_root_tags,
                     host_stroke,
                     false,
                 );

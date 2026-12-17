@@ -63,6 +63,131 @@ export function unwrap(node: ESTree.Node | null | undefined): ESTree.Node | null
   return current;
 }
 
+const KNOWN_OPEN_PROPS = new Set(["open", "isOpen", "opened", "visible", "show"]);
+const TOOLTIP_CONTENT_PROPS = new Set(["content", "label", "title", "text", "tip", "tooltip", "description", "message"]);
+const TOOLTIP_PART = /\.?(Content|Popup|Panel|Portal|Positioner|Backdrop|Overlay|Arrow)$/;
+
+function isTooltipRootName(name: string): boolean {
+  return name === "Tooltip" || name === "Tooltip.Root" || name.endsWith("Tooltip") || name.endsWith("Tooltip.Root");
+}
+
+/**
+ * Whether a `<Tooltip>` (or `<Tooltip.Root>`) acts as a self-triggered hover/focus wrapper around
+ * its trigger child (e.g. `<Tooltip content="Copy"><Button /></Tooltip>` or `<Tooltip><Icon /></Tooltip>`).
+ */
+export function isSelfTriggeredTooltipElement(element: ESTree.JSXElement, canonical: string | null = null): boolean {
+  const name = jsxName(element.openingElement.name);
+  if (!isTooltipRootName(name) && !(canonical && isTooltipRootName(canonical))) return false;
+  let hasContentProp = false;
+  for (const attr of element.openingElement.attributes) {
+    if (attr.type !== "JSXAttribute" || attr.name.type !== "JSXIdentifier") continue;
+    if (KNOWN_OPEN_PROPS.has(attr.name.name) || attr.name.name === "defaultOpen") return false;
+    if (TOOLTIP_CONTENT_PROPS.has(attr.name.name)) hasContentProp = true;
+  }
+  if (hasContentProp) return true;
+  let hasNonPartChild = false;
+  let hasPartChild = false;
+  for (const child of element.children) {
+    if (child.type === "JSXText") {
+      if (child.value.trim()) hasNonPartChild = true;
+    } else if (child.type === "JSXElement") {
+      const childName = jsxName(child.openingElement.name);
+      if (TOOLTIP_PART.test(childName)) hasPartChild = true;
+      else hasNonPartChild = true;
+    } else {
+      hasNonPartChild = true;
+    }
+  }
+  return hasNonPartChild && !hasPartChild;
+}
+
+export type OpenPropState =
+  | { kind: "none" }
+  | { kind: "always-true" }
+  | { kind: "always-false" }
+  | { kind: "dynamic"; paths: string[] };
+
+const IGNORED_PATH_IDENTIFIERS = new Set(["undefined", "null", "true", "false", "Boolean"]);
+
+function memberPathOf(node: ESTree.Node | null | undefined): string | null {
+  const expr = unwrap(node);
+  if (!expr) return null;
+  if (expr.type === "Identifier") return expr.name;
+  if (expr.type === "ThisExpression") return "this";
+  if (expr.type === "MemberExpression" && !expr.computed && expr.property.type === "Identifier") {
+    const base = memberPathOf(expr.object);
+    return base ? `${base}.${expr.property.name}` : null;
+  }
+  if (expr.type === "ChainExpression") return memberPathOf(expr.expression);
+  return null;
+}
+
+export function collectConditionPaths(node: ESTree.Node | null | undefined, out: string[] = []): string[] {
+  const expr = unwrap(node);
+  if (!expr) return out;
+  const path = memberPathOf(expr);
+  if (path !== null) {
+    if (!IGNORED_PATH_IDENTIFIERS.has(path)) out.push(path);
+    return out;
+  }
+  switch (expr.type) {
+    case "UnaryExpression":
+      collectConditionPaths(expr.argument, out);
+      break;
+    case "LogicalExpression":
+    case "BinaryExpression":
+      collectConditionPaths(expr.left as ESTree.Node, out);
+      collectConditionPaths(expr.right, out);
+      break;
+    case "ConditionalExpression":
+      collectConditionPaths(expr.test, out);
+      collectConditionPaths(expr.consequent, out);
+      collectConditionPaths(expr.alternate, out);
+      break;
+    case "MemberExpression":
+      collectConditionPaths(expr.object, out);
+      break;
+    case "CallExpression":
+      collectConditionPaths(expr.callee as ESTree.Node, out);
+      for (const arg of expr.arguments) collectConditionPaths(arg as ESTree.Node, out);
+      break;
+    case "ChainExpression":
+      collectConditionPaths(expr.expression, out);
+      break;
+    default:
+      break;
+  }
+  return out;
+}
+
+export function openPropState(element: ESTree.JSXElement): OpenPropState {
+  for (const attr of element.openingElement.attributes) {
+    if (attr.type !== "JSXAttribute" || attr.name.type !== "JSXIdentifier") continue;
+    if (!KNOWN_OPEN_PROPS.has(attr.name.name)) continue;
+    if (!attr.value) return { kind: "always-true" };
+    if (attr.value.type !== "JSXExpressionContainer") return { kind: "always-true" };
+    const expr = unwrap(attr.value.expression as ESTree.Node);
+    if (!expr) return { kind: "none" };
+    if (expr.type === "Literal" && typeof expr.value === "boolean") {
+      return expr.value ? { kind: "always-true" } : { kind: "always-false" };
+    }
+    const paths = collectConditionPaths(expr);
+    return paths.length > 0 ? { kind: "dynamic", paths } : { kind: "always-true" };
+  }
+  return { kind: "none" };
+}
+
+export function pathsOverlap(condPaths: string[], openPaths: string[]): boolean {
+  for (const c of condPaths) {
+    for (const o of openPaths) {
+      if (c === o) return true;
+      if (!c.includes(".") && c !== "props" && c !== "this" && o.startsWith(`${c}.`)) return true;
+      if (!o.includes(".") && o !== "props" && o !== "this" && c.startsWith(`${o}.`)) return true;
+    }
+  }
+  return false;
+}
+
 export function hasAttribute(element: ESTree.JSXElement, name: string): boolean {
   return element.openingElement.attributes.some(
     (attribute) => attribute.type === "JSXAttribute" && attribute.name.type === "JSXIdentifier" && attribute.name.name === name,
@@ -610,6 +735,7 @@ export function overlayResolver(context: Context, options: OverlayOptions = {}):
   function selfTriggered(from: ParsedModule, element: ESTree.JSXElement, depth: number): boolean {
     const path = pathOf(element.openingElement.name);
     if (!path) return false;
+    if (isSelfTriggeredTooltipElement(element, canonicalName(from, path))) return true;
     const names = triggerNames(path);
     const kinds = new Set<string>();
     // `div` for a home-made `<div role="dialog">` would skip every nested `div`.

@@ -25,7 +25,8 @@ Reported:
 
 Not reported:
 
-- Feature gating: the overlay contains its own trigger (`{canEdit && <DropdownMenu.Root><DropdownMenu.Trigger />…}`), also when an app component renders the overlay together with its trigger (`{pumps.length > 0 && <PumpsDialog />}`, where `PumpsDialog` renders `Dialog.Root` with a `Dialog.Trigger`). App components are followed into their definition, in the same file or in imported local modules. The trigger has to belong to the overlay (`Dialog.Trigger`/`DialogTrigger` for a dialog, Headless UI's `MenuButton` for a `Menu`); a `Select.Trigger` inside the dialog's form doesn't count. A component that opens its overlay through its own state that starts closed (`const [open, setOpen] = useState(false)`, opened by a button next to it) counts as well.
+- Feature gating: the overlay contains its own trigger (`{canEdit && <DropdownMenu.Root><DropdownMenu.Trigger />...}`), wraps trigger children in a `<Tooltip content="..."><Button /></Tooltip>`, or is an app component that renders the overlay with its own trigger or closed-start state (`const [open, setOpen] = useState(false)`).
+- Already controlled via a separate `open` prop: `{canEdit && <EditDialog open={open} onOpenChange={setOpen} />}` and `if (!isAdmin) return null; return <EditDialog open={dialogOpen} />;` are allowed when the outer guard is independent of the `open` expression. Guards that read the same variable (`{open && <EditDialog open={open} />}`) or pass hardcoded `open` / `open={true}` are still reported.
 - Picking an overlay: `isMobile ? <Drawer /> : <Dialog />`.
 - Early returns on data (`if (!user) return null`).
 

@@ -63,12 +63,207 @@ fn known_open_props() -> &'static HashSet<&'static str> {
             "opened",
             "visible",
             "show",
-            "active",
-            "expanded",
         ]
         .into_iter()
         .collect()
     })
+}
+
+fn is_tooltip_root_tag(tag: &str) -> bool {
+    matches!(tag, "Tooltip" | "Tooltip.Root")
+        || tag.ends_with("Tooltip")
+        || tag.ends_with("Tooltip.Root")
+}
+
+fn is_overlay_part_tag(tag: &str) -> bool {
+    let last = tag.rsplit('.').next().unwrap_or(tag);
+    matches!(
+        last,
+        "Content" | "Popup" | "Panel" | "Portal" | "Positioner" | "Backdrop" | "Overlay" | "Arrow"
+    ) || tag.ends_with("Content")
+        || tag.ends_with("Popup")
+        || tag.ends_with("Panel")
+        || tag.ends_with("Portal")
+        || tag.ends_with("Positioner")
+        || tag.ends_with("Backdrop")
+        || tag.ends_with("Overlay")
+        || tag.ends_with("Arrow")
+}
+
+/// Whether a `<Tooltip>` (or `<Tooltip.Root>`) element acts as a self-triggered hover/focus wrapper
+/// around its trigger child (e.g. `<Tooltip content="Copy"><Button /></Tooltip>` or `<Tooltip><Icon /></Tooltip>`),
+/// rather than a controlled overlay without a trigger.
+pub fn is_self_triggered_tooltip_element(el: &JSXElement<'_>, canonical_tag: Option<&str>) -> bool {
+    let tag = jsx_name(&el.opening_element.name);
+    if !is_tooltip_root_tag(&tag) && !canonical_tag.is_some_and(is_tooltip_root_tag) {
+        return false;
+    }
+
+    let mut has_content_prop = false;
+    for attr in &el.opening_element.attributes {
+        let JSXAttributeItem::Attribute(a) = attr else {
+            continue;
+        };
+        let JSXAttributeName::Identifier(id) = &a.name else {
+            continue;
+        };
+        let name = id.name.as_str();
+        if known_open_props().contains(name) || name == "defaultOpen" {
+            return false;
+        }
+        if matches!(
+            name,
+            "content" | "label" | "title" | "text" | "tip" | "tooltip" | "description" | "message"
+        ) {
+            has_content_prop = true;
+        }
+    }
+    if has_content_prop {
+        return true;
+    }
+
+    // Without a content prop, a `<Tooltip>` that wraps non-part children (e.g. `<button>`, `<Icon />`, `{children}`)
+    // uses its children as the hover/focus trigger. Only a tooltip whose children are exclusively overlay parts
+    // (like `<Tooltip.Root><Tooltip.Content /></Tooltip.Root>`) lacks a trigger.
+    let mut has_non_part_child = false;
+    let mut has_part_child = false;
+    for child in &el.children {
+        match child {
+            JSXChild::Text(t) => {
+                if !t.value.trim().is_empty() {
+                    has_non_part_child = true;
+                }
+            }
+            JSXChild::Element(sub) => {
+                let sub_tag = jsx_name(&sub.opening_element.name);
+                if is_overlay_part_tag(&sub_tag) {
+                    has_part_child = true;
+                } else {
+                    has_non_part_child = true;
+                }
+            }
+            JSXChild::Fragment(_) | JSXChild::ExpressionContainer(_) | JSXChild::Spread(_) => {
+                has_non_part_child = true;
+            }
+        }
+    }
+    has_non_part_child && !has_part_child
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OpenPropState {
+    /// No `open` / `isOpen` / `show` / `opened` / `visible` attribute on the element.
+    None,
+    /// Shorthand `open`, `open={true}`, or a non-dynamic truthy expression.
+    AlwaysTrue,
+    /// Explicitly `open={false}`.
+    AlwaysFalse,
+    /// Dynamic expression (e.g. `open={isOpen}`, `open={state.open}`) with extracted reference paths.
+    Dynamic(Vec<String>),
+}
+
+fn member_path_of(expr: &Expression<'_>) -> Option<String> {
+    match crate::helpers::jsx::unwrap_parens(expr) {
+        Expression::Identifier(id) => Some(id.name.to_string()),
+        Expression::ThisExpression(_) => Some("this".to_string()),
+        Expression::StaticMemberExpression(m) => {
+            let base = member_path_of(&m.object)?;
+            Some(format!("{base}.{}", m.property.name.as_str()))
+        }
+        Expression::ChainExpression(c) => match &c.expression {
+            oxc_ast::ast::ChainElement::StaticMemberExpression(m) => {
+                let base = member_path_of(&m.object)?;
+                Some(format!("{base}.{}", m.property.name.as_str()))
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+pub fn collect_condition_paths(expr: &Expression<'_>, out: &mut Vec<String>) {
+    let expr = crate::helpers::jsx::unwrap_parens(expr);
+    if let Some(path) = member_path_of(expr) {
+        if !matches!(path.as_str(), "undefined" | "null" | "true" | "false" | "Boolean") {
+            out.push(path);
+        }
+        return;
+    }
+    match expr {
+        Expression::UnaryExpression(u) => collect_condition_paths(&u.argument, out),
+        Expression::LogicalExpression(l) => {
+            collect_condition_paths(&l.left, out);
+            collect_condition_paths(&l.right, out);
+        }
+        Expression::BinaryExpression(b) => {
+            collect_condition_paths(&b.left, out);
+            collect_condition_paths(&b.right, out);
+        }
+        Expression::ConditionalExpression(c) => {
+            collect_condition_paths(&c.test, out);
+            collect_condition_paths(&c.consequent, out);
+            collect_condition_paths(&c.alternate, out);
+        }
+        Expression::ComputedMemberExpression(m) => {
+            collect_condition_paths(&m.object, out);
+        }
+        Expression::CallExpression(c) => {
+            collect_condition_paths(&c.callee, out);
+            for arg in &c.arguments {
+                if let Some(e) = arg.as_expression() {
+                    collect_condition_paths(e, out);
+                }
+            }
+        }
+        Expression::ChainExpression(c) => match &c.expression {
+            oxc_ast::ast::ChainElement::CallExpression(call) => {
+                collect_condition_paths(&call.callee, out);
+                for arg in &call.arguments {
+                    if let Some(e) = arg.as_expression() {
+                        collect_condition_paths(e, out);
+                    }
+                }
+            }
+            oxc_ast::ast::ChainElement::ComputedMemberExpression(m) => {
+                collect_condition_paths(&m.object, out);
+            }
+            oxc_ast::ast::ChainElement::TSNonNullExpression(n) => {
+                collect_condition_paths(&n.expression, out);
+            }
+            _ => {}
+        },
+        _ => {}
+    }
+}
+
+/// Whether a guard condition (`cond_paths`) controls or invalidates the overlay's `open` prop (`open_paths`).
+/// Exact path matches always overlap (`props.open` == `props.open`, `open` == `open`), while sibling
+/// properties (`props.canEdit` vs `props.open`, `modal.enabled` vs `modal.open`) do not.
+pub fn paths_overlap(cond_paths: &[String], open_paths: &[String]) -> bool {
+    for c in cond_paths {
+        for o in open_paths {
+            if c == o {
+                return true;
+            }
+            // A non-`props`/`this` bare identifier guarding a property of itself (e.g. `modal && <Dialog open={modal.open} />`)
+            // also unmounts the dialog when `modal` clears.
+            if !c.contains('.')
+                && !matches!(c.as_str(), "props" | "this")
+                && o.starts_with(c.as_str())
+                && o.as_bytes().get(c.len()) == Some(&b'.')
+            {
+                return true;
+            }
+            if !o.contains('.')
+                && !matches!(o.as_str(), "props" | "this")
+                && c.starts_with(o.as_str())
+                && c.as_bytes().get(o.len()) == Some(&b'.')
+            {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 pub fn is_overlay_package(specifier: &str) -> bool {
@@ -388,6 +583,49 @@ impl OverlayClassifier {
         })
     }
 
+    /// Classify the `open` / `isOpen` / `show` / `opened` / `visible` attribute on an overlay opening element.
+    pub fn open_prop_state(opening: &JSXOpeningElement<'_>) -> OpenPropState {
+        for attr in &opening.attributes {
+            let JSXAttributeItem::Attribute(a) = attr else {
+                continue;
+            };
+            let JSXAttributeName::Identifier(id) = &a.name else {
+                continue;
+            };
+            if !known_open_props().contains(id.name.as_str()) {
+                continue;
+            }
+            return match &a.value {
+                None => OpenPropState::AlwaysTrue,
+                Some(JSXAttributeValue::ExpressionContainer(c)) => {
+                    let Some(expr) = c.expression.as_expression() else {
+                        return OpenPropState::None;
+                    };
+                    match crate::helpers::jsx::unwrap_parens(expr) {
+                        Expression::BooleanLiteral(b) => {
+                            if b.value {
+                                OpenPropState::AlwaysTrue
+                            } else {
+                                OpenPropState::AlwaysFalse
+                            }
+                        }
+                        other => {
+                            let mut paths = Vec::new();
+                            collect_condition_paths(other, &mut paths);
+                            if paths.is_empty() {
+                                OpenPropState::AlwaysTrue
+                            } else {
+                                OpenPropState::Dynamic(paths)
+                            }
+                        }
+                    }
+                }
+                Some(_) => OpenPropState::AlwaysTrue,
+            };
+        }
+        OpenPropState::None
+    }
+
     /// Return the expression of the open-state prop (`open={...}` / `isOpen={...}`), if present.
     pub fn open_prop_expr<'a>(opening: &'a JSXOpeningElement<'a>) -> Option<&'a Expression<'a>> {
         for attr in &opening.attributes {
@@ -431,23 +669,68 @@ impl OverlayClassifier {
         None
     }
 
-    /// Whether an overlay element brings its own trigger (either at call site or inside its own component declaration).
+    /// Whether an overlay element brings its own trigger (either at call site, as a trigger-wrapping
+    /// `<Tooltip>`, or inside its own component declaration / multi-hop wrapper chain).
     pub fn is_self_triggered(
+        &self,
         el: &JSXElement<'_>,
         current_summary: &ModuleSummary,
         project: &ProjectIndex,
     ) -> bool {
+        let tag = jsx_name(&el.opening_element.name);
+        let canon = self.canonical_library_tag(&tag);
+        if is_self_triggered_tooltip_element(el, canon.as_deref()) {
+            return true;
+        }
         if Self::has_self_trigger(el, current_summary, project) {
             return true;
         }
-        let tag = jsx_name(&el.opening_element.name);
         let root = tag.split('.').next().unwrap_or(&tag);
-        if let Some((_, decl)) = project.resolve_declaration(current_summary, root) {
-            if decl.self_triggers_overlay {
-                return true;
+        let mut seen = HashSet::new();
+        Self::decl_is_self_triggered(current_summary, root, project, 0, &mut seen)
+    }
+
+    fn decl_is_self_triggered(
+        summary: &ModuleSummary,
+        root: &str,
+        project: &ProjectIndex,
+        depth: usize,
+        seen: &mut HashSet<(std::path::PathBuf, String)>,
+    ) -> bool {
+        if depth >= 4 {
+            return false;
+        }
+        let Some((decl_file, decl)) = project.resolve_declaration(summary, root) else {
+            return false;
+        };
+        if !seen.insert((decl_file.clone(), decl.name.clone())) {
+            return false;
+        }
+        if decl.self_triggers_overlay {
+            return true;
+        }
+        if decl.returned_root_tags.is_empty() {
+            return false;
+        }
+        let decl_module = if decl_file == summary.file {
+            None
+        } else {
+            project.load_module(&decl_file)
+        };
+        let target_summary = decl_module.as_deref().unwrap_or(summary);
+        let mut checked_any = false;
+        for returned_tag in &decl.returned_root_tags {
+            let returned_root = returned_tag.split('.').next().unwrap_or(returned_tag);
+            if returned_root == root && decl_file == summary.file {
+                continue;
+            }
+            if Self::decl_is_self_triggered(target_summary, returned_root, project, depth + 1, seen) {
+                checked_any = true;
+            } else {
+                return false;
             }
         }
-        false
+        checked_any
     }
 
     /// Whether an overlay element contains its own trigger (e.g. `<Dialog.Trigger>`, `<MenuButton>`,

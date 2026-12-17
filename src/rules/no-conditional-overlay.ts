@@ -1,6 +1,16 @@
 import { defineRule, type ESTree, type Fixer, type Node } from "@oxlint/plugins";
 import { componentHasTag } from "../utils/components.ts";
-import { hasAttribute, jsxName, overlayResolver, PART, TAG, unwrap } from "../utils/overlays.ts";
+import {
+  collectConditionPaths,
+  hasAttribute,
+  jsxName,
+  openPropState,
+  overlayResolver,
+  PART,
+  pathsOverlap,
+  TAG,
+  unwrap,
+} from "../utils/overlays.ts";
 
 interface Options {
   /** Regex for overlay component names. Matches count wherever the component comes from. */
@@ -138,23 +148,31 @@ export default defineRule({
       context.report({ messageId: "conditional", node, data: { name }, suggest });
     }
 
+    function conditionControlsOverlay(condition: ESTree.Node | null | undefined, overlay: ESTree.JSXElement): boolean {
+      const state = openPropState(overlay);
+      if (state.kind === "always-false") return false;
+      if (state.kind === "dynamic") {
+        return pathsOverlap(collectConditionPaths(condition), state.paths);
+      }
+      return true;
+    }
+
     function checkFunction(fn: ESTree.Function | ESTree.ArrowFunctionExpression) {
       const body = fn.body as ESTree.Node | null;
       if (body?.type !== "BlockStatement") return;
       const last = [...body.body].reverse().find((statement) => statement.type === "ReturnStatement") as ESTree.ReturnStatement | undefined;
       const overlay = last ? overlayIn(last.argument as ESTree.Node | null) : null;
       if (!overlay || selfTriggered(current(), overlay, 0)) return;
-      const openAttribute = overlay.openingElement.attributes.find(
-        (attribute): attribute is ESTree.JSXAttribute =>
-          attribute.type === "JSXAttribute" && attribute.name.type === "JSXIdentifier" && attribute.name.name === "open",
-      );
-      const openNames =
-        openAttribute?.value?.type === "JSXExpressionContainer" ? identifiers(openAttribute.value.expression as ESTree.Node) : [];
+      const state = openPropState(overlay);
+      if (state.kind === "always-false") return;
       for (const statement of body.body) {
         if (statement === last) break;
         if (statement.type !== "IfStatement" || !returnsNothing(statement.consequent as ESTree.Node)) continue;
-        const names = identifiers(statement.test);
-        if (names.some((name) => openNames.includes(name) || openState.test(name))) {
+        const shouldReport =
+          state.kind === "dynamic"
+            ? pathsOverlap(collectConditionPaths(statement.test), state.paths)
+            : identifiers(statement.test).some((name) => openState.test(name));
+        if (shouldReport) {
           context.report({ messageId: "earlyReturn", node: statement, data: { name: jsxName(overlay.openingElement.name) } });
         }
       }
@@ -164,7 +182,9 @@ export default defineRule({
       LogicalExpression(node: ESTree.LogicalExpression) {
         if (node.operator !== "&&" || !inJsx(node)) return;
         const overlay = overlayIn(node.right);
-        if (overlay && !selfTriggered(current(), overlay, 0)) reportConditional(node, overlay, unwrap(node.left));
+        if (overlay && !selfTriggered(current(), overlay, 0) && conditionControlsOverlay(node.left, overlay)) {
+          reportConditional(node, overlay, unwrap(node.left));
+        }
       },
       ConditionalExpression(node: ESTree.ConditionalExpression) {
         if (!inJsx(node)) return;
@@ -173,7 +193,9 @@ export default defineRule({
         // `isMobile ? <Drawer /> : <Dialog />` picks an overlay, it doesn't open one.
         if (consequent && alternate) return;
         const overlay = consequent ?? alternate;
-        if (overlay && !selfTriggered(current(), overlay, 0)) reportConditional(node, overlay, null);
+        if (overlay && !selfTriggered(current(), overlay, 0) && conditionControlsOverlay(node.test, overlay)) {
+          reportConditional(node, overlay, null);
+        }
       },
       FunctionDeclaration: checkFunction,
       FunctionExpression: checkFunction,
