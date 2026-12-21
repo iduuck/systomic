@@ -158,6 +158,21 @@ export function Accordion(props: AccordionProps) {}
 export function Dialog(props: DialogProps) {}
 ```
 
+## `@systomic-max`
+
+How often a component may be rendered in one view (one component or render function). `when <prop>=<value>` only counts elements with that static prop value; each line is counted on its own. Exclusive branches (`?:`, `if` / `else`, `switch`) take the larger side instead of adding up. Used by [`component-limit`](/rules/component-limit).
+
+```tsx
+/** @systomic-max 1 */
+export function PageHeader(props: PageHeaderProps) {}
+
+/**
+ * @systomic-max 1 when variant=primary
+ * @systomic-max 3 when variant=danger
+ */
+export function Button(props: ButtonProps) {}
+```
+
 ## `@systomic-inside`
 
 The parent a child component must be rendered inside. `|` lists alternatives, and lowercase alternatives can be satisfied by a prop on the element itself. Used by [`required-parent`](/rules/required-parent).
