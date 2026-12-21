@@ -1,0 +1,53 @@
+src/index.ts
+  s_ccf61e853fcad4::t_67a2a3a9664c57 7,40
+test/fixtures/src/design-system/index.ts
+  s_ccf61e853fcad4::t_73227e15c8c7b6 12
+configs/recommended.json
+  s_ccf61e853fcad4::t_67a2a3a9664c57 14
+examples/src/rules/component-limit/invalid.tsx
+  s_ccf61e853fcad4::t_4a8cef9ef63655 1-21
+site/src/lib/rules.ts
+  s_ccf61e853fcad4::t_4a8cef9ef63655 158
+  s_ccf61e853fcad4::t_fd7acc64b0023d 159-177
+  s_ccf61e853fcad4::t_552b47f71fd11d 178-179
+README.md
+  s_ccf61e853fcad4::t_67a2a3a9664c57 61
+test/fixtures/src/design-system/components/page-chrome.tsx
+  s_ccf61e853fcad4::t_73227e15c8c7b6 1-10,12-18
+  s_ccf61e853fcad4::t_ed2c844c4bf64a 11
+site/src/pages/annotations.md
+  s_ccf61e853fcad4::t_fd7acc64b0023d 161-175
+docs/rules/component-limit.md
+  s_ccf61e853fcad4::t_680496796ab8e0 1-60
+examples/src/rules/component-limit/valid.tsx
+  s_ccf61e853fcad4::t_4a8cef9ef63655 1-36
+.changeset/component-limit-rule.md
+  s_ccf61e853fcad4::t_4a8cef9ef63655 1-5
+site/src/pages/configuration.md
+  s_ccf61e853fcad4::t_67a2a3a9664c57 74
+examples/src/design-system/page-header.tsx
+  s_ccf61e853fcad4::t_4a8cef9ef63655 1-15
+test/component-limit.test.ts
+  s_ccf61e853fcad4::t_c6d9e6156d95bd 1-5,7-82,85-110,112-233,236-238,241-248
+  s_ccf61e853fcad4::t_ed2c844c4bf64a 6,83-84,111,234-235,239-240
+src/rules/component-limit.ts
+  s_ccf61e853fcad4::t_c5579e80bb1a52 237,239
+  s_ccf61e853fcad4::t_337cd6f09f1f43 1-22,34-236,238,240-266,268-474
+  s_ccf61e853fcad4::t_75b6dedffbbeb1 23-33,267
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bd12657b863659c6a2776df4aa1537ef127501c2",
+  "prompts": {},
+  "sessions": {
+    "s_ccf61e853fcad4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6718f57-1492-46fe-9fea-fd2929c60533",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}
