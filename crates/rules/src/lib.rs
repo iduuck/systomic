@@ -217,6 +217,7 @@ const JS_RULES: &[(&str, JsRuleFn)] = &[
     (rules::require_parts::RULE_NAME, rules::require_parts::check_js),
     (rules::component_icons::RULE_NAME, rules::component_icons::check_js),
     (rules::component_overrides::RULE_NAME, rules::component_overrides::check_js),
+    (rules::component_limit::RULE_NAME, rules::component_limit::check_js),
 ];
 
 const CSS_RULES: &[(&str, CssRuleFn)] = &[

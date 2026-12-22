@@ -437,6 +437,19 @@ pub const RULES: &[RuleMeta] = &[
         wave: 3,
         description: "Enforce `@systomic-allow` and `@systomic-disallow` component contracts at call sites.",
     },
+    RuleMeta {
+        name: "component-limit",
+        legacy_name: "component-limit",
+        category: RuleCategory::Convention,
+        preset: Preset::Recommended,
+        default_severity: Severity::Warn,
+        supports_js: true,
+        supports_css: false,
+        fixable: false,
+        status: RuleStatus::Implemented,
+        wave: 3,
+        description: "Components rendered more often in one render scope than `@systomic-max` or configured limits allow.",
+    },
 ];
 
 pub fn all_rules() -> &'static [RuleMeta] {

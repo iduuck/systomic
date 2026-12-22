@@ -1,4 +1,5 @@
 pub mod component_icons;
+pub mod component_limit;
 pub mod component_overrides;
 pub mod interactive_cursor;
 pub mod letter_spacing;

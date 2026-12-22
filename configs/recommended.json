@@ -11,6 +11,7 @@
     "systomic/required-parts": "error",
     "systomic/animated-icon-swap": "warn",
     "systomic/animation-duration": "warn",
+    "systomic/component-limit": "warn",
     "systomic/concentric-radius": "warn",
     "systomic/dropdown-scroll-padding": "warn",
     "systomic/enforce-skeleton": "warn",
