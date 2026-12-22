@@ -53,15 +53,15 @@ try {
   }
   console.log(`✓ version: ${ver.stdout.trim()}`);
 
-  // 2. rules --json -> all 29 implemented
+  // 2. rules --json -> all 30 implemented
   const rulesRes = run(["rules", "--json"]);
   if (rulesRes.status !== 0) {
     throw new Error(`rules --json failed:\n${rulesRes.stderr}`);
   }
   const rules = JSON.parse(rulesRes.stdout) as { name: string; status: string }[];
   const implemented = rules.filter((r) => r.status === "implemented").length;
-  if (rules.length !== 29 || implemented !== 29) {
-    throw new Error(`Expected 29/29 implemented rules, got ${implemented}/${rules.length}`);
+  if (rules.length !== 30 || implemented !== 30) {
+    throw new Error(`Expected 30/30 implemented rules, got ${implemented}/${rules.length}`);
   }
   console.log(`✓ rules: ${implemented}/${rules.length} implemented`);
 

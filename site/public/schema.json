@@ -249,6 +249,10 @@
         "component-overrides": {
           "description": "Enforce `@systomic-allow` and `@systomic-disallow` component contracts at call sites.",
           "$ref": "#/$defs/ruleEntry"
+        },
+        "component-limit": {
+          "description": "Components rendered more often in one render scope than `@systomic-max` or configured limits allow.",
+          "$ref": "#/$defs/ruleEntry"
         }
       },
       "additionalProperties": {
@@ -389,6 +393,10 @@
               },
               "component-overrides": {
                 "description": "Enforce `@systomic-allow` and `@systomic-disallow` component contracts at call sites.",
+                "$ref": "#/$defs/ruleEntry"
+              },
+              "component-limit": {
+                "description": "Components rendered more often in one render scope than `@systomic-max` or configured limits allow.",
                 "$ref": "#/$defs/ruleEntry"
               }
             },

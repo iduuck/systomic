@@ -60,6 +60,29 @@ export const rules: Rule[] = [
     },
   },
   {
+    id: "component-limit",
+    legacyId: "component-limit",
+    title: "Component limit",
+    group: "components",
+    preset: "rule",
+    severity: "warn",
+    css: false,
+    fix: null,
+    summary: "Components rendered more often in one view than the design system allows.",
+    lede: "Two primary buttons in one dialog footer, or two page headers on one screen, leave the user without a clear next step. Declare the limit once and every view is counted, branch by branch.",
+    related: ["component-overrides", "require-parts", "prefer-component"],
+    demo: {
+      before: `<DialogFooter>
+  <Button variant="primary" />
+  <Button variant="primary" />
+</DialogFooter>`,
+      after: `<DialogFooter>
+  <Button variant="secondary" />
+  <Button variant="primary" />
+</DialogFooter>`,
+    },
+  },
+  {
     id: "component-overrides",
     legacyId: "component-overrides",
     title: "Component overrides",

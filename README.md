@@ -58,6 +58,7 @@ Two presets:
 | [`required-parts`](docs/rules/required-parts.md) | error | | Accordion, Dialog, Tabs, … without a required part, based on `@systomic-parts` or the `parts` option. |
 | [`animated-icon-swap`](docs/rules/animated-icon-swap.md) | warn | | `{on ? <IconA /> : <IconB />}` without animation. |
 | [`animation-duration`](docs/rules/animation-duration.md) | warn | ✓ | Animations longer than their element allows: 160ms press, 200ms tooltip, 250ms dropdown, 300ms default, 400ms toast, 500ms modal. |
+| [`component-limit`](docs/rules/component-limit.md) | warn | | Components rendered more often in one view than allowed (two primary buttons, two page headers), based on `@systomic-max` or the `limits` option. Exclusive branches (`?:`, `if`/`else`, `switch`) don't add up. |
 | [`concentric-radius`](docs/rules/concentric-radius.md) | warn | ✓ | Nested rounded corners that aren't concentric: the inner radius should be the outer radius minus padding and border. |
 | [`dropdown-scroll-padding`](docs/rules/dropdown-scroll-padding.md) | warn | ✓ | Scrolling selects, comboboxes and menus with padding but no `scroll-padding-block`. Autofix. |
 | [`enforce-skeleton`](docs/rules/enforce-skeleton.md) | warn | | Loading content that renders nothing (`{data && …}`, `if (isPending) return null`, `<Suspense fallback={null}>`) instead of a skeleton: layout shift. |

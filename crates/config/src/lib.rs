@@ -948,13 +948,14 @@ mod tests {
     }
 
     #[test]
-    fn schema_contains_all_29_rules() {
+    fn schema_contains_all_30_rules() {
         let schema = generate_schema();
         let props = schema["properties"]["rules"]["properties"]
             .as_object()
             .unwrap();
-        assert_eq!(props.len(), 29);
+        assert_eq!(props.len(), 30);
         assert!(props.contains_key("prefer-focus-visible"));
+        assert!(props.contains_key("component-limit"));
         assert!(props.contains_key("interactive-cursor"));
 
         let reporter_enum = schema["properties"]["reporter"]["enum"]
