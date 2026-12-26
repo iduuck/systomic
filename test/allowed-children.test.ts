@@ -72,6 +72,21 @@ ruleTester.run("allowed-children", rule, {
     // Local and nested annotated components.
     { code: `/** @systomic-children MenuItem */\nfunction MenuList({ children }) { return <div role="menu">{children}</div>; }\n<MenuList><MenuItem /></MenuList>` },
     { code: `export function Page() {\n  /** @systomic-children MenuItem */\n  const MenuList = ({ children }) => <div role="menu">{children}</div>;\n  return <MenuList><MenuItem /></MenuList>;\n}` },
+    // Nested components are scoped: same-named components in other functions keep their own contract.
+    { code: `function Inbox() {\n  /** @systomic-children MenuItem */\n  const MenuList = ({ children }) => <div role="menu">{children}</div>;\n  return <MenuList><MenuItem /></MenuList>;\n}\nfunction Settings() {\n  /** @systomic-children MenuGroup */\n  const MenuList = ({ children }) => <div role="menu">{children}</div>;\n  return <MenuList><MenuGroup /></MenuList>;\n}\n` },
+    { code: `function Inbox() {\n  /** @systomic-children MenuItem */\n  const MenuList = ({ children }) => <div role="menu">{children}</div>;\n  return <MenuList><MenuItem /></MenuList>;\n}\nfunction Plain() {\n  const MenuList = ({ children }) => <div>{children}</div>;\n  return <MenuList><div /></MenuList>;\n}\n` },
+    { code: `function Plain() {\n  const MenuList = ({ children }) => <div>{children}</div>;\n  return <MenuList><div /></MenuList>;\n}\nfunction Inbox() {\n  /** @systomic-children MenuItem */\n  const MenuList = ({ children }) => <div role="menu">{children}</div>;\n  return <MenuList><MenuItem /></MenuList>;\n}\n` },
+    // A nested component shadows an annotated top-level one.
+    { code: `/** @systomic-children MenuItem */\nfunction MenuList({ children }) { return <div role="menu">{children}</div>; }\nfunction Plain() {\n  const MenuList = ({ children }) => <div>{children}</div>;\n  return <MenuList><div /></MenuList>;\n}\n<MenuList><MenuItem /></MenuList>` },
+    // \`switch\` and \`try\` returns in block callbacks.
+    { options, code: `<ButtonGroup>{actions.map((action) => { switch (action.kind) { case "primary": return <Button key="p" />; default: return <Button key="d" />; } })}</ButtonGroup>` },
+    { options, code: `<ButtonGroup>{actions.map((action) => { try { return <Button key={action.id} />; } catch { return <Button key="fallback" />; } finally { log(action); } })}</ButtonGroup>` },
+    // The left side of \`&&\` is never rendered as an element.
+    { options, code: `<ButtonGroup>{(custom ?? <span />) && <Button />}</ButtonGroup>` },
+    { options, code: `<ButtonGroup>{<div /> && <Button />}</ButtonGroup>` },
+    // Expression statements in block callbacks are discarded, only returns render.
+    { options, code: `<ButtonGroup>{actions.map((action) => { preview && <span />; return <Button key={action.id} />; })}</ButtonGroup>` },
+    { options, code: `<ButtonGroup>{actions.map(function (action) { <div />; return <Button key={action.id} />; })}</ButtonGroup>` },
     // The config wins over the annotation.
     { filename, options: [{ children: { TabsList: ["TabsTrigger", "TabsIndicator"] } }], code: tabs + `<TabsList><TabsTrigger value="a" /><TabsIndicator /></TabsList>` },
   ],
@@ -142,6 +157,36 @@ ruleTester.run("allowed-children", rule, {
       code: `export function Page() {\n  /** @systomic-children MenuItem */\n  const MenuList = ({ children }) => <div role="menu">{children}</div>;\n  return <MenuList><MenuItem /><div /></MenuList>;\n}`,
       errors: [notAllowed("div", "MenuList", "`<MenuItem>`")],
     },
+    // Nested components are scoped: each function's \`MenuList\` uses its own contract.
+    {
+      code: `function Inbox() {\n  /** @systomic-children MenuItem */\n  const MenuList = ({ children }) => <div role="menu">{children}</div>;\n  return <MenuList><MenuItem /></MenuList>;\n}\nfunction Settings() {\n  /** @systomic-children MenuGroup */\n  const MenuList = ({ children }) => <div role="menu">{children}</div>;\n  return <MenuList><MenuItem /></MenuList>;\n}\n`,
+      errors: [notAllowed("MenuItem", "MenuList", "`<MenuGroup>`")],
+    },
+    {
+      code: `function Inbox() {\n  /** @systomic-children MenuItem */\n  const MenuList = ({ children }) => <div role="menu">{children}</div>;\n  return <MenuList><MenuGroup /></MenuList>;\n}\nfunction Settings() {\n  /** @systomic-children MenuGroup */\n  const MenuList = ({ children }) => <div role="menu">{children}</div>;\n  return <MenuList><MenuGroup /></MenuList>;\n}\n`,
+      errors: [notAllowed("MenuGroup", "MenuList", "`<MenuItem>`")],
+    },
+    { code: `function Plain() {\n  const MenuList = ({ children }) => <div>{children}</div>;\n  return <MenuList><div /></MenuList>;\n}\nfunction Inbox() {\n  /** @systomic-children MenuItem */\n  const MenuList = ({ children }) => <div role="menu">{children}</div>;\n  return <MenuList><div /></MenuList>;\n}\n`, errors: [notAllowed("div", "MenuList", "`<MenuItem>`")] },
+    // The top-level component is still checked outside the function that shadows it.
+    { code: `/** @systomic-children MenuItem */\nfunction MenuList({ children }) { return <div role="menu">{children}</div>; }\nfunction Plain() {\n  const MenuList = ({ children }) => <div>{children}</div>;\n  return <MenuList><div /></MenuList>;\n}\n<MenuList><hr /></MenuList>`, errors: [notAllowed("hr", "MenuList", "`<MenuItem>`")] },
+    // \`switch\` and \`try\` returns in block callbacks.
+    {
+      options,
+      code: `<ButtonGroup>{actions.map((action) => { switch (action.kind) { case "separator": return <hr key="s" />; case "primary": return <Button key="p" />; default: return <span key="d" />; } })}</ButtonGroup>`,
+      errors: [notAllowed("hr", "ButtonGroup", "`<Button>`"), notAllowed("span", "ButtonGroup", "`<Button>`")],
+    },
+    {
+      options,
+      code: `<ButtonGroup>{actions.map((action) => { try { return <div key="t" />; } catch { return <span key="c" />; } finally { if (done) return <hr key="f" />; } })}</ButtonGroup>`,
+      errors: [notAllowed("div", "ButtonGroup", "`<Button>`"), notAllowed("span", "ButtonGroup", "`<Button>`"), notAllowed("hr", "ButtonGroup", "`<Button>`")],
+    },
+    // Only the right side of \`&&\` renders.
+    { options, code: `<ButtonGroup>{<Button /> && <span />}</ButtonGroup>`, errors: [notAllowed("span", "ButtonGroup", "`<Button>`")] },
+    { options, code: `<ButtonGroup>{(custom ?? <Button />) && <div />}</ButtonGroup>`, errors: [notAllowed("div", "ButtonGroup", "`<Button>`")] },
+    // \`||\` and \`??\` can render either side.
+    { options, code: `<ButtonGroup>{(custom ?? <span />) || <div />}</ButtonGroup>`, errors: 2 },
+    // A discarded expression statement doesn't count, the returned element does.
+    { options, code: `<ButtonGroup>{actions.map((action) => { <Button />; return <div key={action.id} />; })}</ButtonGroup>`, errors: [notAllowed("div", "ButtonGroup", "`<Button>`")] },
     // Nested containers are each checked against their own list.
     {
       options: [{ children: { Menu: ["MenuGroup"], MenuGroup: ["MenuItem"] } }],

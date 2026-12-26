@@ -37,27 +37,6 @@ function unwrap(node: ESTree.Node): ESTree.Node {
   return current;
 }
 
-/** Visit every node below `node` (not `node` itself). */
-function walk(node: ESTree.Node, visit: (child: ESTree.Node) => void) {
-  const record = node as AnyNode;
-  for (const key in record) {
-    if (key === "parent" || key === "loc" || key === "range") continue;
-    const value = record[key];
-    if (!value || typeof value !== "object") continue;
-    if (Array.isArray(value)) {
-      for (const child of value) {
-        if (child && typeof child === "object" && typeof (child as AnyNode).type === "string") {
-          visit(child as ESTree.Node);
-          walk(child as ESTree.Node, visit);
-        }
-      }
-    } else if (typeof (value as AnyNode).type === "string") {
-      visit(value as ESTree.Node);
-      walk(value as ESTree.Node, visit);
-    }
-  }
-}
-
 interface Imports {
   /** Local name to imported name (`import { TabsTrigger as Trigger }`). */
   named: Map<string, string>;
@@ -119,33 +98,75 @@ function tagNames(tag: string, imports: Imports): string[] {
 
 const isFragment = (names: readonly string[]): boolean => names.some((name) => name === "Fragment" || name.endsWith(".Fragment"));
 
-const nestedCache = new WeakMap<ParsedModule, Map<string, string[]>>();
+/** A component declared inside a function or block, with the block it is visible in. */
+interface NestedDecl {
+  scopeStart: number;
+  scopeEnd: number;
+  /** `null` when the declaration has no `@systomic-children`: it still shadows outer ones. */
+  values: string[] | null;
+}
 
-/** `@systomic-children` on components declared anywhere in the file, including inside other functions. */
-function nestedAnnotations(module: ParsedModule): Map<string, string[]> {
+const nestedCache = new WeakMap<ParsedModule, Map<string, NestedDecl[]>>();
+
+/**
+ * Components declared inside functions and blocks (top-level ones are resolved through the module index),
+ * scoped lexically so two functions can each declare their own `MenuList` with a different (or no) contract.
+ */
+function nestedDeclarations(module: ParsedModule): Map<string, NestedDecl[]> {
   let found = nestedCache.get(module);
   if (found) return found;
-  const result = new Map<string, string[]>();
+  const result = new Map<string, NestedDecl[]>();
   found = result;
   nestedCache.set(module, result);
-  if (!module.text.includes(TAG)) return result;
+  const scopes: [number, number][] = [];
   const record = (name: string, offset: number) => {
-    if (!isComponent(name) || result.has(name)) return;
+    const scope = scopes.at(-1);
+    if (!scope || !isComponent(name)) return;
     const comment = commentAbove(module.text, module.comments, offset);
-    if (comment === null) return;
-    const values = commentTagValues(comment, TAG);
-    if (values) result.set(name, splitValues(values));
+    const values = comment === null ? null : commentTagValues(comment, TAG);
+    let list = result.get(name);
+    if (!list) {
+      list = [];
+      result.set(name, list);
+    }
+    list.push({ scopeStart: scope[0], scopeEnd: scope[1], values: values ? splitValues(values) : null });
   };
-  walk(module.program as unknown as ESTree.Node, (node) => {
-    if ((node.type === "FunctionDeclaration" || node.type === "FunctionExpression") && node.id) {
+  const visit = (node: ESTree.Node) => {
+    if (node.type === "FunctionDeclaration" && node.id) {
       record(node.id.name, node.start);
     } else if (node.type === "VariableDeclaration") {
       for (const declarator of node.declarations) {
         if (declarator.id.type === "Identifier") record(declarator.id.name, node.start);
       }
     }
-  });
+    const isScope = node.type === "BlockStatement";
+    if (isScope) scopes.push([node.start, node.end]);
+    const fields = node as AnyNode;
+    for (const key in fields) {
+      if (key === "parent" || key === "loc" || key === "range") continue;
+      const value = fields[key];
+      if (!value || typeof value !== "object") continue;
+      if (Array.isArray(value)) {
+        for (const child of value) {
+          if (child && typeof child === "object" && typeof (child as AnyNode).type === "string") visit(child as ESTree.Node);
+        }
+      } else if (typeof (value as AnyNode).type === "string") {
+        visit(value as ESTree.Node);
+      }
+    }
+    if (isScope) scopes.pop();
+  };
+  visit(module.program as unknown as ESTree.Node);
   return result;
+}
+
+/** The innermost nested declaration of a name visible at `offset`. */
+function innermost(decls: readonly NestedDecl[] | undefined, offset: number): NestedDecl | null {
+  let best: NestedDecl | null = null;
+  for (const decl of decls ?? []) {
+    if (decl.scopeStart <= offset && offset < decl.scopeEnd && (!best || decl.scopeStart > best.scopeStart)) best = decl;
+  }
+  return best;
 }
 
 /**
@@ -184,7 +205,8 @@ function collectExpression(node: ESTree.Node, out: ESTree.JSXElement[]) {
       collectExpression(expression.alternate as ESTree.Node, out);
       return;
     case "LogicalExpression":
-      collectExpression(expression.left as ESTree.Node, out);
+      // `a && <X />` renders `a` only when it is falsy, never as an element.
+      if (expression.operator !== "&&") collectExpression(expression.left as ESTree.Node, out);
       collectExpression(expression.right as ESTree.Node, out);
       return;
     case "ArrayExpression":
@@ -222,11 +244,9 @@ function collectStatements(statements: readonly ESTree.Node[], out: ESTree.JSXEl
   for (const statement of statements) collectStatement(statement, out);
 }
 
+/** Only returned values are rendered; expression statements are discarded. */
 function collectStatement(statement: ESTree.Node, out: ESTree.JSXElement[]) {
   switch (statement.type) {
-    case "ExpressionStatement":
-      collectExpression(statement.expression as ESTree.Node, out);
-      return;
     case "ReturnStatement":
       if (statement.argument) collectExpression(statement.argument as ESTree.Node, out);
       return;
@@ -236,6 +256,17 @@ function collectStatement(statement: ESTree.Node, out: ESTree.JSXElement[]) {
     case "IfStatement":
       collectStatement(statement.consequent as ESTree.Node, out);
       if (statement.alternate) collectStatement(statement.alternate as ESTree.Node, out);
+      return;
+    case "SwitchStatement":
+      for (const switchCase of statement.cases) collectStatements(switchCase.consequent as ESTree.Node[], out);
+      return;
+    case "TryStatement":
+      collectStatements(statement.block.body as ESTree.Node[], out);
+      if (statement.handler) collectStatements(statement.handler.body.body as ESTree.Node[], out);
+      if (statement.finalizer) collectStatements(statement.finalizer.body as ESTree.Node[], out);
+      return;
+    case "LabeledStatement":
+      collectStatement(statement.body as ESTree.Node, out);
       return;
     default:
       return;
@@ -279,8 +310,7 @@ export default defineRule({
       const dot = tag.indexOf(".");
       if (dot === -1) {
         const values = componentTagValues(current(), tag, TAG, settings)?.values;
-        if (values) return splitValues(values);
-        return nestedAnnotations(current()).get(tag) ?? null;
+        return values ? splitValues(values) : null;
       }
       // `<UI.TabsList>` with `import * as UI`: look up `TabsList` in the imported module.
       const found = resolve(tag);
@@ -306,14 +336,18 @@ export default defineRule({
       return id?.type === "Identifier" && id.name ? id.name : null;
     }
 
-    function allowedFor(tag: string): string[] | null {
-      if (cache.has(tag)) return cache.get(tag)!;
+    function allowedFor(tag: string, offset: number): string[] | null {
+      // A component declared in an enclosing function or block shadows top-level and imported ones.
+      const local = tag.includes(".") || !isComponent(tag) ? null : innermost(nestedDeclarations(current()).get(tag), offset);
+      const key = `${tag}\0${local ? local.scopeStart : -1}`;
+      if (cache.has(key)) return cache.get(key)!;
       // The config wins over annotations.
       const configuredFor = tagNames(tag, imports).find((name) => Object.hasOwn(configured, name));
       let allowed = configuredFor !== undefined ? splitValues(configured[configuredFor]!) : null;
-      if (!allowed && isComponent(tag)) allowed = fromAnnotation(tag);
+      if (!allowed && local) allowed = local.values;
+      else if (!allowed && isComponent(tag)) allowed = fromAnnotation(tag);
       if (allowed && allowed.length === 0) allowed = null;
-      cache.set(tag, allowed);
+      cache.set(key, allowed);
       return allowed;
     }
 
@@ -321,7 +355,7 @@ export default defineRule({
       JSXElement(node: ESTree.JSXElement) {
         if (node.children.length === 0) return;
         const name = jsxName(node.openingElement.name);
-        const allowed = allowedFor(name);
+        const allowed = allowedFor(name, node.start);
         if (!allowed) return;
 
         const direct: ESTree.JSXElement[] = [];

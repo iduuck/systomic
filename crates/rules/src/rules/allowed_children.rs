@@ -5,8 +5,8 @@
 use std::collections::HashMap;
 
 use oxc_ast::ast::{
-    Argument, BindingPatternKind, ChainElement, Expression, Function, JSXChild, JSXElement,
-    Statement, VariableDeclaration,
+    Argument, BindingPatternKind, BlockStatement, ChainElement, Expression, Function,
+    FunctionBody, JSXChild, JSXElement, LogicalOperator, Statement, VariableDeclaration,
 };
 use oxc_ast_visit::{Visit, walk};
 use oxc_span::GetSpan;
@@ -41,11 +41,10 @@ pub fn check_js(ctx: &mut JsRuleContext<'_, '_>) {
     let mut nested = NestedAnnotations {
         source: ctx.source,
         comments: &program.comments,
+        scopes: Vec::new(),
         found: HashMap::new(),
     };
-    if ctx.source.contains(CHILDREN_TAG) {
-        nested.visit_program(program);
-    }
+    nested.visit_program(program);
 
     let mut visitor = Visitor {
         nested: nested.found,
@@ -73,35 +72,74 @@ fn is_component_name(name: &str) -> bool {
     name.starts_with(|c: char| c.is_ascii_uppercase())
 }
 
-/// `@systomic-children` annotations on components declared anywhere in the file, including
-/// components nested inside other functions (which the module summary doesn't index).
+/// A component declared inside a function or block (not at the top level, which the module
+/// summary already indexes), with the block it is visible in and its `@systomic-children`.
+#[derive(Debug, Clone)]
+struct NestedDecl {
+    scope_start: u32,
+    scope_end: u32,
+    /// `None` when the declaration has no `@systomic-children`: it still shadows outer ones.
+    values: Option<Vec<String>>,
+}
+
+/// Components declared inside functions and blocks, scoped lexically so two functions can
+/// each declare their own `MenuList` with a different (or no) contract.
 struct NestedAnnotations<'s, 'c> {
     source: &'s str,
     comments: &'c [oxc_ast::Comment],
-    found: HashMap<String, Vec<String>>,
+    /// Spans of the enclosing blocks / function bodies, innermost last.
+    scopes: Vec<(u32, u32)>,
+    found: HashMap<String, Vec<NestedDecl>>,
 }
 
 impl NestedAnnotations<'_, '_> {
     fn record(&mut self, name: &str, offset: u32) {
-        if !is_component_name(name) || self.found.contains_key(name) {
+        if !is_component_name(name) {
             return;
         }
-        let Some(comment) = comment_above(self.source, self.comments, offset) else {
+        // Top-level declarations are resolved through the module summary.
+        let Some(&(scope_start, scope_end)) = self.scopes.last() else {
             return;
         };
-        let values = split_values(comment_tag_values(comment, CHILDREN_TAG));
-        if !values.is_empty() {
-            self.found.insert(name.to_string(), values);
-        }
+        let values = comment_above(self.source, self.comments, offset)
+            .map(|comment| split_values(comment_tag_values(comment, CHILDREN_TAG)))
+            .filter(|v| !v.is_empty());
+        self.found.entry(name.to_string()).or_default().push(NestedDecl {
+            scope_start,
+            scope_end,
+            values,
+        });
     }
+}
+
+/// The innermost nested declaration of a name visible at `offset`.
+fn innermost(decls: &[NestedDecl], offset: u32) -> Option<&NestedDecl> {
+    decls
+        .iter()
+        .filter(|d| d.scope_start <= offset && offset < d.scope_end)
+        .max_by_key(|d| d.scope_start)
 }
 
 impl<'a> Visit<'a> for NestedAnnotations<'_, '_> {
     fn visit_function(&mut self, func: &Function<'a>, flags: oxc_semantic::ScopeFlags) {
-        if let Some(id) = &func.id {
-            self.record(id.name.as_str(), func.span.start);
+        if func.is_declaration() {
+            if let Some(id) = &func.id {
+                self.record(id.name.as_str(), func.span.start);
+            }
         }
         walk::walk_function(self, func, flags);
+    }
+
+    fn visit_function_body(&mut self, body: &FunctionBody<'a>) {
+        self.scopes.push((body.span.start, body.span.end));
+        walk::walk_function_body(self, body);
+        self.scopes.pop();
+    }
+
+    fn visit_block_statement(&mut self, block: &BlockStatement<'a>) {
+        self.scopes.push((block.span.start, block.span.end));
+        walk::walk_block_statement(self, block);
+        self.scopes.pop();
     }
 
     fn visit_variable_declaration(&mut self, decl: &VariableDeclaration<'a>) {
@@ -117,9 +155,9 @@ impl<'a> Visit<'a> for NestedAnnotations<'_, '_> {
 struct Visitor<'a, 'b, 'c> {
     ctx: &'c mut JsRuleContext<'a, 'b>,
     option_children: HashMap<String, Vec<String>>,
-    nested: HashMap<String, Vec<String>>,
-    /// Container tag -> allowed direct children.
-    cache: HashMap<String, Option<Vec<String>>>,
+    nested: HashMap<String, Vec<NestedDecl>>,
+    /// (container tag, scope of the nested declaration it resolves to) -> allowed direct children.
+    cache: HashMap<(String, u32), Option<Vec<String>>>,
 }
 
 /// Names a tag may be matched by: as written, through its imported name
@@ -157,10 +195,18 @@ fn is_fragment(names: &[String]) -> bool {
 }
 
 impl Visitor<'_, '_, '_> {
-    fn allowed_for(&mut self, tag: &str) -> Option<Vec<String>> {
-        if let Some(cached) = self.cache.get(tag) {
+    fn allowed_for(&mut self, tag: &str, offset: u32) -> Option<Vec<String>> {
+        // A component declared in an enclosing function or block shadows top-level and imported ones.
+        let local = if tag.contains('.') {
+            None
+        } else {
+            self.nested.get(tag).and_then(|decls| innermost(decls, offset))
+        };
+        let key = (tag.to_string(), local.map_or(u32::MAX, |d| d.scope_start));
+        if let Some(cached) = self.cache.get(&key) {
             return cached.clone();
         }
+        let local_values = local.map(|d| d.values.clone());
         let summary = self.ctx.module_summary();
         let names = tag_names(summary, tag);
 
@@ -170,7 +216,9 @@ impl Visitor<'_, '_, '_> {
             .find_map(|n| self.option_children.get(n))
             .map(|v| split_values(v.iter().cloned()));
 
-        if result.is_none() && is_component_name(tag) {
+        if let (None, Some(values)) = (&result, local_values) {
+            result = values;
+        } else if result.is_none() && is_component_name(tag) {
             let resolved = match tag.split_once('.') {
                 None => self.ctx.project.resolve_declaration(summary, tag),
                 Some((ns, member)) if !member.contains('.') => {
@@ -182,17 +230,11 @@ impl Visitor<'_, '_, '_> {
                 .and_then(|(_, decl)| decl.comment)
                 .map(|c| split_values(comment_tag_values(&c, CHILDREN_TAG)))
                 .filter(|v| !v.is_empty());
-            result = from_decl.or_else(|| {
-                if tag.contains('.') {
-                    None
-                } else {
-                    self.nested.get(tag).cloned()
-                }
-            });
+            result = from_decl;
         }
 
         let result = result.filter(|v| !v.is_empty());
-        self.cache.insert(tag.to_string(), result.clone());
+        self.cache.insert(key, result.clone());
         result
     }
 
@@ -241,7 +283,10 @@ fn collect_expr<'e, 'a>(expr: &'e Expression<'a>, out: &mut Vec<&'e JSXElement<'
             collect_expr(&c.alternate, out);
         }
         Expression::LogicalExpression(l) => {
-            collect_expr(&l.left, out);
+            // `a && <X />` renders `a` only when it is falsy, never as an element.
+            if l.operator != LogicalOperator::And {
+                collect_expr(&l.left, out);
+            }
             collect_expr(&l.right, out);
         }
         Expression::ArrayExpression(arr) => {
@@ -282,7 +327,14 @@ fn collect_map_call<'e, 'a>(
     };
     match unwrap_parens(callback) {
         Expression::ArrowFunctionExpression(arrow) => {
-            collect_statements(&arrow.body.statements, out);
+            if arrow.expression {
+                // `(x) => <X />`: the body is a single expression statement.
+                if let Some(Statement::ExpressionStatement(e)) = arrow.body.statements.first() {
+                    collect_expr(&e.expression, out);
+                }
+            } else {
+                collect_statements(&arrow.body.statements, out);
+            }
         }
         Expression::FunctionExpression(f) => {
             if let Some(body) = &f.body {
@@ -300,9 +352,8 @@ fn collect_statements<'e, 'a>(stmts: &'e [Statement<'a>], out: &mut Vec<&'e JSXE
 }
 
 fn collect_statement<'e, 'a>(stmt: &'e Statement<'a>, out: &mut Vec<&'e JSXElement<'a>>) {
+    // Only returned values are rendered; expression statements are discarded.
     match stmt {
-        // Arrow functions with an expression body are a single expression statement.
-        Statement::ExpressionStatement(e) => collect_expr(&e.expression, out),
         Statement::ReturnStatement(r) => {
             if let Some(arg) = &r.argument {
                 collect_expr(arg, out);
@@ -315,6 +366,21 @@ fn collect_statement<'e, 'a>(stmt: &'e Statement<'a>, out: &mut Vec<&'e JSXEleme
                 collect_statement(alt, out);
             }
         }
+        Statement::SwitchStatement(sw) => {
+            for case in &sw.cases {
+                collect_statements(&case.consequent, out);
+            }
+        }
+        Statement::TryStatement(t) => {
+            collect_statements(&t.block.body, out);
+            if let Some(handler) = &t.handler {
+                collect_statements(&handler.body.body, out);
+            }
+            if let Some(finalizer) = &t.finalizer {
+                collect_statements(&finalizer.body, out);
+            }
+        }
+        Statement::LabeledStatement(l) => collect_statement(&l.body, out),
         _ => {}
     }
 }
@@ -331,7 +397,7 @@ impl<'a> Visit<'a> for Visitor<'a, '_, '_> {
     fn visit_jsx_element(&mut self, el: &JSXElement<'a>) {
         if !el.children.is_empty() {
             let tag = jsx_name(&el.opening_element.name);
-            if let Some(allowed) = self.allowed_for(&tag) {
+            if let Some(allowed) = self.allowed_for(&tag, el.span.start) {
                 let mut direct: Vec<&JSXElement<'a>> = Vec::new();
                 collect_children(&el.children, &mut direct);
 
