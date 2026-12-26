@@ -170,6 +170,18 @@ export function FieldTitle(props: FieldTitleProps) {}
 export function Checkbox(props: CheckboxProps) {}
 ```
 
+## `@systomic-children`
+
+The direct children a compound container accepts, space-separated. Anything else directly inside it (a stray `<div>`, another component) is reported. Used by [`allowed-children`](/rules/allowed-children).
+
+```tsx
+/** @systomic-children TabsTrigger */
+export function TabsList(props: TabsListProps) {}
+
+/** @systomic-children BreadcrumbItem BreadcrumbSeparator */
+export function BreadcrumbList(props: BreadcrumbListProps) {}
+```
+
 ## `@systomic-replaces`
 
 The raw HTML element a component replaces. `except:` keeps some of them allowed: a bare value is matched against `type`, `<prop>=<value>` against any other prop. Used by [`prefer-component`](/rules/prefer-component).

@@ -249,6 +249,10 @@
         "component-overrides": {
           "description": "Enforce `@systomic-allow` and `@systomic-disallow` component contracts at call sites.",
           "$ref": "#/$defs/ruleEntry"
+        },
+        "allowed-children": {
+          "description": "Compound containers only accept the direct children declared via `@systomic-children` or the `children` option.",
+          "$ref": "#/$defs/ruleEntry"
         }
       },
       "additionalProperties": {
@@ -389,6 +393,10 @@
               },
               "component-overrides": {
                 "description": "Enforce `@systomic-allow` and `@systomic-disallow` component contracts at call sites.",
+                "$ref": "#/$defs/ruleEntry"
+              },
+              "allowed-children": {
+                "description": "Compound containers only accept the direct children declared via `@systomic-children` or the `children` option.",
                 "$ref": "#/$defs/ruleEntry"
               }
             },

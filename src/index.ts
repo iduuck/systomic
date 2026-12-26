@@ -1,4 +1,5 @@
 import { definePlugin } from "@oxlint/plugins";
+import allowedChildren from "./rules/allowed-children.ts";
 import animatedIconSwap from "./rules/animated-icon-swap.ts";
 import animatedTextSwap from "./suggestions/animated-text-swap.ts";
 import animationDuration from "./rules/animation-duration.ts";
@@ -32,6 +33,7 @@ import preferTransition from "./suggestions/prefer-transition.ts";
 const plugin = definePlugin({
   meta: { name: "systomic" },
   rules: {
+    "allowed-children": allowedChildren,
     "animated-icon-swap": animatedIconSwap,
     "animated-text-swap": animatedTextSwap,
     "animation-duration": animationDuration,

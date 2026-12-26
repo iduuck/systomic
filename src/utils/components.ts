@@ -1,6 +1,6 @@
 import type { Policy } from "./annotations.ts";
 import { commentAbove, policyAbove } from "./annotations.ts";
-import { findDeclaration, type ParsedModule, type ResolveSettings, settingsKey } from "./modules.ts";
+import { findDeclaration, type Found, type ParsedModule, type ResolveSettings, settingsKey } from "./modules.ts";
 
 export interface ResolvedPolicy {
   policy: Policy;
@@ -80,34 +80,41 @@ export function componentTagValues(
   if (cache?.has(key)) return cache.get(key) ?? null;
   let result: { values: string[]; file: string } | null = null;
   const found = findDeclaration(current, local, settings);
-  if (found) {
-    let pattern = tagValuesRegexCache.get(tag);
-    if (!pattern) {
-      pattern = new RegExp(`${tag.replace(/[-]/g, "\\-")}(?![\\w-])([^\\n]*)`, "g");
-      tagValuesRegexCache.set(tag, pattern);
-    }
-    for (const anchor of found.anchors) {
-      const comment = commentAbove(found.module.text, found.module.comments, anchor);
-      if (comment === null) continue;
-      const values = [...comment.matchAll(pattern)].flatMap((match) =>
-        (match[1] ?? "")
-          .replace(/\*\/.*$/, "")
-          .replace(/^\s*\*?/, "")
-          .split(/[\s,]+/)
-          .filter(Boolean),
-      );
-      if (values.length > 0) {
-        result = { values, file: found.module.file };
-        break;
-      }
-    }
-  }
+  if (found) result = foundTagValues(found, tag);
   if (!cache) {
     cache = new Map();
     tagValuesCache.set(current, cache);
   }
   cache.set(key, result);
   return result;
+}
+
+/** Values of a tag like `@systomic-parts A B|C` in a comment block, `null` when the tag is absent or empty. */
+export function commentTagValues(comment: string, tag: string): string[] | null {
+  let pattern = tagValuesRegexCache.get(tag);
+  if (!pattern) {
+    pattern = new RegExp(`${tag.replace(/[-]/g, "\\-")}(?![\\w-])([^\\n]*)`, "g");
+    tagValuesRegexCache.set(tag, pattern);
+  }
+  const values = [...comment.matchAll(pattern)].flatMap((match) =>
+    (match[1] ?? "")
+      .replace(/\*\/.*$/, "")
+      .replace(/^\s*\*?/, "")
+      .split(/[\s,]+/)
+      .filter(Boolean),
+  );
+  return values.length > 0 ? values : null;
+}
+
+/** Values of a tag in the comment above an already resolved declaration. */
+export function foundTagValues(found: Found, tag: string): { values: string[]; file: string } | null {
+  for (const anchor of found.anchors) {
+    const comment = commentAbove(found.module.text, found.module.comments, anchor);
+    if (comment === null) continue;
+    const values = commentTagValues(comment, tag);
+    if (values) return { values, file: found.module.file };
+  }
+  return null;
 }
 
 /**

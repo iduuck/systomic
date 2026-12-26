@@ -56,4 +56,4 @@ After migrating, you can remove `stylelint` if you only installed it for systomi
 | `systomic/hit-slop` | [`min-hit-area`](/rules/min-hit-area) |
 | `systomic/input-font-size` | [`min-input-font-size`](/rules/min-input-font-size) |
 
-The remaining 15 rules kept their exact names (without the `systomic/` prefix). `systomic.json` also accepts legacy names temporarily with a deprecation warning pointing to the v1 name.
+The remaining 16 rules kept their exact names (without the `systomic/` prefix). `systomic.json` also accepts legacy names temporarily with a deprecation warning pointing to the v1 name.

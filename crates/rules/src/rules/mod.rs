@@ -1,3 +1,4 @@
+pub mod allowed_children;
 pub mod component_icons;
 pub mod component_overrides;
 pub mod interactive_cursor;

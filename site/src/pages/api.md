@@ -42,7 +42,7 @@ systomic rules --json
 
 ## Component contracts
 
-The [Annotations reference](/annotations) describes `@systomic-allow`, `@systomic-disallow`, `@systomic-icons`, `@systomic-parts`, `@systomic-inside`, `@systomic-replaces`, and `@systomic-overlay` directly on component declarations. [Styling](/styling) explains how classes, StyleX, CSS modules, and stylesheets are traced.
+The [Annotations reference](/annotations) describes `@systomic-allow`, `@systomic-disallow`, `@systomic-icons`, `@systomic-parts`, `@systomic-inside`, `@systomic-children`, `@systomic-replaces`, and `@systomic-overlay` directly on component declarations. [Styling](/styling) explains how classes, StyleX, CSS modules, and stylesheets are traced.
 
 ## Source and support
 
