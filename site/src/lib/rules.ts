@@ -102,6 +102,30 @@ export const rules: Rule[] = [
     },
   },
   {
+    id: "allowed-children",
+    legacyId: "allowed-children",
+    title: "Allowed children",
+    group: "components",
+    preset: "rule",
+    severity: "error",
+    css: false,
+    fix: null,
+    summary: "Stray wrappers or wrong primitives directly inside compound containers.",
+    lede: "A div wrapped around a TabsTrigger, or a Badge dropped into a ButtonGroup, rarely throws. It breaks roving focus, the ARIA structure or first/last-child styles. Declare the allowed children once and every call site is checked.",
+    related: ["require-parent", "require-parts", "component-overrides"],
+    demo: {
+      before: `<TabsList>
+  <div>
+    <TabsTrigger value="a" />
+  </div>
+</TabsList>`,
+      after: `<TabsList>
+  <TabsTrigger value="a" />
+  <TabsTrigger value="b" />
+</TabsList>`,
+    },
+  },
+  {
     id: "require-parent",
     legacyId: "required-parent",
     title: "Require parent",

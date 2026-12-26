@@ -437,6 +437,19 @@ pub const RULES: &[RuleMeta] = &[
         wave: 3,
         description: "Enforce `@systomic-allow` and `@systomic-disallow` component contracts at call sites.",
     },
+    RuleMeta {
+        name: "allowed-children",
+        legacy_name: "allowed-children",
+        category: RuleCategory::Convention,
+        preset: Preset::Recommended,
+        default_severity: Severity::Error,
+        supports_js: true,
+        supports_css: false,
+        fixable: false,
+        status: RuleStatus::Implemented,
+        wave: 3,
+        description: "Compound containers only accept the direct children declared via `@systomic-children` or the `children` option.",
+    },
 ];
 
 pub fn all_rules() -> &'static [RuleMeta] {

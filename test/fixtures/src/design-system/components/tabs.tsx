@@ -5,6 +5,7 @@
 export function Tabs(props: { children?: unknown; defaultValue?: string }) {
   return <div {...props} />;
 }
+/** Only triggers keep roving focus working. @systomic-children TabsTrigger */
 export function TabsList(props: { children?: unknown }) {
   return <div role="tablist" {...props} />;
 }

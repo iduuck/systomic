@@ -255,6 +255,23 @@ impl ProjectIndex {
         self.find_export_decl(&target, &imp.imported, 0, &mut seen)
     }
 
+    /// Resolve `member` of a namespace import (`import * as UI from "./ui"`, then `UI.TabsList`),
+    /// following re-exports & `export *` in the imported module.
+    pub fn resolve_namespace_member(
+        &self,
+        current: &ModuleSummary,
+        namespace: &str,
+        member: &str,
+    ) -> Option<(PathBuf, DeclSummary)> {
+        let imp = current.imports.get(namespace)?;
+        if !imp.is_namespace {
+            return None;
+        }
+        let target = self.resolver.resolve(&current.file, &imp.source)?;
+        let mut seen = HashSet::new();
+        self.find_export_decl(&target, member, 0, &mut seen)
+    }
+
     fn find_export_decl(
         &self,
         file: &Path,

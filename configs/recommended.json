@@ -1,6 +1,7 @@
 {
   "jsPlugins": ["../src/index.ts"],
   "rules": {
+    "systomic/allowed-children": "error",
     "systomic/component-icons": "error",
     "systomic/component-overrides": "error",
     "systomic/focus-visible": "error",
