@@ -1,0 +1,82 @@
+crates/config/src/registry.rs
+  s_0e607b8f68a88a::t_38fa1968ff6872 440-452
+configs/recommended.json
+  s_0e607b8f68a88a::t_95c31653728610 4
+crates/rules/src/rules/mod.rs
+  s_0e607b8f68a88a::t_38fa1968ff6872 1
+site/src/lib/agent-prompt.ts
+  s_0e607b8f68a88a::t_2f99a1ed263d7d 35
+site/src/pages/api.md
+  s_0e607b8f68a88a::t_2f99a1ed263d7d 45
+src/utils/components.ts
+  s_0e607b8f68a88a::t_e0e0c8cfbf8e45 3,83,92-118
+  s_0e607b8f68a88a::t_2c1ba7507786fc 119
+site/src/pages/annotations.md
+  s_0e607b8f68a88a::t_adb5b67fdfb6c8 173-184
+test/fixtures/src/design-system/components/breadcrumb.tsx
+  s_0e607b8f68a88a::t_fe233f5eec290b 1-16
+site/src/lib/rules.ts
+  s_0e607b8f68a88a::t_2f99a1ed263d7d 105-127
+  s_0e607b8f68a88a::t_5015feffee2da5 104
+test/fixtures/src/design-system/index.ts
+  s_0e607b8f68a88a::t_fe233f5eec290b 12
+test/allowed-children.test.ts
+  s_0e607b8f68a88a::t_07683de26d5588 1-166
+crates/rules/src/helpers/project_index.rs
+  s_0e607b8f68a88a::t_f74f55eb166f59 258-274
+src/index.ts
+  s_0e607b8f68a88a::t_95c31653728610 2,36
+examples/src/design-system/tabs.tsx
+  s_0e607b8f68a88a::t_905859f4b6d2bd 1-16
+examples/src/rules/allowed-children/invalid.tsx
+  s_0e607b8f68a88a::t_905859f4b6d2bd 1-16
+test/fixtures/src/design-system/aliases.ts
+  s_0e607b8f68a88a::t_fe233f5eec290b 1
+src/rules/allowed-children.ts
+  s_0e607b8f68a88a::t_1a13ff316ae4d8 5,286-295,299-306,342-345
+  s_0e607b8f68a88a::t_ba483b6ea8d4f4 1-4,6-285,296-298,307-341,346-355
+crates/rules/src/rules/allowed_children.rs
+  s_0e607b8f68a88a::t_d0b6f996339e98 1-197,215-355,365-389
+  s_0e607b8f68a88a::t_1a13ff316ae4d8 198-214,356-364
+README.md
+  s_0e607b8f68a88a::t_adb5b67fdfb6c8 51
+site/src/pages/migration.md
+  s_0e607b8f68a88a::t_adb5b67fdfb6c8 59
+examples/src/rules/allowed-children/valid.tsx
+  s_0e607b8f68a88a::t_905859f4b6d2bd 1-27
+docs/rules/allowed-children.md
+  s_0e607b8f68a88a::t_75b06288df993d 1-73
+test/fixtures/src/design-system/components/tabs.tsx
+  s_0e607b8f68a88a::t_fe233f5eec290b 8
+.changeset/allowed-children.md
+  s_0e607b8f68a88a::t_2f99a1ed263d7d 1-5
+scripts/smoke-next.ts
+  s_0e607b8f68a88a::t_dfa8822a0a2643 56,63-64
+crates/rules/src/lib.rs
+  s_0e607b8f68a88a::t_38fa1968ff6872 220
+crates/config/src/lib.rs
+  s_0e607b8f68a88a::t_38fa1968ff6872 951,956-957
+site/public/schema.json
+  s_0e607b8f68a88a::t_dfa8822a0a2643 252-255,397-399
+  s_0e607b8f68a88a::t_7cff7072f6589d 400
+test/fixtures/node_modules/@acme/source-ui/src/index.ts
+  s_0e607b8f68a88a::t_1be801beda7fd0 2
+test/fixtures/node_modules/@acme/source-ui/src/segmented.tsx
+  s_0e607b8f68a88a::t_cf8fc825053dfa 1-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aae51ff5dd32144fcd4718f13d37adda313a388e",
+  "prompts": {},
+  "sessions": {
+    "s_0e607b8f68a88a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e2b8ec80-03fb-4ae0-9b61-c464ece3d6c0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}
