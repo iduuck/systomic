@@ -67,6 +67,22 @@ Not in any group, so only reachable through `*` or a glob: padding, gap, colors,
 
 Classes are matched without variants, `!` and a leading `-` (`md:-mt-2` counts as `mt-2`). CSS properties are matched in camelCase (`margin-top` counts as `marginTop`). CSS-module classes are checked by the declarations behind them (`.big { height: 4rem }` is `sizing`).
 
+## `@systomic-child-allow` and `@systomic-child-disallow`
+
+What a parent lets components inside it pass. `@systomic-child-allow <Child|Child> <prop> <values...>` works like `@systomic-allow`, but only for the listed components and only inside this one. A prop that isn't passed is never reported (the default applies), and only literal values are checked. Used by [`component-overrides`](/rules/component-overrides).
+
+```tsx
+/** @systomic-child-allow Button|AlertDialogAction|AlertDialogCancel size 28 */
+export function AlertDialogFooter(props: FooterProps) {}
+```
+
+```tsx
+<AlertDialogFooter>
+  <Button>Cancel</Button>           // fine
+  <Button size={32}>Delete</Button> // reported
+</AlertDialogFooter>
+```
+
 ## `@systomic-icons`
 
 Which icons a component allows inside its children, JSX prop slots (`icon={<Icon />}`) or component-reference props (`iconStart={Icon}`). Tokens on one line are AND-combined; multiple lines are OR-combined. Prefix a line with `when:<prop>=<value>` to scope it to a host prop variant, or use `none` to forbid icons. Used by [`component-icons`](/rules/component-icons).

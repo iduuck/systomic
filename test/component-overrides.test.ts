@@ -1,7 +1,7 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import rule from "../src/rules/component-overrides.ts";
-import { parsePolicy } from "../src/utils/annotations.ts";
+import { parseChildPolicies, parsePolicy } from "../src/utils/annotations.ts";
 import { classMatcher } from "../src/utils/class-groups.ts";
 import { ruleTester } from "./rule-tester.ts";
 
@@ -215,6 +215,84 @@ ruleTester.run("component-overrides (styles)", rule, {
       filename,
       code: ds + `const s = stylex.create({ box: { marginTop: 8 } });\n<Button {...stylex.props(s.box)} />`.replace("const s", `import * as stylex from "@stylexjs/stylex";\nconst s`),
       errors: [{ messageId: "propNotAllowed" }],
+    },
+  ],
+});
+
+describe("parseChildPolicies", () => {
+  it("reads one policy per listed child and merges repeats", () => {
+    const policies = parseChildPolicies("*\n * @systomic-child-allow Button|AlertDialogAction size 28\n * @systomic-child-disallow Button className sizing\n * @systomic-child-allow Button size 24 ");
+    expect(Object.fromEntries([...policies].map(([child, policy]) => [child, Object.fromEntries(policy)]))).toEqual({
+      Button: { size: { allow: ["28", "24"], disallow: [] }, className: { allow: null, disallow: ["sizing"] } },
+      AlertDialogAction: { size: { allow: ["28"], disallow: [] } },
+    });
+  });
+});
+
+const dialog = `import { AlertDialogAction, AlertDialogCancel, AlertDialogFooter, Button, DialogFooter, SafeArea, Tag } from "@/design-system";\n`;
+
+ruleTester.run("component-overrides (children)", rule, {
+  valid: [
+    // Default size (prop left out) and the allowed size.
+    { filename, code: dialog + `<AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction size={28}>Delete</AlertDialogAction></AlertDialogFooter>` },
+    { filename, code: dialog + `<DialogFooter><Button size="28">Save</Button></DialogFooter>` },
+    // Values only known at runtime are not checked.
+    { filename, code: dialog + `<DialogFooter><Button size={size}>Save</Button></DialogFooter>` },
+    // Outside the parent, any size.
+    { filename, code: dialog + `<><Button size={32}>Save</Button><DialogFooter /></>` },
+    // Children that aren't listed.
+    { filename, code: dialog + `<DialogFooter><Tag size={32} /></DialogFooter>` },
+    // The parent's own props aren't checked.
+    { filename, code: dialog + `<DialogFooter size={32}><Button>Save</Button></DialogFooter>` },
+    { filename, code: dialog + `<SafeArea><Button tone="neutral" /></SafeArea>` },
+  ],
+  invalid: [
+    {
+      filename,
+      code: dialog + `<AlertDialogFooter><Button size={32}>Save</Button></AlertDialogFooter>`,
+      errors: [{ messageId: "childValueNotAllowed", data: { component: "Button", parent: "AlertDialogFooter", prop: "size", allowed: "`28`", found: "32" } }],
+    },
+    {
+      filename,
+      code: dialog + `<AlertDialogFooter><AlertDialogCancel size={32}>Cancel</AlertDialogCancel><AlertDialogAction size="32">Delete</AlertDialogAction></AlertDialogFooter>`,
+      errors: [
+        { messageId: "childValueNotAllowed", data: { component: "AlertDialogCancel", parent: "AlertDialogFooter", prop: "size", allowed: "`28`", found: "32" } },
+        { messageId: "childValueNotAllowed", data: { component: "AlertDialogAction", parent: "AlertDialogFooter", prop: "size", allowed: "`28`", found: "32" } },
+      ],
+    },
+    // Anywhere inside, not only direct children: wrappers, conditions, `.map()`.
+    {
+      filename,
+      code: dialog + `<DialogFooter><div className="flex">{actions.map((a) => <Button key={a} size={32} />)}{busy && <Button size={32} />}</div></DialogFooter>`,
+      errors: [{ messageId: "childValueNotAllowed" }, { messageId: "childValueNotAllowed" }],
+    },
+    // Renamed and namespace imports count as the imported name.
+    {
+      filename,
+      code: `import { Button as Btn, DialogFooter } from "@/design-system";\n<DialogFooter><Btn size={32} /></DialogFooter>`,
+      errors: [{ messageId: "childValueNotAllowed", data: { component: "Btn", parent: "DialogFooter", prop: "size", allowed: "`28`", found: "32" } }],
+    },
+    {
+      filename,
+      code: `import * as UI from "@/design-system";\nimport { DialogFooter } from "@/design-system";\n<DialogFooter><UI.Button size={32} /></DialogFooter>`,
+      errors: [{ messageId: "childValueNotAllowed" }],
+    },
+    // The child's own contract still applies next to the parent's.
+    {
+      filename,
+      code: dialog + `<DialogFooter><Button tone="primary" size={32} /></DialogFooter>`,
+      errors: [{ messageId: "valueNotAllowed" }, { messageId: "childValueNotAllowed" }],
+    },
+    {
+      filename,
+      code: dialog + `<SafeArea><Button tone="danger" /></SafeArea>`,
+      errors: [{ messageId: "childValueNotAllowed", data: { component: "Button", parent: "SafeArea", prop: "tone", allowed: "anything but `danger`", found: "danger" } }],
+    },
+    // Locally declared parent.
+    {
+      filename,
+      code: `import { Button } from "@/design-system";\n/** @systomic-child-allow Button size 28 */\nfunction Footer(props) { return <div {...props} />; }\nconst el = <Footer><Button size={32} /></Footer>;`,
+      errors: [{ messageId: "childValueNotAllowed" }],
     },
   ],
 });

@@ -27,6 +27,13 @@ fn policy_tag_re() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"@systomic-(allow|disallow)\s+([\w:-]+)([^\n]*)").unwrap())
 }
 
+fn child_policy_tag_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"@systomic-child-(allow|disallow)\s+([\w.|-]+)\s+([\w:-]+)([^\n]*)").unwrap()
+    })
+}
+
 fn element_tag_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$").unwrap())
@@ -129,6 +136,39 @@ pub fn parse_policy(comment: &str) -> Policy {
         }
     }
     policy
+}
+
+/// Policies a parent sets for components inside it, from `@systomic-child-allow` /
+/// `@systomic-child-disallow <Child|Child> <prop> <values...>`. Keyed by child component name.
+pub type ChildPolicies = HashMap<String, Policy>;
+
+/// Parse `@systomic-child-allow` / `@systomic-child-disallow` directives from a comment body.
+pub fn parse_child_policies(comment: &str) -> ChildPolicies {
+    let mut out: ChildPolicies = HashMap::new();
+    for caps in child_policy_tag_re().captures_iter(comment) {
+        let kind = &caps[1];
+        let prop = &caps[3];
+        let rest = caps.get(4).map_or("", |m| m.as_str());
+        let cleaned = rest.split("*/").next().unwrap_or(rest);
+        let values: Vec<String> = cleaned
+            .split(|c: char| c.is_whitespace() || c == ',')
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .collect();
+        for child in caps[2].split('|').map(str::trim).filter(|s| !s.is_empty()) {
+            let entry = out
+                .entry(child.to_string())
+                .or_default()
+                .entry(prop.to_string())
+                .or_default();
+            if kind == "allow" {
+                entry.allow.get_or_insert_with(Vec::new).extend(values.iter().cloned());
+            } else {
+                entry.disallow.extend(values.iter().cloned());
+            }
+        }
+    }
+    out
 }
 
 pub fn forbids_prop(rule: &PropPolicy) -> bool {
@@ -418,4 +458,28 @@ pub fn parse_replaces_line(line: &str) -> (Vec<String>, Vec<ReplaceException>) {
         }
     }
     (tags, except)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_child_policies_per_child() {
+        let comment = "*\n * @systomic-child-allow Button|AlertDialogAction size 28\n * @systomic-child-disallow Button className sizing\n * @systomic-child-allow Button size 24 */";
+        let policies = parse_child_policies(comment);
+        assert_eq!(policies.len(), 2);
+        let button = &policies["Button"];
+        assert_eq!(button["size"].allow, Some(vec!["28".to_string(), "24".to_string()]));
+        assert_eq!(button["className"].allow, None);
+        assert_eq!(button["className"].disallow, vec!["sizing".to_string()]);
+        assert_eq!(policies["AlertDialogAction"]["size"].allow, Some(vec!["28".to_string()]));
+    }
+
+    #[test]
+    fn child_tags_are_not_read_as_own_policy() {
+        let comment = "* @systomic-child-allow Button size 28 */";
+        assert!(parse_policy(comment).is_empty());
+        assert!(parse_child_policies("* @systomic-allow size 28 */").is_empty());
+    }
 }

@@ -1,5 +1,5 @@
-import type { Policy } from "./annotations.ts";
-import { commentAbove, policyAbove } from "./annotations.ts";
+import type { ChildPolicies, Policy } from "./annotations.ts";
+import { commentAbove, parseChildPolicies, policyAbove } from "./annotations.ts";
 import { findDeclaration, type ParsedModule, type ResolveSettings, settingsKey } from "./modules.ts";
 
 export interface ResolvedPolicy {
@@ -9,6 +9,7 @@ export interface ResolvedPolicy {
 }
 
 const policyCache = new WeakMap<ParsedModule, Map<string, ResolvedPolicy | null>>();
+const childPolicyCache = new WeakMap<ParsedModule, Map<string, { policies: ChildPolicies; file: string } | null>>();
 const tagBoolCache = new WeakMap<ParsedModule, Map<string, boolean>>();
 const tagValuesCache = new WeakMap<ParsedModule, Map<string, { values: string[]; file: string } | null>>();
 const tagLinesCache = new WeakMap<ParsedModule, Map<string, { lines: string[]; file: string } | null>>();
@@ -34,6 +35,36 @@ export function policyOfComponent(current: ParsedModule, local: string, settings
   if (!cache) {
     cache = new Map();
     policyCache.set(current, cache);
+  }
+  cache.set(key, result);
+  return result;
+}
+
+/** `@systomic-child-allow` / `@systomic-child-disallow` policies of a component used in `current`. */
+export function childPoliciesOfComponent(
+  current: ParsedModule,
+  local: string,
+  settings: ResolveSettings,
+): { policies: ChildPolicies; file: string } | null {
+  const key = `${local}\0${settingsKey(settings)}`;
+  let cache = childPolicyCache.get(current);
+  if (cache?.has(key)) return cache.get(key) ?? null;
+  let result: { policies: ChildPolicies; file: string } | null = null;
+  const found = findDeclaration(current, local, settings);
+  if (found) {
+    for (const anchor of found.anchors) {
+      const comment = commentAbove(found.module.text, found.module.comments, anchor);
+      if (comment === null || !comment.includes("@systomic-child-")) continue;
+      const policies = parseChildPolicies(comment);
+      if (policies.size > 0) {
+        result = { policies, file: found.module.file };
+        break;
+      }
+    }
+  }
+  if (!cache) {
+    cache = new Map();
+    childPolicyCache.set(current, cache);
   }
   cache.set(key, result);
   return result;
