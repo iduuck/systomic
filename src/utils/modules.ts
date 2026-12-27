@@ -310,6 +310,22 @@ function indexOf(module: ParsedModule): ModuleIndex {
   return idx;
 }
 
+/**
+ * How `local` was imported into `module`: the imported name (`import { Button as Btn }` gives `Button`),
+ * `"*"` for a namespace import, or `null` when it isn't imported.
+ */
+export function importedName(module: ParsedModule, local: string): string | null {
+  const imp = indexOf(module).imports.get(local);
+  if (imp) return imp.imported;
+  for (const statement of module.program.body) {
+    if (statement.type !== "ImportDeclaration") continue;
+    for (const specifier of statement.specifiers) {
+      if (specifier.type === "ImportNamespaceSpecifier" && specifier.local.name === local) return "*";
+    }
+  }
+  return null;
+}
+
 /** Top-level declaration of `local` in `module` (not following imports). */
 export function findLocal(module: ParsedModule, local: string): Found | null {
   return indexOf(module).locals.get(local) ?? null;

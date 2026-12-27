@@ -435,7 +435,7 @@ pub const RULES: &[RuleMeta] = &[
         fixable: false,
         status: RuleStatus::Implemented,
         wave: 3,
-        description: "Enforce `@systomic-allow` and `@systomic-disallow` component contracts at call sites.",
+        description: "Enforce `@systomic-allow` / `@systomic-disallow` component contracts and the `@systomic-child-allow` / `@systomic-child-disallow` contracts parents set for components inside them.",
     },
 ];
 

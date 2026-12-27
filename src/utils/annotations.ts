@@ -42,6 +42,39 @@ export function parsePolicy(comment: string): Policy {
   return policy;
 }
 
+/**
+ * Policies a parent sets for components inside it, keyed by child name:
+ *
+ * ```tsx
+ * /** @systomic-child-allow Button|AlertDialogAction size 28 *\/
+ * export function AlertDialogFooter(props: FooterProps) {}
+ * ```
+ */
+export type ChildPolicies = Map<string, Policy>;
+
+const CHILD_TAG = /@systomic-child-(allow|disallow)\s+([\w.|-]+)\s+([\w:-]+)([^\n]*)/g;
+
+export function parseChildPolicies(comment: string): ChildPolicies {
+  const out: ChildPolicies = new Map();
+  for (const match of comment.matchAll(CHILD_TAG)) {
+    const kind = match[1] as "allow" | "disallow";
+    const prop = match[3] as string;
+    const values = (match[4] ?? "")
+      .replace(/\*\/.*$/, "")
+      .split(/[\s,]+/)
+      .filter(Boolean);
+    for (const child of (match[2] as string).split("|").filter(Boolean)) {
+      const policy = out.get(child) ?? new Map();
+      const entry = policy.get(prop) ?? { allow: null, disallow: [] };
+      if (kind === "allow") entry.allow = [...(entry.allow ?? []), ...values];
+      else entry.disallow.push(...values);
+      policy.set(prop, entry);
+      out.set(child, policy);
+    }
+  }
+  return out;
+}
+
 /** Whether a prop can't be passed at all: `allow none` (or no values), or `disallow *`. */
 export function forbidsProp(rule: PropPolicy): boolean {
   if (rule.allow && (rule.allow.length === 0 || rule.allow.includes("none"))) return true;

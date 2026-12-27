@@ -49,6 +49,35 @@ export function Strip(props: StripProps) {}
 
 `{...stylex.props()}` counts as `style`.
 
+## Components inside a parent
+
+A parent can restrict the props of components rendered inside it with `@systomic-child-allow <Child|Child> <prop> <values...>` and `@systomic-child-disallow`. The values work like `@systomic-allow` (literals, globs, groups for `className` / `style`).
+
+```tsx
+/**
+ * Footer buttons stay at the default 28px.
+ * @systomic-child-allow Button|AlertDialogAction|AlertDialogCancel size 28
+ */
+export function AlertDialogFooter(props: FooterProps) {}
+```
+
+```tsx
+<AlertDialogFooter>
+  <AlertDialogCancel>Cancel</AlertDialogCancel>           // fine: no `size`, the default
+  <AlertDialogAction size={32}>Delete</AlertDialogAction> // reported
+</AlertDialogFooter>
+```
+
+> `<AlertDialogAction>` inside `<AlertDialogFooter>` only allows `28` for `size` — `32` is not allowed.
+
+- A prop that isn't passed is never reported: the component's default applies. List the default among the allowed values.
+- Only literal values (`size={32}`, `size="32"`, `` size={`32`} ``) are checked. `size={size}` and other values only known at runtime are skipped.
+- Anything inside the parent's JSX counts, not only direct children: wrappers, conditions, `.map()` callbacks and JSX passed in props.
+- Children match by the name written at the call site, the name they were imported under (`import { Button as Btn }` is `Button`) and the member of a namespace import (`<UI.Button>` is `Button`).
+- The child's own `@systomic-allow` still applies; both are reported separately.
+- Only the parent's JSX in the same file is seen. Buttons a wrapper renders through `{children}` are checked where that JSX is written.
+- The parent's annotation is read the same way as `@systomic-allow`: across files, barrels and packages. Compound members (`<Dialog.Footer>`) aren't followed as parents.
+
 ## Groups
 
 | Group | Tailwind classes (`className`) | CSS properties (`style`, `xstyle`, CSS modules) |

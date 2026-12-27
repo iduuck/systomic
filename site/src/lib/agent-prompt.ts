@@ -32,7 +32,7 @@ The settings matter: with the wrong packages, class helpers, or stylesheets, rul
    - add a \`lint:design\` or \`systomic\` script to \`package.json\` if helpful
    - install agent hooks with \`npx systomic hook install\` if chosen
 
-4. Offer annotations, don't add them unasked: \`@systomic-allow\` / \`@systomic-disallow\` (what call sites may or may not pass), \`@systomic-icons\` (allowed icons), \`@systomic-parts\` (required parts), \`@systomic-inside\` (required parent), \`@systomic-replaces\` (raw HTML element replacements), and \`@systomic-overlay\` on the main design-system components (see ${SITE}/annotations.md). Show me the list first.
+4. Offer annotations, don't add them unasked: \`@systomic-allow\` / \`@systomic-disallow\` (what call sites may or may not pass), \`@systomic-child-allow\` (what components inside a parent may pass, e.g. button sizes in a dialog footer), \`@systomic-icons\` (allowed icons), \`@systomic-parts\` (required parts), \`@systomic-inside\` (required parent), \`@systomic-replaces\` (raw HTML element replacements), and \`@systomic-overlay\` on the main design-system components (see ${SITE}/annotations.md). Show me the list first.
 
 5. Run \`npx systomic check\` and give me a short summary: findings per rule, and which ones look like real issues vs. settings that need tuning. Don't fix findings in bulk; ask first.
 
