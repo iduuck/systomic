@@ -1,0 +1,66 @@
+examples/src/design-system/dialog.tsx
+  s_3a427860f345f1::t_aa202b46838c85 1-7
+src/rules/component-overrides.ts
+  s_3a427860f345f1::t_6ff690c9ce2317 3,6,8-9,40,48-51,88,102,104,119,129-133,143-162,164-167,169-180,182-185,187-192,194-202,204-231,233-250
+test/component-overrides.test.ts
+  s_3a427860f345f1::t_77c65db45c4ba7 4,221-298
+crates/rules/src/helpers/annotations.rs
+  s_3a427860f345f1::t_7a1521232cc1e0 172,462-485
+  s_3a427860f345f1::t_37b7d270ea841f 30-36,141-171
+  s_3a427860f345f1::t_ba885c1ef855df 173
+crates/rules/src/rules/component_overrides.rs
+  s_3a427860f345f1::t_ec08977e543d61 118,162-165,167-169,177-178,182-229,231-270,272-310,312,314,320-321,323-325,327-333,339-341,343-368,370,372,378-423,427-437,439-441
+  s_3a427860f345f1::t_7a2cbc530da0c9 74-77,82
+  s_3a427860f345f1::t_7042a7203627fd 5,16-17,33-34,42-44,70-73,78-81,83-117
+  s_3a427860f345f1::t_f09bf4eb018a9a 119
+docs/rules/component-overrides.md
+  s_3a427860f345f1::t_318d90d858c82d 52-80
+site/src/lib/agent-prompt.ts
+  s_3a427860f345f1::t_318d90d858c82d 35
+src/utils/modules.ts
+  s_3a427860f345f1::t_c9efe70710a808 313-328
+site/src/pages/api.md
+  s_3a427860f345f1::t_318d90d858c82d 45
+site/src/pages/annotations.md
+  s_3a427860f345f1::t_318d90d858c82d 70-85
+test/fixtures/src/design-system/components/dialog.tsx
+  s_3a427860f345f1::t_77c65db45c4ba7 1-30
+examples/src/rules/component-overrides/invalid.tsx
+  s_3a427860f345f1::t_aa202b46838c85 4,31-38
+  s_3a427860f345f1::t_80915bf2981e75 39-40
+crates/config/src/registry.rs
+  s_3a427860f345f1::t_7a1521232cc1e0 438
+src/utils/components.ts
+  s_3a427860f345f1::t_6ff690c9ce2317 12,44-48,52,60
+  s_3a427860f345f1::t_c9efe70710a808 1-2,43,49-51,53-59,61-68
+  s_3a427860f345f1::t_f101e211b7c962 69-72
+src/utils/annotations.ts
+  s_3a427860f345f1::t_c9efe70710a808 45-77
+test/fixtures/src/design-system/index.ts
+  s_3a427860f345f1::t_77c65db45c4ba7 12
+examples/src/design-system/button.tsx
+  s_3a427860f345f1::t_aa202b46838c85 6
+site/public/schema.json
+  s_3a427860f345f1::t_7a1521232cc1e0 250,391
+.changeset/component-overrides-child-props.md
+  s_3a427860f345f1::t_318d90d858c82d 1-5
+examples/src/rules/component-overrides/valid.tsx
+  s_3a427860f345f1::t_aa202b46838c85 4,27-33
+  s_3a427860f345f1::t_b429fb19b3100b 34-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a661ae41cf47674955332b64443ca34455921eed",
+  "prompts": {},
+  "sessions": {
+    "s_3a427860f345f1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7728c87d-0b3f-4ef8-a7c9-8b7445b8fae4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "nick <n@nick.qa>"
+    }
+  }
+}
